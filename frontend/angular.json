@@ -74,9 +74,7 @@
           "builder": "@angular/build:unit-test",
           "options": {
             "runnerConfig": "vitest.config.ts",
-            "setupFiles": [
-              "src/test-setup.ts"
-            ]
+            "providersFile": "src/test-setup.ts"
           }
         },
         "lint": {
