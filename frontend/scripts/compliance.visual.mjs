@@ -1,5 +1,6 @@
 // Browser-only fixtures. Every backend request is intercepted; no real data is read or written.
 import assert from 'node:assert/strict';
+import { createVisualIsolation } from './visual-isolation.mjs';
 import { spawn } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -34,6 +35,26 @@ function report(search) {
     comparison: { availability: 'UNAVAILABLE', reason: 'SHIFT_CLASSIFICATION_NOT_PROVIDED' },
     normalization: { availability: 'UNAVAILABLE', reason: 'SHIFT_CLASSIFICATION_NOT_PROVIDED' } };
 }
+const isolation = createVisualIsolation({
+  frontendUrl: url,
+  routes: [
+    { path: new RegExp("^/api/v1/statistics/seller-performance$"), methods: ["GET"] },
+    { path: new RegExp("^/api/v1/sales/targets$"), methods: ["GET"] },
+    { path: new RegExp("^/api/v1/inventory/alerts/count$"), methods: ["GET"] }
+  ],
+  respond(request, parsed) {
+    const performance = parsed.pathname.endsWith('/seller-performance');
+    const status = performance && mode === 'ERROR' ? 502 : 200;
+    const body = performance ? mode === 'ERROR'
+      ? { code: 'PERFORMANCE_SOURCE_FAILURE', detail: 'Test source failure' } : report(parsed.searchParams)
+      : parsed.pathname.endsWith('/alerts/count') ? { pending: 0 } : [];
+    return { status, body };
+  },
+  onRequest(request, parsed) {
+    requests.push({ method: request.method, path: parsed.pathname, query: parsed.search });
+  },
+  onViolation: error => exceptions.push({ fixtureError: error })
+});
 const chrome = spawn(process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', [
   '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
   '--disable-extensions', '--remote-debugging-port=0', '--user-data-dir=' + join(output, 'chrome-profile'), 'about:blank'
@@ -58,19 +79,12 @@ try {
     const message = JSON.parse(event.data), task = pending.get(message.id);
     if (task) { pending.delete(message.id); message.error ? task.reject(new Error(JSON.stringify(message.error))) : task.resolve(message.result); }
     if (message.method === 'Runtime.exceptionThrown') exceptions.push(message.params.exceptionDetails);
-    if (message.method !== 'Fetch.requestPaused') return;
-    try {
-      const request = message.params.request, parsed = new URL(request.url);
-      requests.push({ method: request.method, path: parsed.pathname, query: parsed.search });
-      assert.ok(['GET', 'OPTIONS'].includes(request.method), 'Unexpected write from compliance');
-      const performance = parsed.pathname.endsWith('/seller-performance');
-      const status = request.method === 'OPTIONS' ? 204 : performance && mode === 'ERROR' ? 502 : 200;
-      const body = performance ? mode === 'ERROR' ? { code: 'PERFORMANCE_SOURCE_FAILURE', detail: 'Test source failure' } : report(parsed.searchParams) : [];
-      await call('Fetch.fulfillRequest', { requestId: message.params.requestId, responseCode: status,
-        responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Access-Control-Allow-Origin', value: new URL(url).origin },
-          { name: 'Access-Control-Allow-Headers', value: 'Authorization, Content-Type' }, { name: 'Access-Control-Allow-Methods', value: 'GET, OPTIONS' }],
-        body: Buffer.from(JSON.stringify(body)).toString('base64') }, message.sessionId);
-    } catch (error) { exceptions.push({ fixtureError: String(error) }); }
+    if (message.method === 'Target.attachedToTarget' && message.sessionId) {
+      await isolation.blockTarget(message.params, (method, params) => call(method, params));
+    }
+    if (message.method === 'Fetch.requestPaused') {
+      await isolation.handle(message.params, (method, params) => call(method, params, message.sessionId));
+    }
   };
   const { targetId } = await call('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
@@ -92,6 +106,7 @@ try {
     const data = await c('Page.captureScreenshot', { format: 'png' });
     await writeFile(join(output, name + '.png'), Buffer.from(data.data, 'base64')); captures.push(name + '.png');
   };
+  await isolation.enable(c);
   await c('Page.enable');
   await c('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1200, deviceScaleFactor: 1, mobile: false });
   // Capture the local, unmodified original before visiting Angular. Its demo data is reference only.
@@ -99,7 +114,7 @@ try {
   await wait("Boolean(document.querySelector('#compliance-table'))");
   await capture('prototipo-cumplimiento');
   await c('Runtime.enable');
-  await c('Fetch.enable', { patterns: [{ urlPattern: 'http://localhost:8080/*' }] });
+
   const payload = Buffer.from(JSON.stringify({ sub: 'browser-test-only', exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url');
   await c('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('token','test.${payload}.test')` });
   await c('Page.navigate', { url });
@@ -125,7 +140,7 @@ try {
   assert.equal(await evaluate("document.querySelector('details.jr-plegable').open"), false);
   await capture('metas-conservadas');
   assert.equal(exceptions.length, 0, JSON.stringify(exceptions));
-  await writeFile(join(output, 'results.json'), JSON.stringify({ url, fixturesOnly: true, captures, requests, exceptions }, null, 2));
+  await writeFile(join(output, 'results.json'), JSON.stringify({ url, fixturesOnly: true, apiOrigin: isolation.apiOrigin, isolationViolations: isolation.violations, captures, requests, exceptions }, null, 2));
   console.log('PASS: C-14 original and Angular; available, partial, missing target, empty, pending, error, search and Metas; no backend writes.');
   console.log(output);
 } finally { socket?.close(); chrome.kill(); }
