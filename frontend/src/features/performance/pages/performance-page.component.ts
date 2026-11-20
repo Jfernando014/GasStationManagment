@@ -17,11 +17,12 @@ import { FullSellerPerformanceResponse, PerformanceMeasure, PerformanceQuery, Sc
 import { StatisticsChartSeries } from '../../../shared/models/dtos/sales-statistics.dto';
 import { StatisticsChartComponent } from '../../statistics/components/statistics-chart.component';
 import { StatisticsDialogComponent } from '../../statistics/components/statistics-dialog.component';
+import { PerformanceParametersComponent } from '../components/performance-parameters.component';
 
 @Component({
   selector: 'app-performance-page', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, RouterLink, AvatarComponent, SearchFieldComponent, ShiftChipComponent, EmptyStateComponent,
-    DailyDownloadsComponent, StatisticsChartComponent, StatisticsDialogComponent],
+    DailyDownloadsComponent, StatisticsChartComponent, StatisticsDialogComponent, PerformanceParametersComponent],
   templateUrl: './performance-page.component.html', styleUrl: './performance-page.component.css'
 })
 export class PerformancePageComponent {
@@ -49,6 +50,7 @@ export class PerformancePageComponent {
   readonly excludedWorkers = signal<string[]>([]);
   readonly search = signal('');
   readonly dialog = signal<'chart' | 'downloads' | null>(null);
+  readonly parametersOpen = signal(false);
   readonly downloadDate = new FormControl('', { nonNullable: true });
   readonly downloadDateValue = toSignal(this.downloadDate.valueChanges, { initialValue: '' });
   readonly format = formatStatistics;

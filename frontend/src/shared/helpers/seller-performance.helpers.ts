@@ -2,7 +2,7 @@ import {
   ComplianceReport, PerformanceAvailability, PerformanceCoverage, PerformanceQuery,
   PerformanceReason, SellerCompliance, SellerPerformanceResponse
 } from '../models/dtos/seller-performance.dto';
-import { dateRangeError, decimal, difference, divideExact, exactJson } from './sales-statistics.helpers';
+import { dateRangeError, decimal, difference, divideExact, exactJson, validDate } from './sales-statistics.helpers';
 
 const DAY_MS = 86_400_000;
 const reasons: Record<PerformanceReason, string> = {
@@ -18,7 +18,8 @@ const reasons: Record<PerformanceReason, string> = {
   MULTIPLIER_PERIOD_MISMATCH: 'El factor corresponde a otro período.',
   MULTIPLIER_MEASURE_MISMATCH: 'El factor corresponde a otra unidad.',
   INCOMPLETE_CALCULATIONS: 'Hay indicadores pendientes de parámetros válidos. Consulta el estado de cada vendedor.',
-  ZERO_BASELINE: 'El promedio de referencia es cero; la comparación no es calculable.'
+  ZERO_BASELINE: 'El promedio de referencia es cero; la comparación no es calculable.',
+  FUTURE_PERIOD: 'El período es futuro. Aún no tiene ventas observables.'
 };
 
 export function performanceReason(reason: PerformanceReason | null): string {
@@ -94,6 +95,8 @@ export function parseSellerPerformance(text: string, query: PerformanceQuery): S
       || window['from'] !== query.from || window['to'] !== query.to || report['measure'] !== query.measure
       || !Array.isArray(report['coverage']) || !Array.isArray(report['sellers'])) return invalid();
   const availability = report['availability'] as PerformanceAvailability, unavailable = reason(report['reason']);
+  const asOf = data['asOf'];
+  if (asOf !== undefined && asOf !== null && (typeof asOf !== 'string' || !validDate(asOf))) return invalid();
   if (!['AVAILABLE', 'PARTIAL', 'UNAVAILABLE', 'NO_DATA'].includes(availability)) return invalid();
   const first = Date.parse(`${query.from}T00:00:00Z`);
   const count = (Date.parse(`${query.to}T00:00:00Z`) - first) / DAY_MS + 1;
@@ -101,26 +104,31 @@ export function parseSellerPerformance(text: string, query: PerformanceQuery): S
   const coverage = report['coverage'].map<PerformanceCoverage>((value, index) => {
     const c = row(value);
     if (c['date'] !== new Date(first + index * DAY_MS).toISOString().slice(0, 10)
-        || !['PROCESSED', 'PROCESSED_EMPTY', 'PENDING', 'ABSENT'].includes(String(c['status']))) return invalid();
+        || !['PROCESSED', 'PROCESSED_EMPTY', 'PENDING', 'ABSENT', 'FUTURE'].includes(String(c['status']))) return invalid();
+    if (c['status'] === 'FUTURE' && (typeof asOf !== 'string' || String(c['date']) <= asOf)) return invalid();
+    if (typeof asOf === 'string' && String(c['date']) > asOf && c['status'] !== 'FUTURE') return invalid();
     return { date: c['date'] as string, status: c['status'] as PerformanceCoverage['status'] };
   });
   const sellers = report['sellers'].map(value => seller(value, query.outputScale));
   if (new Set(sellers.map(s => s.workerId)).size !== sellers.length) return invalid();
   const incomplete = coverage.some(c => c.status === 'PENDING' || c.status === 'ABSENT');
   const available = sellers.filter(s => s.availability === 'AVAILABLE').length;
-  if (incomplete) {
+  if (coverage.every(day => day.status === 'FUTURE')) {
+    if (availability !== 'UNAVAILABLE' || unavailable !== 'FUTURE_PERIOD' || sellers.length) return invalid();
+  } else if (incomplete) {
     if (availability !== 'UNAVAILABLE' || unavailable !== 'HISTORY_INCOMPLETE' || sellers.length) return invalid();
   } else if (sellers.length) {
     const expected = available === sellers.length ? 'AVAILABLE' : available ? 'PARTIAL' : 'UNAVAILABLE';
     if (!coverage.some(c => c.status === 'PROCESSED') || availability !== expected
         || unavailable !== (expected === 'AVAILABLE' ? null : 'INCOMPLETE_CALCULATIONS')) return invalid();
   } else if (availability === 'NO_DATA') {
-    if (unavailable !== 'NO_CONFIRMED_SELLER_CLOSES' || coverage.some(c => c.status !== 'PROCESSED_EMPTY')) return invalid();
+    if (unavailable !== 'NO_CONFIRMED_SELLER_CLOSES' || coverage.some(c => c.status !== 'PROCESSED_EMPTY' && c.status !== 'FUTURE')) return invalid();
   } else if (availability !== 'UNAVAILABLE' || unavailable !== 'NEGATIVE_OBSERVATIONS_REQUIRE_POLICY'
       || !coverage.some(c => c.status === 'PROCESSED')) return invalid();
   const compliance: ComplianceReport = { window: { from: query.from, to: query.to }, measure: query.measure,
     availability, reason: unavailable, coverage, sellers };
-  return { source: 'CONFIRMED_SHIFT_SALES_HISTORY', unit, outputScale: query.outputScale, roundingMode: 'HALF_EVEN', compliance };
+  return { source: 'CONFIRMED_SHIFT_SALES_HISTORY', unit, outputScale: query.outputScale, roundingMode: 'HALF_EVEN', compliance,
+    ...(typeof asOf === 'string' ? { asOf } : {}) };
 }
 
 /** A mismatched target is not the target of the requested period, even when supplied by the source. */

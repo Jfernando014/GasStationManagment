@@ -5,7 +5,7 @@ export type PerformanceReason =
   | 'TARGET_PERIOD_MISMATCH' | 'TARGET_MEASURE_MISMATCH' | 'ZERO_TARGET'
   | 'NEGATIVE_OBSERVATIONS_REQUIRE_POLICY' | 'SHIFT_CLASSIFICATION_NOT_PROVIDED'
   | 'MULTIPLIER_NOT_PROVIDED' | 'MULTIPLIER_PERIOD_MISMATCH' | 'MULTIPLIER_MEASURE_MISMATCH'
-  | 'INCOMPLETE_CALCULATIONS' | 'ZERO_BASELINE';
+  | 'INCOMPLETE_CALCULATIONS' | 'ZERO_BASELINE' | 'FUTURE_PERIOD';
 
 export interface PerformanceWindow { from: string; to: string }
 export interface PerformanceQuery extends PerformanceWindow {
@@ -14,7 +14,7 @@ export interface PerformanceQuery extends PerformanceWindow {
 }
 export interface PerformanceCoverage {
   date: string;
-  status: 'PROCESSED' | 'PROCESSED_EMPTY' | 'PENDING' | 'ABSENT';
+  status: 'PROCESSED' | 'PROCESSED_EMPTY' | 'PENDING' | 'ABSENT' | 'FUTURE';
 }
 export interface SellerCompliance {
   workerId: string;
@@ -38,6 +38,7 @@ export interface ComplianceReport {
 
 /** Independent C-14 projection; FullSellerPerformanceResponse adds C-09 without coupling availability. */
 export interface SellerPerformanceResponse {
+  asOf?: string;
   source: 'CONFIRMED_SHIFT_SALES_HISTORY';
   unit: 'GALLONS' | 'COP';
   outputScale: number;

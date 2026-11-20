@@ -4,6 +4,7 @@
     <div class="performance-actions">
       @if (fromJournal()) { <a class="jr-btn jr-btn--ghost" routerLink="/jornada/cerrada" [queryParams]="{ date: journalDate() }">← Volver a Jornada cerrada</a> }
       <button class="jr-btn jr-btn--sec" type="button" (click)="openDownloads()">Balance y descargas</button>
+      <button class="jr-btn jr-btn--ghost" type="button" (click)="parametersOpen.set(!parametersOpen())">Parámetros aprobados</button>
     </div>
   </div>
   <div class="rs-tabs">
@@ -23,11 +24,13 @@
     <label class="ps-campo">Ventas<select class="flat-select" formControlName="measure"><option value="FUEL_GALLONS">Combustibles · galones</option><option value="BASKET_COP">Lubricantes y otros · COP</option></select></label>
     <button type="submit" class="btn-action-primary" [disabled]="loading() || !!rangeError()">{{ tab() === 'estacion' ? 'CONSULTAR' : 'GENERAR COMPARACIÓN' }}</button>
   </form>
+  @if (parametersOpen()) { @if (range(); as window) { <app-performance-parameters [from]="window.from" [to]="window.to" [measure]="filters().measure" (saved)="consult()" /> } }
   @if (rangeError()) { <p class="performance-notice is-error" role="alert">{{ rangeError() }}</p> }
   @if (error()) { <p class="performance-notice is-error" role="alert">{{ error() }} <button type="button" class="jr-btn jr-btn--sec" (click)="consult()">Reintentar</button></p> }
   @if (loading()) { <p class="performance-notice" role="status">Consultando rendimiento de jornadas cerradas…</p> }
   @if (data(); as response) {
     <p class="performance-period">Período consultado: {{ response.compliance.window.from }} a {{ response.compliance.window.to }} · {{ unit() }}</p>
+    @if (response.asOf) { <p class="ps-nota">Ventas observables hasta {{ response.asOf }}. Las fechas futuras se excluyen; la meta asignada conserva el período completo, sin prorrateo.</p> }
     <div class="performance-selection">
       @if (tab() === 'estacion') {
         <label class="ps-campo">Vendedor<select class="flat-select" [value]="selectedWorker()" (change)="selectWorker($any($event.target).value)"><option value="">Todos los vendedores</option>@for (person of people(); track person.workerId) { <option [value]="person.workerId">{{ person.recordedName }}</option> }</select></label>

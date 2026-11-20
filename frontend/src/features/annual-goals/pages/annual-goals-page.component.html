@@ -25,6 +25,8 @@
   </div>
 
   <section class="jr-tabpanel" id="panel-cumplimiento" role="tabpanel" aria-labelledby="tab-cumplimiento" [hidden]="tab() !== 'cumplimiento'">
+    <button type="button" class="jr-btn jr-btn--ghost" (click)="parametersOpen.set(!parametersOpen())">Metas individuales y parámetros aprobados</button>
+    @if (parametersOpen()) { @if (complianceRange(); as window) { <app-performance-parameters [from]="window.from" [to]="window.to" (saved)="consultCompliance()" /> } }
     <div class="rs-seccion">
       <form class="rs-barra compliance-toolbar" [formGroup]="complianceForm" (ngSubmit)="consultCompliance()">
         <div class="ps-segmento" role="group" aria-label="Periodo">
@@ -50,6 +52,7 @@
         </div>
       }
       @if (compliance(); as response) {
+        @if (response.asOf) { <p class="ps-nota">Ventas observables hasta {{ response.asOf }}. Fechas futuras excluidas; cumplimiento frente a la meta completa del período, sin prorrateo.</p> }
         <p class="rs-nota compliance-period" role="status">Período consultado · {{ response.compliance.window.from }} a {{ response.compliance.window.to }}@if (response.compliance.sellers.length) { · {{ response.compliance.sellers.length }} vendedores }</p>
         @if (response.compliance.availability !== 'AVAILABLE') {
           <p class="goals-notice" role="status"><b>{{ response.compliance.availability === 'PARTIAL' ? 'Disponibilidad parcial.' : response.compliance.availability === 'NO_DATA' ? 'Sin datos de ventas.' : 'Cálculo no disponible.' }}</b> {{ reasonText(response.compliance.reason) }}</p>

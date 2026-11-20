@@ -20,7 +20,7 @@ public final class SellerPerformance {
         HISTORY_INCOMPLETE, NO_CONFIRMED_SELLER_CLOSES, TARGET_NOT_PROVIDED, TARGET_PERIOD_MISMATCH,
         TARGET_MEASURE_MISMATCH, ZERO_TARGET, NEGATIVE_OBSERVATIONS_REQUIRE_POLICY,
         SHIFT_CLASSIFICATION_NOT_PROVIDED, MULTIPLIER_NOT_PROVIDED, MULTIPLIER_PERIOD_MISMATCH,
-        MULTIPLIER_MEASURE_MISMATCH, INCOMPLETE_CALCULATIONS, ZERO_BASELINE
+        MULTIPLIER_MEASURE_MISMATCH, INCOMPLETE_CALCULATIONS, ZERO_BASELINE, FUTURE_PERIOD
     }
     public enum ShiftPeriod { DAY, NIGHT }
     public enum DayType { REGULAR, HOLIDAY }
@@ -101,9 +101,17 @@ public final class SellerPerformance {
     /** All three use cases share one confirmed history snapshot and the same exact window/metric. */
     public record Report(String source, String unit, int outputScale, String roundingMode,
                          ComplianceReport compliance, ComparisonReport comparison,
-                         NormalizationReport normalization) { }
+                         NormalizationReport normalization, LocalDate asOf) {
+        public Report(String source, String unit, int outputScale, String roundingMode, ComplianceReport compliance,
+                      ComparisonReport comparison, NormalizationReport normalization) {
+            this(source,unit,outputScale,roundingMode,compliance,comparison,normalization,null);
+        }
+    }
 
-    public record Coverage(LocalDate date, ShiftSaleHistoryRange.DayStatus status) { }
+    public enum CoverageStatus { PROCESSED, PROCESSED_EMPTY, PENDING, ABSENT, FUTURE }
+    public record Coverage(LocalDate date, CoverageStatus status) {
+        public Coverage(LocalDate date, ShiftSaleHistoryRange.DayStatus status) { this(date,CoverageStatus.valueOf(status.name())); }
+    }
     public record Compliance(UUID workerId, String recordedName, BigDecimal sales, BigDecimal target,
                              Availability availability, Reason reason, ExactRatio ratio,
                              BigDecimal percent, String targetSource) { }

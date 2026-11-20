@@ -17,6 +17,7 @@ import { formatDecimal, monthlyDailyPreview, targetDecimalValidator, targetMargi
 import { SalesTargetResponse } from '../../../shared/models/dtos/sales-target.dto';
 import { AnnualGoalFieldComponent } from '../components/annual-goal-field.component';
 import { ScheduledDistributionComponent } from '../components/scheduled-distribution.component';
+import { PerformanceParametersComponent } from '../../performance/components/performance-parameters.component';
 
 function localToday(): string {
   const date = new Date();
@@ -26,7 +27,7 @@ function localToday(): string {
 @Component({
   selector: 'app-annual-goals-page',
   standalone: true,
-  imports: [ReactiveFormsModule, EmptyStateComponent, SelectFieldComponent, SearchFieldComponent, AnnualGoalFieldComponent, AvatarComponent, PercentBarComponent, ScheduledDistributionComponent],
+  imports: [ReactiveFormsModule, EmptyStateComponent, SelectFieldComponent, SearchFieldComponent, AnnualGoalFieldComponent, AvatarComponent, PercentBarComponent, ScheduledDistributionComponent, PerformanceParametersComponent],
   templateUrl: './annual-goals-page.component.html',
   styleUrl: './annual-goals-page.component.css'
 })
@@ -49,6 +50,7 @@ export class AnnualGoalsPageComponent {
   readonly periodLabel = computed(() => new Intl.DateTimeFormat('es-CO', { month: 'long', year: 'numeric' })
     .format(new Date(this.year(), this.month() - 1, 1)));
   readonly tab = signal<'cumplimiento' | 'metas'>('cumplimiento');
+  readonly parametersOpen = signal(false);
   readonly periodMode = signal<'dia' | 'semana' | 'mes'>('mes');
   readonly complianceMonth = new FormControl(this.today.slice(0, 7), { nonNullable: true });
   readonly complianceDate = new FormControl(this.today, { nonNullable: true });

@@ -125,7 +125,7 @@ class SellerPerformancePersistenceTest {
         repository.saveJournal(journal(DATE), List.of());
         var empty = service.compliance(SINGLE_DAY, FUEL_GALLONS, List.of(), 2);
         assertThat(empty.availability()).isEqualTo(NO_DATA);
-        assertThat(empty.coverage().getFirst().status()).isEqualTo(PROCESSED_EMPTY);
+        assertThat(empty.coverage().getFirst().status()).isEqualTo(com.edu.unicauca.gasstation.backend.statistics.domain.calculation.SellerPerformance.CoverageStatus.PROCESSED_EMPTY);
         var tomorrow = DATE.plusDays(1);
         var zero = sale(tomorrow, A, "DIA",
                 com.edu.unicauca.gasstation.backend.statistics.domain.models.ShiftSaleHistory.EffectiveRole.TITULAR,
@@ -137,7 +137,7 @@ class SellerPerformancePersistenceTest {
 
         assertThat(observed.availability()).isEqualTo(AVAILABLE);
         assertThat(observed.sellers().getFirst().percent()).isZero();
-        assertThat(observed.coverage().getFirst().status()).isEqualTo(PROCESSED);
+        assertThat(observed.coverage().getFirst().status()).isEqualTo(com.edu.unicauca.gasstation.backend.statistics.domain.calculation.SellerPerformance.CoverageStatus.PROCESSED);
     }
 
     @Test

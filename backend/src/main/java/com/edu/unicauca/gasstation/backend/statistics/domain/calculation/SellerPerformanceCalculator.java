@@ -19,9 +19,15 @@ public final class SellerPerformanceCalculator {
 
     public ComplianceReport compliance(ShiftSaleHistoryRange history, Measure measure,
                                        List<IndividualTarget> targets, int scale) {
+        return complianceForPeriod(history,measure,targets,scale,window(history));
+    }
+
+    /** Progress against the FULL explicitly assigned period target; no proration. */
+    public ComplianceReport complianceForPeriod(ShiftSaleHistoryRange history, Measure measure,
+                                               List<IndividualTarget> targets, int scale, Window targetPeriod) {
         validate(history, measure, scale);
         targets = List.copyOf(targets);
-        var window = window(history);
+        var window = targetPeriod;
         var reason = historyReason(history, measure);
         if (reason != null) {
             return new ComplianceReport(window, measure, reason == Reason.NO_CONFIRMED_SELLER_CLOSES ? NO_DATA : UNAVAILABLE,
@@ -89,6 +95,12 @@ public final class SellerPerformanceCalculator {
     public NormalizationReport normalize(ShiftSaleHistoryRange history, Measure measure,
                                          List<ShiftClassification> classifications,
                                          List<ShiftMultiplier> multipliers, int scale) {
+        return normalizeForPeriod(history,measure,classifications,multipliers,scale,window(history));
+    }
+
+    public NormalizationReport normalizeForPeriod(ShiftSaleHistoryRange history, Measure measure,
+                                                  List<ShiftClassification> classifications,
+                                                  List<ShiftMultiplier> multipliers,int scale, Window parameterPeriod) {
         validate(history, measure, scale);
         classifications = List.copyOf(classifications);
         multipliers = List.copyOf(multipliers);
@@ -105,7 +117,7 @@ public final class SellerPerformanceCalculator {
         for (var entry : groups.entrySet()) {
             var factor = parameters.get(entry.getKey().scenario().period());
             Reason unavailable = factor == null ? Reason.MULTIPLIER_NOT_PROVIDED
-                    : !factor.window().equals(window(history)) ? Reason.MULTIPLIER_PERIOD_MISMATCH
+                    : !factor.window().equals(parameterPeriod) ? Reason.MULTIPLIER_PERIOD_MISMATCH
                     : factor.measure() != measure ? Reason.MULTIPLIER_MEASURE_MISMATCH : null;
             var rows = entry.getValue();
             var total = sum(rows, measure);

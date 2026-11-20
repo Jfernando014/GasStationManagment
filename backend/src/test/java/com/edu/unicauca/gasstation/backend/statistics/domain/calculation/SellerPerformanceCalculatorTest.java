@@ -123,7 +123,7 @@ class SellerPerformanceCalculatorTest {
         assertThat(observed.sellers().getFirst().percent()).isZero();
         assertThat(empty.availability()).isEqualTo(NO_DATA);
         assertThat(empty.sellers()).isEmpty();
-        assertThat(empty.coverage().getFirst().status()).isEqualTo(ShiftSaleHistoryRange.DayStatus.PROCESSED_EMPTY);
+        assertThat(empty.coverage().getFirst().status()).isEqualTo(CoverageStatus.PROCESSED_EMPTY);
     }
 
     @ParameterizedTest

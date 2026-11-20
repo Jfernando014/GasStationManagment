@@ -30,7 +30,7 @@ public class SellerPerformanceController {
     }
 
     // Method security is not enabled globally; enforce the same ADMIN authority convention locally.
-    private static void requireAdmin(Authentication authentication) {
+    static void requireAdmin(Authentication authentication) {
         if (authentication == null || !authentication.isAuthenticated()
                 || new AuthenticationTrustResolverImpl().isAnonymous(authentication)) {
             throw new AuthenticationCredentialsNotFoundException("Authentication required");
