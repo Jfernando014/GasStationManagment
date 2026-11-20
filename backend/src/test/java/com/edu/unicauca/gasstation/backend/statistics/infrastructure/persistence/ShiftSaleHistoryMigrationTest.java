@@ -87,7 +87,7 @@ class ShiftSaleHistoryMigrationTest {
                         AND column_name = 'vendor_document'
                     """)) {
                 assertThat(rows.next()).isTrue();
-                assertThat(rows.getInt(1)).isEqualTo(30);
+                assertThat(rows.getInt(1)).isEqualTo(36);
             }
             try (var rows = statement.executeQuery("SELECT count(*) FROM upgrade_statistics.statistics_journal_sales")) {
                 assertThat(rows.next()).isTrue();

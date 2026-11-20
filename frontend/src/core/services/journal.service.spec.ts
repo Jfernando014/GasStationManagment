@@ -4,8 +4,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { JournalService } from './journal.service';
 import {
   JournalClosingSummaryResponse,
-  JournalHistoryDayDetailResponse,
-  JournalHistoryMonthResponse,
+  JournalHistoryDayDetailApi,
+  JournalHistoryCalendarApi,
   JournalResponse,
   JournalStatus,
   StepStatus
@@ -84,20 +84,20 @@ describe('JournalService (S3-07)', () => {
   });
 
   it('should fetch monthly journal history calendar', () => {
-    const mockMonth: JournalHistoryMonthResponse = {
+    const mockMonth: JournalHistoryCalendarApi = {
       yearMonth: '2026-08',
-      closedSystemCount: 1,
-      migratedCount: 25,
-      withMarkersCount: 4,
+      closedInSystemCount: 1,
+      migratedDaysCount: 25,
+      daysWithIssuesCount: 4,
       days: [
         {
           date: '2026-08-01',
           dayOfMonth: 1,
-          source: 'MIGRATED',
-          state: 'MIGRATED',
+          type: 'JOURNAL',
+          status: 'CLOSED',
           journalId: null,
           consecutive: 285,
-          markers: ['DISCREPANCY']
+          markers: ['descuadre', 'alerta']
         }
       ]
     };
@@ -105,6 +105,11 @@ describe('JournalService (S3-07)', () => {
     service.getJournalHistory('2026-08').subscribe(res => {
       expect(res.yearMonth).toBe('2026-08');
       expect(res.migratedCount).toBe(25);
+      expect(res.closedSystemCount).toBe(1);
+      expect(res.withMarkersCount).toBe(4);
+      expect(res.days[0].source).toBe('JOURNAL');
+      expect(res.days[0].state).toBe('CLOSED');
+      expect(res.days[0].markers).toEqual(['DISCREPANCY', 'ALERT']);
     });
 
     const req = httpMock.expectOne(r => r.url === 'http://localhost:8080/api/v1/journals/history' && r.params.get('yearMonth') === '2026-08');
@@ -113,27 +118,51 @@ describe('JournalService (S3-07)', () => {
   });
 
   it('should fetch journal history day detail', () => {
-    const mockDetail: JournalHistoryDayDetailResponse = {
+    const mockDetail: JournalHistoryDayDetailApi = {
       date: '2026-08-01',
-      source: 'MIGRATED',
-      state: 'MIGRATED',
+      type: 'MIGRATED',
+      status: 'CLOSED',
       journalId: null,
       consecutive: 285,
       closedAt: null,
-      markers: ['DISCREPANCY'],
+      markers: ['descuadre'],
       vendorSales: [],
-      credibancoSummary: null,
-      fuelVariations: [],
-      cashBalanceSummary: null
+      electronicSummary: null,
+      variations: [],
+      cashBalance: null
     };
 
     service.getJournalHistoryDayDetail('2026-08-01').subscribe(res => {
       expect(res.date).toBe('2026-08-01');
       expect(res.source).toBe('MIGRATED');
+      expect(res.state).toBe('CLOSED');
+      expect(res.credibancoSummary).toBeNull();
+      expect(res.cashBalanceSummary).toBeNull();
     });
 
     const req = httpMock.expectOne('http://localhost:8080/api/v1/journals/history/2026-08-01');
     expect(req.request.method).toBe('GET');
     req.flush(mockDetail);
+  });
+
+  it('adapts the real historical amounts, electronic, inventory and cash fields without replacing missing data by zero', () => {
+    service.getJournalHistoryDayDetail('2026-08-10').subscribe(detail => {
+      expect(detail.vendorSales).toEqual([{ vendorName: 'Real seller', shift: 'DIA', gallons: 12.345,
+        basketsAmount: 25, totalSalesAmount: 100, discrepancyAmount: -2 }]);
+      expect(detail.credibancoSummary).toEqual({ mastercardAmount: 10, visaAmount: 20, qrAmount: 5, totalEdsAmount: 30 });
+      expect(detail.fuelVariations).toEqual([{ fuelName: 'MOTOR', soldGallons: 12.345, theoreticalGallons: 100,
+        physicalGallons: 99, variationGallons: -1 }]);
+      expect(detail.cashBalanceSummary).toEqual({ sheetNumber: null, previousCashAmount: 1000,
+        accumulatedSavingsAmount: 250, dominusBalanceAmount: 1250 });
+    });
+    httpMock.expectOne('http://localhost:8080/api/v1/journals/history/2026-08-10').flush({
+      date: '2026-08-10', type: 'JOURNAL', status: 'CLOSED', journalId: 10, consecutive: 298,
+      closedAt: '2026-08-10T20:00:00', markers: ['descuadre'],
+      vendorSales: [{ vendorName: 'Real seller', shiftName: 'DIA', totalGallons: 12.345,
+        basketAmount: 25, totalSales: 100, discrepancy: -2 }],
+      electronicSummary: { mastercard: 10, visa: 20, qr: 5, totalEds: 30 },
+      variations: [{ fuelType: 'MOTOR', soldGallons: 12.345, theoreticalGallons: 100, measuredGallons: 99, varianceGallons: -1 }],
+      cashBalance: { planilla: null, previousCash: 1000, accumulatedSavings: 250, dominusBalance: 1250 }
+    } satisfies JournalHistoryDayDetailApi);
   });
 });

@@ -91,6 +91,35 @@ export interface JournalHistoryMonthResponse {
     days: JournalHistoryDaySummaryDto[];
 }
 
+/** Public JournalHistoryController JSON, kept separate from the page's display model. */
+export interface JournalHistoryCalendarApi {
+    yearMonth: string;
+    closedInSystemCount: number;
+    migratedDaysCount: number;
+    daysWithIssuesCount: number;
+    days: (Omit<JournalHistoryDaySummaryDto, 'source' | 'state' | 'markers'> & {
+        type: HistoryDaySource;
+        status: HistoryDayState;
+        markers: ('descuadre' | 'alerta')[];
+    })[];
+}
+
+export interface JournalHistoryDayDetailApi {
+    date: string;
+    type: HistoryDaySource;
+    status: HistoryDayState;
+    journalId: number | null;
+    consecutive: number | null;
+    closedAt: string | null;
+    markers: ('descuadre' | 'alerta')[];
+    vendorSales: { vendorName: string; shiftName: string; totalGallons: number; basketAmount: number;
+        totalSales: number; discrepancy: number }[];
+    electronicSummary: { mastercard: number; visa: number; qr: number; totalEds: number } | null;
+    variations: { fuelType: string; soldGallons: number; theoreticalGallons: number;
+        measuredGallons: number; varianceGallons: number }[];
+    cashBalance: { planilla: number | null; previousCash: number; accumulatedSavings: number; dominusBalance: number } | null;
+}
+
 export interface MigratedVendorSaleRowDto {
     vendorName: string;
     shift: string;
@@ -116,7 +145,7 @@ export interface MigratedFuelVariationRowDto {
 }
 
 export interface MigratedCashBalanceSummaryDto {
-    sheetNumber: number;
+    sheetNumber: number | null;
     previousCashAmount: number;
     accumulatedSavingsAmount: number;
     dominusBalanceAmount: number;

@@ -1,11 +1,14 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, BehaviorSubject, tap } from 'rxjs';
+import { Observable, BehaviorSubject, map, tap } from 'rxjs';
 import { getApiBaseUrl } from '../config/api-base';
 
 import {
   JournalClosingSummaryResponse,
   JournalHistoryDayDetailResponse,
+  JournalHistoryDayDetailApi,
+  JournalHistoryCalendarApi,
+  HistoryDayMarker,
   JournalHistoryMonthResponse,
   JournalResponse,
   JournalStepResponse
@@ -44,13 +47,40 @@ export class JournalService {
   }
 
   getJournalHistory(yearMonth: string): Observable<JournalHistoryMonthResponse> {
-    return this.http.get<JournalHistoryMonthResponse>(`${this.apiUrl}/history`, {
+    return this.http.get<JournalHistoryCalendarApi>(`${this.apiUrl}/history`, {
       params: { yearMonth }
-    });
+    }).pipe(map(response => ({
+      yearMonth: response.yearMonth,
+      closedSystemCount: response.closedInSystemCount,
+      migratedCount: response.migratedDaysCount,
+      withMarkersCount: response.daysWithIssuesCount,
+      days: response.days.map(day => ({ date: day.date, dayOfMonth: day.dayOfMonth,
+        source: day.type, state: day.status, journalId: day.journalId, consecutive: day.consecutive,
+        markers: this.historyMarkers(day.markers) }))
+    })));
   }
 
   getJournalHistoryDayDetail(date: string): Observable<JournalHistoryDayDetailResponse> {
-    return this.http.get<JournalHistoryDayDetailResponse>(`${this.apiUrl}/history/${date}`);
+    return this.http.get<JournalHistoryDayDetailApi>(`${this.apiUrl}/history/${date}`).pipe(map(day => ({
+      date: day.date, source: day.type, state: day.status, journalId: day.journalId,
+      consecutive: day.consecutive, closedAt: day.closedAt, markers: this.historyMarkers(day.markers),
+      vendorSales: day.vendorSales.map(sale => ({ vendorName: sale.vendorName, shift: sale.shiftName,
+        gallons: sale.totalGallons, basketsAmount: sale.basketAmount, totalSalesAmount: sale.totalSales,
+        discrepancyAmount: sale.discrepancy })),
+      credibancoSummary: day.electronicSummary === null ? null : {
+        mastercardAmount: day.electronicSummary.mastercard, visaAmount: day.electronicSummary.visa,
+        qrAmount: day.electronicSummary.qr, totalEdsAmount: day.electronicSummary.totalEds },
+      fuelVariations: day.variations.map(fuel => ({ fuelName: fuel.fuelType, soldGallons: fuel.soldGallons,
+        theoreticalGallons: fuel.theoreticalGallons, physicalGallons: fuel.measuredGallons,
+        variationGallons: fuel.varianceGallons })),
+      cashBalanceSummary: day.cashBalance === null ? null : { sheetNumber: day.cashBalance.planilla,
+        previousCashAmount: day.cashBalance.previousCash, accumulatedSavingsAmount: day.cashBalance.accumulatedSavings,
+        dominusBalanceAmount: day.cashBalance.dominusBalance }
+    })));
+  }
+
+  private historyMarkers(markers: ('descuadre' | 'alerta')[]): HistoryDayMarker[] {
+    return markers.map(marker => marker === 'descuadre' ? 'DISCREPANCY' : 'ALERT');
   }
 
   setCurrentJournal(journal: JournalResponse): void {

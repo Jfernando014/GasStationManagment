@@ -73,9 +73,6 @@ public class ShiftSaleHistoryRegistrationService {
         if (closes == null || closes.stream().anyMatch(Objects::isNull)) {
             throw issue(Code.INVALID_SALES_RESPONSE, "Sales must return a non-null list without null closes");
         }
-        if (closes.isEmpty()) {
-            return List.of();
-        }
         if (closes.stream().anyMatch(close -> !journal.journalDate().equals(close.date()))) {
             throw issue(Code.INVALID_SALES_RESPONSE, "A close belongs to another operational date");
         }
@@ -86,6 +83,11 @@ public class ShiftSaleHistoryRegistrationService {
         }
         if (day.step1Status() != DayStaff.Step1Status.CONFIRMED || !day.noveltiesApplied()) {
             throw issue(Code.STAFF_NOT_CONFIRMED, "Effective staff and novelties are not confirmed");
+        }
+        // No persisted closes is not evidence of zero sales when sellers actually worked.
+        // A failed submission must remain recoverable instead of freezing a false empty snapshot.
+        if (closes.isEmpty() && !day.members().isEmpty()) {
+            throw issue(Code.MISSING_SELLER_CLOSES, "Effective sellers have no persisted closes; explicit zero-sale closes are accepted");
         }
 
         var membersByWorker = day.members().stream().collect(Collectors.groupingBy(DayStaff.Member::workerId));

@@ -163,15 +163,16 @@ class ShiftSaleHistoryRegistrationIntegrationTest {
     }
 
     @Test
-    void emptyAvailableSalesCreateAConfirmedEmptyDayWithoutAStaffLookup() {
+    void emptyAvailableSalesCreateAConfirmedEmptyDayOnlyWithConfirmedEmptyStaff() {
         when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of());
+        when(staff.getDayStaff(DATE)).thenReturn(day());
 
         var result = service.registerClosedJournal(JOURNAL);
 
         assertThat(result.status()).isEqualTo(PROCESSED);
         assertThat(result.saleCount()).isZero();
         assertThat(history.findByDate(DATE)).isEmpty();
-        verifyNoInteractions(staff);
+        verify(staff).getDayStaff(DATE);
     }
 
     @ParameterizedTest
