@@ -14,7 +14,8 @@
         <button
           type="button"
           class="jr-btn jr-btn--sec jr-btn--sm jr-p6-bajar"
-          [attr.aria-label]="'Descargar ' + objItem.name"
+          [attr.aria-label]="objItem.id === 'pdf' ? 'Preparar PDF Dominus con saldo en caja' : 'Descargar ' + objItem.name"
+          [attr.aria-expanded]="objItem.id === 'pdf' ? dominusOpen() : null"
           [attr.aria-busy]="isBusy(objItem.id)"
           [disabled]="isDisabled(objItem)"
           (click)="download(objItem)"
@@ -27,6 +28,7 @@
       </div>
     }
   </div>
+  @if (dominusOpen()) { <app-dominus-complement [date]="atrDate" /> }
   @if (atrMessage(); as objMessage) {
     <p
       class="daily-downloads-message"

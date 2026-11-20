@@ -145,7 +145,7 @@ try {
   const downloadDate = '2026-07-10';
   await evaluate(`${page}.downloadDate.setValue('${downloadDate}')`);
   await wait(`document.querySelector('dialog input[type=date]').value === '${downloadDate}'`);
-  assert.equal(await evaluate("[...document.querySelectorAll('app-daily-downloads button')].filter(b=>b.disabled).length"), 3);
+  assert.equal(await evaluate("[...document.querySelectorAll('app-daily-downloads button')].filter(b=>b.disabled).length"), 0);
   assert.ok(await evaluate("document.querySelector('dialog').textContent.includes('independiente del período de rendimiento')"));
   assert.equal(await evaluate("document.querySelector('dialog input[type=date]').hasAttribute('min') || document.querySelector('dialog input[type=date]').hasAttribute('max')"), false);
   await capture('descargas-dia');

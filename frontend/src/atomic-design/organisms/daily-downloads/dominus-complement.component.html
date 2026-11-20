@@ -1,0 +1,52 @@
+<section class="dominus-editor" aria-label="Generar PDF Dominus con complemento">
+  <h3>PDF Dominus con complemento de caja</h3>
+  <p>Adjunta el PDF original e introduce los datos verificados. Se conservarán sus páginas y se añadirá una página de complemento. El archivo se descarga en tu equipo; no se guarda en la jornada.</p>
+  <p>Los importes están en COP, sin separadores de miles, con hasta dos decimales (punto o coma). Cada total y saldo se introduce por separado: no se calculan ni se recuperan desde precios actuales. Las celdas opcionales vacías permanecen vacías.</p>
+  <p>El diseño del complemento existente sigue pendiente de aprobación del cliente. Se rechazan documentos cifrados; no se garantiza la validez de firmas digitales después de añadir la página.</p>
+  <form (ngSubmit)="generate()">
+    <fieldset [disabled]="busy()">
+      <legend>Documento y estación</legend>
+      <div class="dominus-grid">
+        <label>PDF original (máximo 25 MiB)<input type="file" accept=".pdf,application/pdf" (change)="selectFile($event)" required></label>
+        <label>Fecha de la jornada<input type="date" name="reportDate" [ngModel]="draft.header.reportDate" readonly></label>
+        <label>Código de estación<input name="stationCode" [(ngModel)]="draft.header.stationCode" maxlength="30" required></label>
+        <label>Nombre de estación<input name="stationName" [(ngModel)]="draft.header.stationName" maxlength="80" required></label>
+        <label>Administrador (opcional)<input name="administrator" [(ngModel)]="draft.header.administrator" maxlength="80"></label>
+      </div>
+    </fieldset>
+    @for (section of sections; track section.key) {
+      <fieldset [disabled]="busy()">
+        <legend>{{ section.label }}</legend>
+        @for (field of section.values; track field[0]) {
+          <div class="dominus-value">
+            <b>{{ field[1] }}</b>
+            <label>Detalle (opcional)<input [name]="section.key + '.' + field[0] + '.detail'" [attr.name]="section.key + '.' + field[0] + '.detail'" [(ngModel)]="draft.sections[section.key].values[field[0]].detail" maxlength="80"></label>
+            <label>Importe intermedio (alternativo al detalle)<input [name]="section.key + '.' + field[0] + '.intermediateAmount'" [attr.name]="section.key + '.' + field[0] + '.intermediateAmount'" [(ngModel)]="draft.sections[section.key].values[field[0]].intermediateAmount" inputmode="decimal"></label>
+            <label>Importe final (opcional)<input [name]="section.key + '.' + field[0] + '.amount'" [attr.name]="section.key + '.' + field[0] + '.amount'" [(ngModel)]="draft.sections[section.key].values[field[0]].amount" inputmode="decimal"></label>
+          </div>
+        }
+        @if (section.rows) {
+          @for (row of draft.sections[section.key].rows; track $index; let i = $index) {
+            <div class="dominus-value">
+              <label>Concepto<input [name]="section.key + '.row.' + i + '.concept'" [attr.name]="section.key + '.row.' + i + '.concept'" [(ngModel)]="row.concept" maxlength="80"></label>
+              <label>Detalle<input [name]="section.key + '.row.' + i + '.detail'" [attr.name]="section.key + '.row.' + i + '.detail'" [(ngModel)]="row.values.detail" maxlength="80"></label>
+              <label>Importe intermedio<input [name]="section.key + '.row.' + i + '.intermediateAmount'" [attr.name]="section.key + '.row.' + i + '.intermediateAmount'" [(ngModel)]="row.values.intermediateAmount" inputmode="decimal"></label>
+              <label>Importe final<input [name]="section.key + '.row.' + i + '.amount'" [attr.name]="section.key + '.row.' + i + '.amount'" [(ngModel)]="row.values.amount" inputmode="decimal"></label>
+              <button type="button" class="jr-btn jr-btn--ghost" (click)="draft.sections[section.key].rows.splice(i, 1)">Quitar fila</button>
+            </div>
+          }
+          <button type="button" class="jr-btn jr-btn--sec" [disabled]="draft.sections[section.key].rows.length >= 20" (click)="addRow(section.key)">Añadir fila a {{ section.label }}</button>
+        }
+        <div class="dominus-grid">
+          @for (amount of section.amounts; track amount[0]) {
+            <label>{{ amount[1] }} (COP, obligatorio)<input [name]="section.key + '.' + amount[0]" [attr.name]="section.key + '.' + amount[0]" [(ngModel)]="draft.sections[section.key].amounts[amount[0]]" inputmode="decimal" required></label>
+          }
+        </div>
+      </fieldset>
+    }
+    <p>El complemento debe caber en una sola página. Si hay demasiadas filas o textos extensos, el servidor indicará que deben reducirse.</p>
+    <button type="submit" class="jr-btn jr-btn--pri" [disabled]="busy()" [attr.aria-busy]="busy()">{{ busy() ? 'Generando PDF…' : 'Generar y descargar PDF Dominus' }}</button>
+  </form>
+  @if (error()) { <p role="alert" class="dominus-error">{{ error() }}</p> }
+  @if (success()) { <p role="status">{{ success() }}</p> }
+</section>

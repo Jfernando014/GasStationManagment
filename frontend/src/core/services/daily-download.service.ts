@@ -1,8 +1,9 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, from, switchMap } from 'rxjs';
+import { Observable, from, map, switchMap } from 'rxjs';
+import { DominusDraft, serializeDominusComplement, validateDominusFile } from '../../shared/helpers/dominus-complement.helpers';
 import { DownloadedFile } from '../../shared/models/daily-download.model';
-import { adaptLubricantsFile, adaptSalesSheet } from '../../shared/helpers/daily-report-adapter.helpers';
+import { adaptLubricantsFile, adaptSalesSheet, ReportAdaptationError } from '../../shared/helpers/daily-report-adapter.helpers';
 import { getApiBaseUrl } from '../config/api-base';
 
 /**
@@ -31,6 +32,33 @@ export class DailyDownloadService {
     return this.fetchBackendFile(prmDate, 'lubricants-and-misc').pipe(
       switchMap((prmContent) => from(adaptLubricantsFile(prmContent, prmDate)))
     );
+  }
+
+  /** SCRUM-38: supplied values only, multipart content type/boundary set by the browser. */
+  downloadDominusComplement(file: File, draft: DominusDraft): Observable<DownloadedFile> {
+    validateDominusFile(file);
+    const data = serializeDominusComplement(draft);
+    const filename = `dominus-${draft.header.reportDate}-complemento.pdf`;
+    const form = new FormData();
+    form.append('file', file, file.name);
+    form.append('data', new Blob([data], { type: 'application/json' }), 'data.json');
+    return this.atrHttp.post(`${getApiBaseUrl()}/api/v1/sales/dominus/cash-complement`, form, { responseType: 'blob' }).pipe(
+      map(content => {
+        if (!content.size || content.type.split(';')[0].toLowerCase() !== 'application/pdf') throw new ReportAdaptationError('El servidor no devolvió un PDF válido.');
+        return { content, fileName: filename };
+      })
+    );
+  }
+
+  /** Existing reports contracts: keep the backend workbook and its recorded/missing-value semantics. */
+  downloadVariation(date: string): Observable<DownloadedFile> { return this.downloadReport(date, 'variation', 'variacion'); }
+  downloadComplementSpreadsheet(date: string): Observable<DownloadedFile> { return this.downloadReport(date, 'dominus-complement', 'complemento-dominus'); }
+
+  private downloadReport(date: string, route: string, filename: string): Observable<DownloadedFile> {
+    return this.atrHttp.get(`${getApiBaseUrl()}/api/v1/reports/${route}/${encodeURIComponent(date)}`, { responseType: 'blob' }).pipe(map(content => {
+      if (!content.size || content.type.split(';')[0] !== 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') throw new ReportAdaptationError('El servidor no devolvió un Excel válido.');
+      return { content, fileName: `${filename}-${date}.xlsx` };
+    }));
   }
 
   private fetchBackendFile(prmDate: string, prmPath: string): Observable<Blob> {
