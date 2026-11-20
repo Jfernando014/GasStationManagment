@@ -2,6 +2,8 @@ package com.edu.unicauca.gasstation.backend.sales.application;
 
 import com.edu.unicauca.gasstation.backend.sales.domain.calculation.*;
 import com.edu.unicauca.gasstation.backend.sales.domain.repositories.DistributionProfileRepository;
+import com.edu.unicauca.gasstation.backend.sales.domain.repositories.SalesAssignmentReadPort;
+import org.springframework.beans.factory.ObjectProvider;
 import com.edu.unicauca.gasstation.backend.sales.domain.repositories.DistributionProfileRepository.StoredProfile;
 import com.edu.unicauca.gasstation.backend.sales.domain.services.SalesTargetService;
 import com.edu.unicauca.gasstation.backend.sales.exception.SalesTargetNotFoundException;
@@ -18,6 +20,21 @@ public class SalesDistributionService {
     private final DistributionProfileRepository profiles;
     private final SalesTargetService targets;
     private final PublicShiftCoverageResolver coverage;
+    private final ObjectProvider<SalesAssignmentReadPort> assignments;
+    public List<StoredProfile> profiles() { return profiles.findAll(); }
+    public DistributionCalculation.Result scheduled(long targetId, long profileId, int scale) {
+        var target = targets.findById(targetId).orElseThrow(SalesTargetNotFoundException::new).target();
+        var period = target.identity().period();
+        if (period.isAnnual()) throw new IllegalArgumentException("A configured monthly target is required");
+        var port = assignments.getIfAvailable();
+        if (port == null) throw new IllegalStateException("SCHEDULE_SOURCE_NOT_CONNECTED");
+        var rows = port.findAssignments(java.time.YearMonth.of(period.year(), period.month()));
+        if (rows.isEmpty()) throw new IllegalArgumentException("NO_PERSISTED_ASSIGNMENTS");
+        var result = calculate(targetId, profileId, scale, rows);
+        return new DistributionCalculation.Result(result.target(), result.outputScale(), result.decimalPolicy(), result.parameterSource(),
+                result.monthlyTotal(), result.allocations(), result.byDate(), result.byHour(), result.byWorker(), result.uncoveredHours(),
+                "PERSISTED_SCHEDULE_WORKSHEET_DATES");
+    }
     @Transactional
     public StoredProfile register(DistributionProfile profile) { return profiles.register(profile); }
     public StoredProfile findById(long id) { return profiles.findById(id).orElseThrow(SalesTargetNotFoundException::new); }

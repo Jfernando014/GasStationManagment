@@ -7,5 +7,6 @@ import java.util.Optional;
 public interface DistributionProfileRepository {
     StoredProfile register(DistributionProfile profile);
     Optional<StoredProfile> findById(long id);
+    java.util.List<StoredProfile> findAll();
     record StoredProfile(long id, DistributionProfile profile, Instant createdAt) { }
 }

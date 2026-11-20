@@ -16,6 +16,7 @@ import { applyFieldErrors, getErrorMessage, isApiError } from '../../../shared/h
 import { formatDecimal, monthlyDailyPreview, targetDecimalValidator, targetMargin } from '../../../shared/helpers/sales-target.helpers';
 import { SalesTargetResponse } from '../../../shared/models/dtos/sales-target.dto';
 import { AnnualGoalFieldComponent } from '../components/annual-goal-field.component';
+import { ScheduledDistributionComponent } from '../components/scheduled-distribution.component';
 
 function localToday(): string {
   const date = new Date();
@@ -25,7 +26,7 @@ function localToday(): string {
 @Component({
   selector: 'app-annual-goals-page',
   standalone: true,
-  imports: [ReactiveFormsModule, EmptyStateComponent, SelectFieldComponent, SearchFieldComponent, AnnualGoalFieldComponent, AvatarComponent, PercentBarComponent],
+  imports: [ReactiveFormsModule, EmptyStateComponent, SelectFieldComponent, SearchFieldComponent, AnnualGoalFieldComponent, AvatarComponent, PercentBarComponent, ScheduledDistributionComponent],
   templateUrl: './annual-goals-page.component.html',
   styleUrl: './annual-goals-page.component.css'
 })

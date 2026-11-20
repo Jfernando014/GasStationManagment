@@ -6,12 +6,13 @@
     <label class="stats-date">Fecha final:
       <input type="date" class="flat-input tnum" name="to" [ngModel]="workspace.to()" (ngModelChange)="workspace.setRange(workspace.from(), $event)" required>
     </label>
+    <label class="stats-date">Medida:<select name="category" class="flat-select" [ngModel]="workspace.category()" (ngModelChange)="workspace.setCategory($event)"><option value="FUEL_AGGREGATE">Combustible (galones)</option><option value="BASKET">Canastilla (COP)</option></select></label>
     <button type="submit" class="btn-action-primary" [disabled]="!!workspace.rangeError() || workspace.loadingAverages()">{{ workspace.loadingAverages() ? 'CONSULTANDO…' : 'CONSULTAR' }}</button>
   </form>
   @if (workspace.rangeError()) { <p class="stats-error" role="alert">{{ workspace.rangeError() }}</p> }
   <div class="inv-table-wrapper">
     <div class="stats-table-heading"><h2>Desglose Diario de Turnos en el Período</h2>
-      <span class="sales-kpi-badge neutral">{{ rows().length }} observaciones del cliente</span></div>
+      <span class="sales-kpi-badge neutral">{{ rows().length }} · {{ workspace.sourceLabel() }}</span></div>
     <div class="stats-table-scroll" tabindex="0" role="region" aria-label="Desglose diario de observaciones">
       <table class="inv-table">
         <thead><tr><th>FECHA</th><th>VENDEDOR</th><th>TURNO</th><th class="right">GALONES</th><th class="right">CANASTILLA</th><th>COMPARATIVA VS PROMEDIO DEL TURNO</th></tr></thead>
@@ -28,7 +29,7 @@
             </tr>
           } @empty {
             <tr><td colspan="6"><app-empty-state [heading]="workspace.loadingAverages() ? 'Consultando promedios' : 'Sin observaciones en el período'"
-              description="Puedes cargar totales por fecha y jornada para analizarlos. No hay ventas históricas por vendedor conectadas.">
+              [description]="workspace.availabilityMessage()">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v18h18M7 16v-4M12 16V8M17 16v-7" /></svg>
             </app-empty-state></td></tr>
           }
@@ -36,5 +37,5 @@
       </table>
     </div>
   </div>
-  <p class="stats-note">Las observaciones son totales proporcionados por el cliente. No incluyen vendedor ni acreditan turnos efectivamente trabajados.</p>
+  <p class="stats-note">{{ workspace.sourceLabel() }}. Totales consolidados por fecha operativa y jornada; promedio por jornada registrada. La ausencia de cobertura no se convierte en ventas cero.</p>
 </div>

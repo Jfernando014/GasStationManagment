@@ -34,6 +34,7 @@ class SalesTargetStatisticsControllerTest {
     @Autowired JwtService jwt;
     @MockBean UserDetailsService users;
     @MockBean AuthenticationProvider provider;
+    @MockBean com.edu.unicauca.gasstation.backend.sales.application.HistoricalSalesAnalysisService history;
     String bearer(String authority) {
         var user=User.withUsername("statistics-test").password("unused").authorities(authority).build();
         when(users.loadUserByUsername("statistics-test")).thenReturn(user);

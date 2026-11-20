@@ -6,6 +6,7 @@
   </label>
   <button type="button" class="btn-action-primary" [disabled]="!available() || loading()" (click)="export()">{{ loading() ? 'GENERANDO PRESENTACIÓN…' : '↓ EXPORTAR A ARCHIVO DE PRESENTACIÓN (.pptx)' }}</button>
 </div>
+<p class="stats-note">Fechas incluidas: {{ dates().from }} a {{ dates().to }} · {{ workspace.sourceLabel() }}</p>
 @if (!available()) { <p class="stats-note" role="status">No hay información suficiente para generar el balance de este período. Se requieren observaciones proporcionadas o ventas reales disponibles.</p> }
 @if (checking()) { <p class="stats-note" role="status">Consultando disponibilidad de ventas reales del período…</p> }
 @if (basketWarning()) { <p class="stats-note" role="status">Ventas reales de canastilla no disponibles: {{ basketWarning() }} Las observaciones proporcionadas pueden exportarse por separado.</p> }

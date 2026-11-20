@@ -18,8 +18,13 @@ export interface StatisticsSummary {
 }
 export interface SalesStatisticsResponse {
   from: string; to: string; category: SalesTargetCategory; unit: SalesTargetUnit;
-  source: 'CLIENT_SUPPLIED_OBSERVATIONS'; outputScale: number; roundingMode: 'HALF_EVEN';
+  source: 'CLIENT_SUPPLIED_OBSERVATIONS' | 'REAL_HISTORICAL_SALES'; outputScale: number; roundingMode: 'HALF_EVEN';
   series: StatisticsSummary[];
+}
+export interface HistoricalStatisticsReport {
+  availability: 'AVAILABLE' | 'NO_DATA' | 'UNAVAILABLE'; reason: string | null;
+  coverage: { date: string; status: string }[];
+  analysis: SalesStatisticsResponse | null; observations: SalesObservation[];
 }
 export interface StatisticsChartPoint { label: string; value: string }
 export interface StatisticsChartSeries { label: string; color: string; points: StatisticsChartPoint[] }

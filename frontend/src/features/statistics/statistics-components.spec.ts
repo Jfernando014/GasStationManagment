@@ -20,7 +20,7 @@ import { StatisticsBalanceComponent } from './components/statistics-balance.comp
 
 function mocks() {
   return {
-    sales: { basket: vi.fn().mockImplementation((from: string, to: string) => of({ ...basketFixture(), from, to })), averages: vi.fn().mockReturnValue(of(averagesFixture())), compare: vi.fn().mockReturnValue(of(averagesFixture())) },
+    sales: { historical: vi.fn().mockReturnValue(of({ availability: 'UNAVAILABLE', reason: 'NO_CONFIRMED_HISTORY', coverage: [], observations: [], analysis: null })), basket: vi.fn().mockImplementation((from: string, to: string) => of({ ...basketFixture(), from, to })), averages: vi.fn().mockReturnValue(of(averagesFixture())), compare: vi.fn().mockReturnValue(of(averagesFixture())) },
     competition: { list: vi.fn().mockReturnValue(of([{ id: '1', name: 'Estación de prueba', brand: 'Terpel', location: 'Ubicación de prueba', active: true }])), compare: vi.fn().mockReturnValue(of(comparisonFixture())), register: vi.fn(), observe: vi.fn(), simulate: vi.fn() },
     workers: { list: vi.fn().mockReturnValue(of([])) }
   };
@@ -54,7 +54,7 @@ describe('SCRUM-84 navigation and dialogs', () => {
   it('shows one connection error per active tab and keeps the basket retry action', async () => {
     const mock = mocks(), message = 'No se pudo conectar con el servidor';
     const offline = () => throwError(() => new ApiError(0, { detail: message }));
-    mock.sales.averages.mockImplementation(offline); mock.sales.basket.mockImplementation(offline);
+    mock.sales.averages.mockImplementation(offline); mock.sales.historical.mockImplementation(offline); mock.sales.basket.mockImplementation(offline);
     mock.competition.compare.mockImplementation(offline);
     TestBed.configureTestingModule({ providers: [provideRouter(routes), ...providers(mock), { provide: AuthService, useValue: { hasToken: () => true, logout: vi.fn() } }] });
     const harness = await RouterTestingHarness.create('/resultados/estadisticas'); await harness.fixture.whenStable(); harness.detectChanges();
@@ -74,6 +74,14 @@ describe('SCRUM-84 navigation and dialogs', () => {
 });
 
 describe('SCRUM-84 workspace and explicit editor', () => {
+  it('uses confirmed history by default, exposes incomplete coverage and can return from explicit observations', () => {
+    const mock = mocks(); TestBed.configureTestingModule({ providers: [StatisticsWorkspace, ...providers(mock)] });
+    const workspace = TestBed.inject(StatisticsWorkspace); workspace.setRange('2026-08-01', '2026-08-31'); workspace.consult();
+    expect(mock.sales.historical).toHaveBeenCalled(); expect(mock.sales.averages).not.toHaveBeenCalled(); expect(workspace.averages()).toBeNull();
+    expect(workspace.availabilityMessage()).toContain('No existe historial');
+    workspace.replaceObservations('FUEL_AGGREGATE', observationRequest.observations); workspace.consult(); expect(mock.sales.averages).toHaveBeenCalled();
+    workspace.useHistorical(); expect(workspace.source()).toBe('historical'); expect(workspace.selected()).toEqual([]);
+  });
   it('filters observations by inclusive dates and cancels stale results when the range changes', () => {
     const mock = mocks(), response = new Subject<ReturnType<typeof averagesFixture>>(); mock.sales.averages.mockReturnValue(response);
     TestBed.configureTestingModule({ providers: [StatisticsWorkspace, ...providers(mock)] });
@@ -84,7 +92,7 @@ describe('SCRUM-84 workspace and explicit editor', () => {
   });
   it('keeps averages when scenario selectors change and exposes authorization failures', () => {
     const mock = mocks(); TestBed.configureTestingModule({ providers: [StatisticsWorkspace, ...providers(mock)] });
-    const workspace = TestBed.inject(StatisticsWorkspace); workspace.setRange(observationRequest.from, observationRequest.to); workspace.consult();
+    const workspace = TestBed.inject(StatisticsWorkspace); workspace.replaceObservations('FUEL_AGGREGATE', observationRequest.observations); workspace.setRange(observationRequest.from, observationRequest.to); workspace.consult();
     workspace.invalidateComparison(); expect(workspace.averages()).not.toBeNull();
     mock.sales.compare.mockReturnValue(throwError(() => new ApiError(403, { detail: 'Denied' })));
     workspace.compare({ dayOfWeek: 'MONDAY', journey: 'DAY' }, { dayOfWeek: 'MONDAY', journey: 'NIGHT' }); expect(workspace.error()).toContain('administrador');

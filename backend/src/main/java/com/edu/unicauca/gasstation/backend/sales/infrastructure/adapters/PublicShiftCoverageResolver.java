@@ -27,7 +27,8 @@ public class PublicShiftCoverageResolver {
             var code = catalog.get(assignment.shiftCode());
             if (code == null) throw new IllegalArgumentException("Unknown or inactive shift code: " + assignment.shiftCode());
             if (code.role() != null && !code.role().id().equals(worker.roleId()))
-                throw new IllegalArgumentException("Shift role does not match worker role");
+                throw new IllegalArgumentException("Shift role does not match worker role: " + assignment.date()
+                        + ", " + worker.fullName() + ", code " + assignment.shiftCode());
             var hours = new TreeSet<Integer>();
             for (var segment : code.segments()) {
                 int start = segment.startHour(), end = segment.endHour();

@@ -1,8 +1,8 @@
 import { inject, Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { map, Observable } from 'rxjs';
-import { CompareStatisticsRequest, ExplicitStatisticsRequest, SalesStatisticsResponse } from '../../shared/models/dtos/sales-statistics.dto';
-import { dateRangeError, parseStatistics, serializeObservations } from '../../shared/helpers/sales-statistics.helpers';
+import { CompareStatisticsRequest, ExplicitStatisticsRequest, HistoricalStatisticsReport, SalesScenario, SalesStatisticsResponse } from '../../shared/models/dtos/sales-statistics.dto';
+import { dateRangeError, decimal, exactJson, parseStatistics, serializeObservations, validDate } from '../../shared/helpers/sales-statistics.helpers';
 import { BasketStatisticsResponse } from '../../shared/models/dtos/basket-statistics.dto';
 import { parseBasketStatistics } from '../../shared/helpers/statistics-contracts.helpers';
 import { getApiBaseUrl } from '../config/api-base';
@@ -13,6 +13,31 @@ export class SalesStatisticsService {
   private readonly http = inject(HttpClient);
   private readonly url = `${getApiBaseUrl()}/api/v1/sales`;
   private readonly options = { responseType: 'text' as const, headers: new HttpHeaders({ 'Content-Type': 'application/json' }) };
+  historical(request: ExplicitStatisticsRequest, scenarios?: { first: SalesScenario; second: SalesScenario }): Observable<HistoricalStatisticsReport> {
+    if (dateRangeError(request.from, request.to)) throw new Error('Rango de fechas inválido.');
+    const { from, to, category, outputScale } = request;
+    const params = new HttpParams().set('from', from).set('to', to).set('category', category).set('outputScale', outputScale);
+    const response = scenarios
+      ? this.http.post(`${this.url}/scenarios/compare`, { from, to, category, outputScale, ...scenarios }, this.options)
+      : this.http.get(`${this.url}/averages`, { params, responseType: 'text' });
+    return response.pipe(map(text => {
+      const report = exactJson(text) as Record<string, unknown>;
+      if (!report || !['AVAILABLE', 'NO_DATA', 'UNAVAILABLE'].includes(String(report['availability'])) || !Array.isArray(report['coverage']) || !Array.isArray(report['observations'])) throw new Error('Histórico inválido.');
+      const coverage = report['coverage'] as HistoricalStatisticsReport['coverage'];
+      if (coverage[0]?.date !== from || coverage.at(-1)?.date !== to || coverage.some(day => !validDate(day.date) || !['PROCESSED', 'PROCESSED_EMPTY', 'PENDING', 'ABSENT'].includes(day.status))) throw new Error('Cobertura histórica inválida.');
+      const start = Date.parse(from + 'T00:00:00Z');
+      if (coverage.length !== (Date.parse(to + 'T00:00:00Z') - start) / 86400000 + 1 ||
+          coverage.some((day, index) => day.date !== new Date(start + index * 86400000).toISOString().slice(0, 10))) throw new Error('Cobertura histórica incompleta o duplicada.');
+      if (report['availability'] === 'UNAVAILABLE' ? report['analysis'] !== null || report['observations'].length !== 0
+        : !report['analysis'] || coverage.some(day => day.status !== 'PROCESSED' && day.status !== 'PROCESSED_EMPTY')) throw new Error('Disponibilidad histórica inconsistente.');
+      const observations = report['observations'].map((row: Record<string, unknown>) => {
+        if (typeof row['date'] !== 'string' || !validDate(row['date']) || row['date'] < from || row['date'] > to || !['DAY', 'NIGHT'].includes(String(row['journey']))) throw new Error('Observación histórica inválida.');
+        return { date: row['date'], journey: row['journey'] as 'DAY' | 'NIGHT', value: decimal(row['value']) };
+      });
+      return { availability: report['availability'] as HistoricalStatisticsReport['availability'], reason: typeof report['reason'] === 'string' ? report['reason'] : null,
+        coverage, observations, analysis: report['analysis'] === null ? null : parseStatistics(JSON.stringify(report['analysis']), request, 'REAL_HISTORICAL_SALES') };
+    }));
+  }
   averages(request: ExplicitStatisticsRequest): Observable<SalesStatisticsResponse> {
     return this.http.post(`${this.url}/averages/explicit`, serializeObservations(request), this.options).pipe(map(text => parseStatistics(text, request)));
   }

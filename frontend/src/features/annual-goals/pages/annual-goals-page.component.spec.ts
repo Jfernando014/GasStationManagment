@@ -3,6 +3,8 @@ import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { AnnualGoalsPageComponent } from './annual-goals-page.component';
 import { SalesTargetsService } from '../../../core/services/sales-targets.service';
+import { SalesDistributionService } from '../../../core/services/sales-distribution.service';
+import { WorkersService } from '../../../core/services/workers.service';
 import { SalesTargetResponse } from '../../../shared/models/dtos/sales-target.dto';
 import { ApiError } from '../../../shared/models/api-error.model';
 import { SellerPerformanceService } from '../../../core/services/seller-performance.service';
@@ -32,6 +34,7 @@ describe('C-14 annual goals page', () => {
     service.create.mockReset();
     TestBed.configureTestingModule({ imports: [AnnualGoalsPageComponent],
       providers: [{ provide: SalesTargetsService, useValue: service },
+        { provide: SalesDistributionService, useValue: { profiles: () => of([]) } }, { provide: WorkersService, useValue: { list: () => of([]) } },
         { provide: SellerPerformanceService, useValue: { read: (query: PerformanceQuery) => of(parseSellerPerformance(JSON.stringify(emptyPerformanceFixture(query)), query)) } }] });
   });
 
@@ -48,7 +51,8 @@ describe('C-14 annual goals page', () => {
     expect(page.monthlyFuel()).toBeNull();
     expect(page.margin()).toBeNull();
     const icons = fixture.nativeElement.querySelectorAll('app-empty-state .empty-state-icon svg') as NodeListOf<SVGElement>;
-    expect(icons.length).toBe(3);
+    expect(icons.length).toBe(2);
+    expect(fixture.nativeElement.textContent).toContain('Falta configuración: no hay perfiles de reparto');
     for (const icon of icons) expect(icon.querySelector('path, rect')).not.toBeNull();
   });
   it('validates required and exact nonnegative decimals without imposing prototype-only maximum rules', () => {

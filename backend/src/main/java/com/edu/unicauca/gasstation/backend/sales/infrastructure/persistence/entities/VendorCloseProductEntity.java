@@ -37,6 +37,9 @@ public class VendorCloseProductEntity {
     @Column(nullable = false, length = 50)
     private String sku;
 
+    @Column(name = "product_id")
+    private Long productId;
+
     @Column(name = "product_name", nullable = false, length = 120)
     private String productName;
 

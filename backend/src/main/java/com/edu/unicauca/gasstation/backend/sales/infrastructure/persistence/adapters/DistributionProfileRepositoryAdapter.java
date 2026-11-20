@@ -16,6 +16,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class DistributionProfileRepositoryAdapter implements DistributionProfileRepository {
     private final JdbcTemplate jdbc;
 
+    @Override public List<StoredProfile> findAll() {
+        return jdbc.query("SELECT id FROM sales_distribution_profiles ORDER BY id", (row, n) -> row.getLong(1))
+                .stream().map(id -> findById(id).orElseThrow()).toList();
+    }
+
     @Override @Transactional
     public StoredProfile register(DistributionProfile profile) {
         var stored = jdbc.queryForObject("""

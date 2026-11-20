@@ -4,7 +4,7 @@ import com.edu.unicauca.gasstation.backend.sales.domain.calculation.Distribution
 import java.time.YearMonth;
 import java.util.List;
 
-/** Awaiting a public shifts assignment-query contract. Never reads internal shifts repositories. */
+/** Planned worksheet-date assignments through the public Shifts schedule query; never attendance. */
 public interface SalesAssignmentReadPort {
     List<Assignment> findAssignments(YearMonth month);
 }

@@ -42,7 +42,8 @@ public class BasketStatisticsService {
         if (port == null) return empty(from, to, workerId, category, period, scale, Availability.UNAVAILABLE, "SALES_SOURCE_NOT_CONNECTED");
         var snapshot = readSource(() -> port.read(from, to));
         if (snapshot == null) throw new StatisticsSourceException("Sales source returned no snapshot");
-        if (!snapshot.available()) return empty(from, to, workerId, category, period, scale, Availability.UNAVAILABLE, "SALES_SOURCE_UNAVAILABLE");
+        if (!snapshot.available()) return empty(from, to, workerId, category, period, scale, Availability.UNAVAILABLE,
+                snapshot.reason() == null ? "SALES_SOURCE_UNAVAILABLE" : snapshot.reason());
         var ids = new HashSet<String>();
         for (var row : snapshot.sales()) {
             if (!ids.add(row.id()) || row.date().isBefore(from) || row.date().isAfter(to))
@@ -106,7 +107,8 @@ public class BasketStatisticsService {
         if (port == null) return new Attendance(false, "WORKED_SHIFTS_SOURCE_NOT_CONNECTED", List.of());
         var snapshot = readSource(() -> port.read(from, to));
         if (snapshot == null) throw new StatisticsSourceException("Attendance source returned no snapshot");
-        if (!snapshot.available()) return new Attendance(false, "WORKED_SHIFTS_SOURCE_UNAVAILABLE", List.of());
+        if (!snapshot.available()) return new Attendance(false,
+                snapshot.reason() == null ? "WORKED_SHIFTS_SOURCE_UNAVAILABLE" : snapshot.reason(), List.of());
         var ids = new HashSet<String>();
         for (var shift : snapshot.shifts()) {
             if (!ids.add(shift.id()) || shift.date().isBefore(from) || shift.date().isAfter(to))

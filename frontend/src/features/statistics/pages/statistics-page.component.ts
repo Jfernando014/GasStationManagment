@@ -28,7 +28,7 @@ export class StatisticsPageComponent {
   readonly dialog = signal<'charts' | 'balance' | 'observations' | null>(null);
   readonly chartKind = signal<'bars' | 'lines'>('bars');
   readonly chartUnit = computed(() => this.tab() === 'competencia' ? 'COP / galón' : this.tab() === 'canastas' ? 'COP' : this.workspace.unit());
-  readonly chartSource = computed(() => this.tab() === 'competencia' ? 'Sondeos registrados y precio vigente Bellavista' : this.tab() === 'canastas' ? 'Ventas históricas reales' : 'Observaciones proporcionadas por el cliente');
+  readonly chartSource = computed(() => this.tab() === 'competencia' ? 'Sondeos registrados y precio vigente Bellavista' : this.tab() === 'canastas' ? 'Ventas históricas reales' : this.workspace.sourceLabel());
   readonly day = computed(() => this.workspace.averages()?.series.find(s => s.journey === 'DAY')?.average ?? null);
   readonly night = computed(() => this.workspace.averages()?.series.find(s => s.journey === 'NIGHT')?.average ?? null);
   readonly analysis = computed(() => this.tab() === 'promedios' ? this.workspace.averages() : this.tab() === 'escenarios' ? this.workspace.comparison() : null);

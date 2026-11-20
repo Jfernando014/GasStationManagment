@@ -121,17 +121,7 @@
         <div class="rs-barra"><h2 class="ps-card-titulo">Cálculo de metas · {{ periodLabel() }}</h2>
           <span class="rs-nota">Presupuesto: {{ format(monthlyFuel()?.value ?? null) }}{{ monthlyFuel() ? ' gal' : '' }} · {{ format(monthlyBasket()?.value ?? null) }}{{ monthlyBasket() ? ' COP canastilla' : '' }}</span>
         </div>
-        <div class="rs-tabla-wrap">
-          <table class="ps-tabla" aria-label="Cálculo de metas distribuidas">
-            <thead><tr><th>Vendedor</th><th class="num">% reparto</th><th class="num">Meta galones mes</th><th class="num">Meta galones día</th><th class="num">Meta canastilla mes</th></tr></thead>
-            <tbody><tr><td colspan="5"><app-empty-state heading="Sin datos de metas distribuidas" description="Se requiere una meta mensual, un perfil de reparto y las asignaciones de turnos para calcular metas individuales.">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>
-            </app-empty-state></td></tr></tbody>
-            <tfoot><tr><td>Estación</td><td class="num">—</td><td class="num">{{ format(monthlyFuel()?.value ?? null) }}</td>
-              <td class="num">{{ format(dailyPreview()) }}</td><td class="num">{{ format(monthlyBasket()?.value ?? null) }}</td></tr></tfoot>
-          </table>
-        </div>
-        <p class="ps-nota">Meta individual = presupuesto del mes × % de reparto oficial 70/30 (hoja CALC METAS). Alimenta el cumplimiento y los incentivos. El reparto requiere cobertura titular/apoyo verificada; no se aplica automáticamente.</p>
+        @if (tab() === 'metas' && ready()) { <app-scheduled-distribution [fuel]="monthlyFuel()" [basket]="monthlyBasket()" /> }
       </section>
       <section class="ps-card">
         <div class="rs-barra"><h2 class="ps-card-titulo">Ganancia si se cumple la meta</h2><span class="rs-nota">Sin datos de ventas e incentivos</span></div>

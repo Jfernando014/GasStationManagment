@@ -4,7 +4,7 @@
     <div class="rs-cabecera-der"><div class="jr-indicadores">
       <div class="jr-indicador"><span>Promedio turno día</span><b class="tnum">{{ format(day()) }}{{ day() !== null ? ' ' + workspace.unit() + ' / observación' : '' }}</b></div>
       <div class="jr-indicador"><span>Promedio turno noche</span><b class="tnum">{{ format(night()) }}{{ night() !== null ? ' ' + workspace.unit() + ' / observación' : '' }}</b></div>
-      <div class="jr-indicador"><span>Canastilla del mes</span><b>{{ format(workspace.basket()?.summary?.amount ?? null) }}{{ workspace.basket()?.summary ? ' COP' : '' }}</b></div>
+      <div class="jr-indicador"><span>Canastilla del período</span><b>{{ format(workspace.basket()?.summary?.amount ?? null) }}{{ workspace.basket()?.summary ? ' COP' : '' }}</b></div>
     </div></div>
   </div>
   <div class="rs-tabs">
@@ -18,9 +18,11 @@
     <div class="rs-tabs-acciones"><button type="button" class="jr-btn jr-btn--ghost jr-btn--sm" (click)="dialog.set('charts')">Ver gráficas</button>
       <button type="button" class="jr-btn jr-btn--sec jr-btn--sm" (click)="dialog.set('balance')">Exportar balance (.pptx)</button>
       @if (tab() === 'promedios' || tab() === 'escenarios') { <button type="button" class="jr-btn jr-btn--ghost jr-btn--sm" title="Observaciones proporcionadas por el cliente" (click)="dialog.set('observations')">Datos del análisis</button> }
+      @if (workspace.source() === 'explicit' && (tab() === 'promedios' || tab() === 'escenarios')) { <button type="button" class="jr-btn jr-btn--sec jr-btn--sm" (click)="workspace.useHistorical()">Usar histórico confirmado</button> }
     </div>
   </div>
   @if (workspace.error() && (tab() === 'promedios' || tab() === 'escenarios')) { <p class="stats-error" role="alert">{{ workspace.error() }}</p> }
+  @if ((tab() === 'promedios' || tab() === 'escenarios') && workspace.historyReason()) { <p class="stats-note" role="status">{{ workspace.availabilityMessage() }}</p> }
   <section class="jr-tabpanel" id="statistics-panel-promedios" role="tabpanel" aria-labelledby="statistics-tab-promedios" [hidden]="tab() !== 'promedios'"><app-shift-averages /></section>
   <section class="jr-tabpanel" id="statistics-panel-escenarios" role="tabpanel" aria-labelledby="statistics-tab-escenarios" [hidden]="tab() !== 'escenarios'"><app-statistics-scenarios /></section>
   <section class="jr-tabpanel" id="statistics-panel-canastas" role="tabpanel" aria-labelledby="statistics-tab-canastas" [hidden]="tab() !== 'canastas'"><app-basket-statistics /></section>

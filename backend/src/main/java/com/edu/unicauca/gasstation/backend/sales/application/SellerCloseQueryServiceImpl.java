@@ -163,7 +163,9 @@ public class SellerCloseQueryServiceImpl implements SellerCloseQuery {
                 p.category(),
                 p.unitsSold(),
                 p.unitPrice(),
-                p.totalAmount()
+                p.totalAmount(),
+                p.id(),
+                p.productId()
         )).toList()
                 : List.of();
 

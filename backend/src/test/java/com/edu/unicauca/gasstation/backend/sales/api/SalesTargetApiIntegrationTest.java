@@ -65,6 +65,7 @@ class SalesTargetApiIntegrationTest {
     @MockBean AuthenticationProvider provider;
     @MockBean ShiftExternalService shifts;
     @MockBean ScheduleWorkerDirectory workers;
+    @MockBean com.edu.unicauca.gasstation.backend.sales.application.HistoricalSalesAnalysisService history;
     @Autowired ObjectMapper json;
     String token;
 

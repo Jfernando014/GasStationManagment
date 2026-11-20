@@ -26,11 +26,13 @@ export async function buildStatisticsBalance(data: StatisticsBalance): Promise<P
     slide.addText(value, { x: .65, y, w: 12, h: .65, fontSize, color, breakLine: false, valign: 'top' });
   };
   const unit = data.sales.category === 'BASKET' ? 'COP' : 'Gal';
+  const historical = data.averages?.source === 'REAL_HISTORICAL_SALES';
+  const source = historical ? 'HISTÓRICO CONFIRMADO POR TURNO' : 'OBSERVACIONES PROPORCIONADAS POR EL CLIENTE';
   const total = data.sales.observations.reduce((sum, row) => addExact(sum, row.value), '0');
   text(slides[0], 'Período: ' + data.sales.from + ' a ' + data.sales.to, 1.65);
-  text(slides[0], 'OBSERVACIONES PROPORCIONADAS POR EL CLIENTE', 2.5, 'C2410C', 15);
+  text(slides[0], source, 2.5, 'C2410C', 15);
   text(slides[0], data.sales.observations.length ? formatStatistics(total) + ' ' + unit + ' · ' + data.sales.observations.length + ' totales fecha/jornada' : 'Sin observaciones proporcionadas para este período.', 3.1);
-  text(slides[0], 'No constituyen ventas históricas verificadas ni constancia de asistencia.', 4, '64748B', 16);
+  text(slides[0], historical ? 'Totales confirmados por fecha operativa y jornada. No acreditan asistencia.' : 'No constituyen ventas históricas verificadas ni constancia de asistencia.', 4, '64748B', 16);
   text(slides[0], 'Ventas reales de canastilla: ' + (data.basket?.charts.availability === 'AVAILABLE' && data.basket.summary ? formatStatistics(data.basket.summary.amount) + ' COP' : data.basket?.charts.availability === 'NO_DATA' ? 'sin registros para el período' : 'fuente indisponible'), 5.2);
   const summaries = data.averages?.series.filter(s => s.available && s.average !== null) ?? [];
   if (summaries.length) {
@@ -41,7 +43,7 @@ export async function buildStatisticsBalance(data: StatisticsBalance): Promise<P
       slides[1].addText(formatStatistics(summary.average) + ' ' + unit, { x: x - .7, y: 5.25 - height, w: 2.6, h: .35, align: 'center', fontSize: 18, bold: true });
       slides[1].addText(summary.label + ' · ' + summary.observations + ' observaciones', { x: x - 1, y: 5.9, w: 3.2, h: .5, align: 'center', fontSize: 15 });
     });
-    text(slides[1], 'Promedios calculados por backend · Observaciones del cliente · HALF_EVEN', 1.65, '64748B', 15);
+    text(slides[1], 'Promedios calculados por backend · ' + source + ' · HALF_EVEN', 1.65, '64748B', 15);
   } else text(slides[1], 'Sin observaciones suficientes para comparar día y noche. No se presentan promedios supuestos.', 2.5);
   const sellers = data.basket ? basketSellers(data.basket) : [];
   if (sellers.length) {
@@ -51,7 +53,7 @@ export async function buildStatisticsBalance(data: StatisticsBalance): Promise<P
     ], { x: .65, y: 1.8, w: 12, colW: [6, 3, 3], fontSize: 14, border: { color: 'E2E8F0', pt: 1 }, fill: { color: 'FFFFFF' }, color: '0F172A', rowH: .42 });
     text(slides[2], 'Ventas históricas reales. Se muestran hasta 8 vendedores de ' + sellers.length + '. Sin incentivos o cumplimiento inferidos.', 6.15, '64748B', 13);
   } else text(slides[2], 'Ranking y canastilla por vendedor no disponibles: faltan registros históricos reales para este período.', 2.5);
-  text(slides[3], 'Información disponible: ' + (data.sales.observations.length ? 'análisis de observaciones proporcionadas.' : 'registros reales de canastilla.'), 1.8);
+  text(slides[3], 'Información disponible: ' + (data.sales.observations.length ? source : 'registros reales de canastilla.'), 1.8);
   text(slides[3], 'Ventas históricas por vendedor: ' + (data.basket?.charts.availability ?? 'UNAVAILABLE'), 2.8);
   text(slides[3], 'Turnos efectivamente trabajados: ' + (data.basket?.workedShiftsAvailability ?? 'UNAVAILABLE'), 3.6);
   text(slides[3], 'No se emiten recomendaciones de inventario, metas o incentivos sin sus fuentes y reglas.', 4.55, '64748B', 18);

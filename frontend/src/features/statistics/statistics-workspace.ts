@@ -1,6 +1,6 @@
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, catchError, of, switchMap, takeUntil, tap } from 'rxjs';
+import { Subject, catchError, map, of, switchMap, takeUntil, tap } from 'rxjs';
 import { SalesStatisticsService } from '../../core/services/sales-statistics.service';
 import { getErrorMessage, isApiError } from '../../shared/helpers/problem-details.helpers';
 import { dateRangeError, localDate } from '../../shared/helpers/sales-statistics.helpers';
@@ -23,6 +23,19 @@ export class StatisticsWorkspace {
   readonly to = signal(this.today);
   readonly category = signal<SalesTargetCategory>('FUEL_AGGREGATE');
   readonly observations = signal<SalesObservation[]>([]);
+  readonly source = signal<'historical' | 'explicit'>('historical');
+  readonly historicalObservations = signal<SalesObservation[]>([]);
+  readonly historyReason = signal<string | null>(null);
+  readonly coverage = signal<{ date: string; status: string }[]>([]);
+  readonly sourceLabel = computed(() => this.source() === 'historical' ? 'Histórico confirmado por turno' : 'Observaciones proporcionadas por el cliente');
+  readonly availabilityMessage = computed(() => {
+    const reason = this.historyReason();
+    if (reason === 'INCOMPLETE_HISTORY') return 'El período tiene fechas sin historial confirmado. Ajusta las fechas a las jornadas cerradas disponibles.';
+    if (reason === 'NO_CONFIRMED_HISTORY') return 'No existe historial confirmado para este período.';
+    if (reason === 'WORKED_SHIFT_CLASSIFICATION_MISSING') return 'El catálogo de turnos no permite clasificar todos los códigos históricos como día o noche.';
+    if (reason === 'NO_RECORDED_SELLER_SHIFTS') return 'Las jornadas están procesadas, sin turnos de vendedor registrados.';
+    return this.source() === 'historical' ? 'Selecciona las fechas y pulsa CONSULTAR para leer las jornadas confirmadas.' : 'Puedes cargar totales por fecha y jornada para analizarlos.';
+  });
   readonly rangeError = computed(() => dateRangeError(this.from(), this.to()));
   readonly averages = signal<SalesStatisticsResponse | null>(null);
   readonly comparison = signal<SalesStatisticsResponse | null>(null);
@@ -32,19 +45,19 @@ export class StatisticsWorkspace {
   readonly loadingAverages = signal(false);
   readonly loadingComparison = signal(false);
   readonly error = signal('');
-  readonly selected = computed(() => this.observations().filter(row => row.date >= this.from() && row.date <= this.to()));
+  readonly selected = computed(() => (this.source() === 'historical' ? this.historicalObservations() : this.observations()).filter(row => row.date >= this.from() && row.date <= this.to()));
   readonly unit = computed(() => this.category() === 'BASKET' ? 'COP' : 'Gal');
 
   constructor() {
     this.averages$.pipe(
       tap(() => { this.loadingAverages.set(true); this.averages.set(null); this.error.set(''); }),
-      switchMap(request => this.api.averages(request).pipe(takeUntil(this.cancel$), catchError((error: unknown) => {
+      switchMap(request => (this.source() === 'historical' ? this.api.historical(request).pipe(map(report => this.acceptHistory(report))) : this.api.averages(request)).pipe(takeUntil(this.cancel$), catchError((error: unknown) => {
         this.error.set(this.message(error)); return of(null);
       }))), takeUntilDestroyed(this.destroyRef)
     ).subscribe(result => { this.averages.set(result); this.loadingAverages.set(false); });
     this.comparisons$.pipe(
       tap(() => { this.loadingComparison.set(true); this.comparison.set(null); this.error.set(''); }),
-      switchMap(request => this.api.compare(request).pipe(takeUntil(this.cancel$), takeUntil(this.comparisonChanged$), catchError((error: unknown) => {
+      switchMap(request => (this.source() === 'historical' ? this.api.historical(request.sales, { first: request.first, second: request.second }).pipe(map(report => this.acceptHistory(report))) : this.api.compare(request)).pipe(takeUntil(this.cancel$), takeUntil(this.comparisonChanged$), catchError((error: unknown) => {
         this.error.set(this.message(error)); return of(null);
       }))), takeUntilDestroyed(this.destroyRef)
     ).subscribe(result => { this.comparison.set(result); this.loadingComparison.set(false); });
@@ -54,7 +67,12 @@ export class StatisticsWorkspace {
     this.invalidate(); this.from.set(from); this.to.set(to);
   }
   replaceObservations(category: SalesTargetCategory, observations: SalesObservation[]): void {
-    this.invalidate(); this.category.set(category); this.observations.set(observations.map(row => ({ ...row })));
+    this.invalidate(); this.source.set('explicit'); this.category.set(category); this.observations.set(observations.map(row => ({ ...row })));
+  }
+  useHistorical(): void { this.invalidate(); this.source.set('historical'); this.consult(); }
+  setCategory(category: SalesTargetCategory): void { this.invalidate(); this.category.set(category); }
+  private acceptHistory(report: import('../../shared/models/dtos/sales-statistics.dto').HistoricalStatisticsReport): SalesStatisticsResponse | null {
+    this.historyReason.set(report.reason); this.coverage.set(report.coverage); this.historicalObservations.set(report.observations); return report.analysis;
   }
   consult(): void { if (!this.rangeError()) this.averages$.next(this.request()); }
   compare(first: SalesScenario, second: SalesScenario): void {
@@ -69,6 +87,7 @@ export class StatisticsWorkspace {
   }
   private invalidate(): void {
     this.cancel$.next(); this.averages.set(null); this.comparison.set(null);
+    this.historyReason.set(null); this.coverage.set([]); this.historicalObservations.set([]);
     this.loadingAverages.set(false); this.loadingComparison.set(false); this.error.set('');
   }
   private message(error: unknown): string {

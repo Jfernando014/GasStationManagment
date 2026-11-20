@@ -1,7 +1,7 @@
 import { Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, firstValueFrom, forkJoin, of } from 'rxjs';
+import { catchError, firstValueFrom, forkJoin, map, of } from 'rxjs';
 import { SalesStatisticsService } from '../../../core/services/sales-statistics.service';
 import { addExact, formatStatistics, localDate, monthRange } from '../../../shared/helpers/sales-statistics.helpers';
 import { getErrorMessage } from '../../../shared/helpers/problem-details.helpers';
@@ -26,9 +26,15 @@ export class StatisticsBalanceComponent {
   readonly periods = computed(() => {
     const now = new Date();
     return [...new Set([this.month(), ...Array.from({ length: 12 }, (_, index) => localDate(new Date(now.getFullYear(), now.getMonth() - index, 1)).slice(0, 7)),
-      ...this.workspace.observations().map(row => row.date.slice(0, 7)), ...(this.workspace.basket() ? [this.workspace.basket()!.from.slice(0, 7)] : [])])].sort().reverse();
+      ...this.workspace.selected().map(row => row.date.slice(0, 7)), ...(this.workspace.basket() ? [this.workspace.basket()!.from.slice(0, 7)] : [])])].sort().reverse();
   });
-  readonly observations = computed(() => this.workspace.observations().filter(row => row.date.startsWith(this.month())));
+  readonly observations = computed(() => (this.workspace.source() === 'historical' ? this.workspace.selected() : this.workspace.observations()).filter(row => row.date.startsWith(this.month())));
+  readonly dates = computed(() => {
+    const month = monthRange(this.month());
+    if (this.workspace.source() !== 'historical' || !this.observations().length) return month;
+    return { from: this.workspace.from() > month.from ? this.workspace.from() : month.from,
+      to: this.workspace.to() < month.to ? this.workspace.to() : month.to };
+  });
   readonly realBasket = computed(() => { const data = this.periodBasket(); return data?.from.slice(0, 7) === this.month() ? data : null; });
   readonly available = computed(() => this.observations().length > 0 || this.realBasket()?.charts.availability === 'AVAILABLE');
   readonly total = computed(() => this.observations().length ? this.observations().reduce((sum, row) => addExact(sum, row.value), '0') : null);
@@ -40,10 +46,10 @@ export class StatisticsBalanceComponent {
   ];
   constructor() {
     effect(onCleanup => {
-      const month = this.month(), current = this.workspace.basket();
+      const dates = this.dates(), current = this.workspace.basket();
       this.basketWarning.set(''); this.periodBasket.set(null);
-      if (current?.from.slice(0, 7) === month) { this.periodBasket.set(current); this.checking.set(false); return; }
-      const dates = monthRange(month); this.checking.set(true);
+      if (current?.from === dates.from && current.to === dates.to) { this.periodBasket.set(current); this.checking.set(false); return; }
+      this.checking.set(true);
       const subscription = this.api.basket(dates.from, dates.to).subscribe({
         next: result => { this.periodBasket.set(result); this.checking.set(false); },
         error: (error: unknown) => { this.basketWarning.set(getErrorMessage(error)); this.checking.set(false); }
@@ -55,11 +61,14 @@ export class StatisticsBalanceComponent {
   async export(): Promise<void> {
     if (!this.available() || this.loading()) return;
     this.loading.set(true); this.error.set(''); this.success.set('');
-    const month = this.month(), dates = monthRange(month);
+    const month = this.month(), dates = this.dates();
     const sales = { ...dates, category: this.workspace.category(), outputScale: 2, observations: this.observations().map(row => ({ ...row })) };
     try {
       const result = await firstValueFrom(forkJoin({
-        averages: sales.observations.length ? this.api.averages(sales) : of(null),
+        averages: sales.observations.length ? this.workspace.source() === 'historical' ? this.api.historical(sales).pipe(map(report => {
+          if (!report.analysis || report.availability === 'UNAVAILABLE') throw new Error('El histórico del balance dejó de estar disponible. Consulta nuevamente.');
+          return report.analysis;
+        })) : this.api.averages(sales) : of(null),
         basket: this.realBasket() ? of(this.realBasket()) : this.api.basket(dates.from, dates.to).pipe(catchError(() => of(null)))
       }).pipe(takeUntilDestroyed(this.destroyRef)));
       const presentation = await buildStatisticsBalance({ month, sales, ...result });

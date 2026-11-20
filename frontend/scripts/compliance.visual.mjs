@@ -40,6 +40,7 @@ const isolation = createVisualIsolation({
   routes: [
     { path: new RegExp("^/api/v1/statistics/seller-performance$"), methods: ["GET"] },
     { path: new RegExp("^/api/v1/sales/targets$"), methods: ["GET"] },
+    { path: new RegExp("^/api/v1/sales/distribution-profiles$"), methods: ["GET"] },
     { path: new RegExp("^/api/v1/inventory/alerts/count$"), methods: ["GET"] }
   ],
   respond(request, parsed) {
