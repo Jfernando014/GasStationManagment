@@ -6,6 +6,9 @@ import { afterEach, vi } from 'vitest';
 import { By } from '@angular/platform-browser';
 import { PerformancePageComponent } from './performance-page.component';
 import { SellerPerformanceService } from '../../../core/services/seller-performance.service';
+import { WorkersService } from '../../../core/services/workers.service';
+import { PerformanceDetailsService } from '../../../core/services/performance-details.service';
+import { scopedComplianceFixture } from '../../../shared/helpers/performance-details.test-data';
 import { DayStaffService } from '../../../core/services/day-staff.service';
 import { DailyDownloadService } from '../../../core/services/daily-download.service';
 import { DailyDownloadsComponent } from '../../../atomic-design/organisms/daily-downloads/daily-downloads.component';
@@ -19,6 +22,7 @@ describe('SCRUM-108 C-09 page', () => {
   let fixture: ComponentFixture<PerformancePageComponent>, page: PerformancePageComponent;
   let params: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
   const api = { readReport: vi.fn() };
+  const details = { compliance: vi.fn() };
   const dayStaff = { getStep: vi.fn() };
   const downloads = {
     downloadSalesSheet: vi.fn(),
@@ -30,28 +34,45 @@ describe('SCRUM-108 C-09 page', () => {
   const text = () => fixture.nativeElement.textContent as string;
   /** The filters ask the server 250 ms after the last change: let that time pass and draw the answer. */
   function settle(): void { fixture.detectChanges(); vi.advanceTimersByTime(250); fixture.detectChanges(); }
-  function create(): void { fixture = TestBed.createComponent(PerformancePageComponent); page = fixture.componentInstance; settle(); }
+  function create(): void { fixture = TestBed.createComponent(PerformancePageComponent); page = fixture.componentInstance; page.selectTab('estacion'); settle(); }
   beforeEach(() => {
     vi.useFakeTimers();
+    details.compliance.mockReset().mockImplementation((q: PerformanceQuery) => of(scopedComplianceFixture(q)));
     params = new BehaviorSubject(convertToParamMap({}));
     api.readReport.mockReset().mockImplementation((q: PerformanceQuery) => of(decode(q)));
     dayStaff.getStep.mockReset().mockReturnValue(of({ resting: [] }));
     downloads.downloadSalesSheet.mockReset().mockReturnValue(throwError(() => new ApiError(404, { detail: 'Archivo no disponible' })));
     TestBed.configureTestingModule({ imports: [PerformancePageComponent], providers: [provideRouter([]),
       { provide: ActivatedRoute, useValue: { queryParamMap: params } }, { provide: SellerPerformanceService, useValue: api },
-      { provide: DayStaffService, useValue: dayStaff }, { provide: DailyDownloadService, useValue: downloads }
+      { provide: WorkersService, useValue: { list: () => of([]) } }, { provide: PerformanceDetailsService, useValue: details }, { provide: DayStaffService, useValue: dayStaff }, { provide: DailyDownloadService, useValue: downloads }
     ] });
   });
   afterEach(() => { vi.useRealTimers(); });
+  it('starts with approved compliance and keeps role/code scope separate from scenario population', () => {
+    fixture = TestBed.createComponent(PerformancePageComponent); page = fixture.componentInstance; settle();
+    expect(page.tab()).toBe('cumplimiento'); expect(api.readReport).not.toHaveBeenCalled(); expect(details.compliance).toHaveBeenCalledTimes(1);
+    page.workedCode.set('CUSTOM-12H'); page.effectiveRole.set('APOYO'); settle();
+    expect(details.compliance).toHaveBeenLastCalledWith(expect.objectContaining({workedCode:'CUSTOM-12H',effectiveRole:'APOYO'}));
+    expect(text()).toContain('Todos los roles');
+  });
+  it('selects server scenarios without recomputing cohort denominators or making another HTTP request', () => {
+    create(); const population = page.shown()!.data.comparison.sellers[0];
+    page.scopeWorker.set(population.workerId); page.workedCode.set(population.scenario.workedCode); page.effectiveRole.set(population.scenario.effectiveRole);
+    expect(page.comparedRows()[0]).toBe(population); expect(page.comparedRows()[0].stationSales).toBe(population.stationSales);
+    const sheets = page.reportSheets(); expect(sheets.find(sheet => sheet.name === 'Consulta')?.rows).toContainEqual(['turno', population.scenario.workedCode]);
+    expect(sheets.find(sheet => sheet.name === 'Comparación')?.rows[0][12]).toBe(population.stationSales);
+    page.workedCode.set('no-code'); expect(page.comparedRows()).toEqual([]); expect(page.normalizedRows()).toEqual([]); expect(api.readReport).toHaveBeenCalledTimes(1);
+    expect(page.reportSheets().find(sheet => sheet.name === 'Comparación')?.rows).toEqual([]);
+  });
   it('renders the two sections with the index against the station, real factors and no combined ranking', () => {
     create();
-    expect(fixture.nativeElement.querySelectorAll('[role=tab]')).toHaveLength(2);
+    expect(fixture.nativeElement.querySelectorAll('[role=tab]')).toHaveLength(3);
     expect(page.mode()).toBe('mes');
     expect(text()).toContain('Índice frente a la estación');
     expect(text()).toContain('¿Y por qué?');
     expect(page.chart().bars).toHaveLength(1);
-    expect(page.sellerViews()[0].indexText).toBe('100,0 %');
-    expect(fixture.nativeElement.querySelector('[aria-label="Ángela Pérez: 100,0 % frente a la estación"]')).not.toBeNull();
+    expect(page.sellerViews()[0].indexText).toBe('100 %');
+    expect(fixture.nativeElement.querySelector('[aria-label="Ángela Pérez: 100 % frente a la estación"]')).not.toBeNull();
     page.selectTab('ajustado'); fixture.detectChanges();
     expect(text()).toContain('1,5 ×');
     expect(text()).toContain('approved-test-source');
@@ -64,7 +85,7 @@ describe('SCRUM-108 C-09 page', () => {
     expect(page.mode()).toBe('dia');
     expect(api.readReport).toHaveBeenCalledWith({ from: '2026-08-03', to: '2026-08-03', measure: 'FUEL_GALLONS', outputScale: 2 });
     expect(fixture.nativeElement.querySelector('a[href="/jornada/cerrada?date=2026-08-03"]')).not.toBeNull();
-    expect(text()).toContain('En un solo día no hay con qué comparar');
+    expect(text()).toContain('Un solo día no implica por sí mismo un índice de 100 %');
     expect(text()).toContain('Ventas de Lunes 3 ago 2026');
     params.next(convertToParamMap({ date: '2026-08-04', returnTo: 'https://invalid.example' })); settle();
     expect(page.fromJournal()).toBe(false); expect(api.readReport).toHaveBeenLastCalledWith({ from: '2026-08-04', to: '2026-08-04', measure: 'FUEL_GALLONS', outputScale: 2 });
@@ -206,7 +227,7 @@ describe('SCRUM-108 C-09 page', () => {
     page.dialog.set(null); page.setMonth(''); settle();
     expect(page.rangeError()).not.toBe('');
     const openButton = [...fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>]
-      .find(b => b.textContent?.trim() === 'Descargar')!;
+      .find(b => b.textContent?.trim() === 'Balance y descargas')!;
     expect(openButton.disabled).toBe(false); openButton.click(); fixture.detectChanges();
     expect(page.downloadDate.value).toBe('2026-07-11');
     expect(fixture.nativeElement.querySelector('dialog').textContent).toContain('independiente del período de rendimiento');

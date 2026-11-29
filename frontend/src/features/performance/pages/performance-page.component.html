@@ -8,7 +8,7 @@
       @if (fromJournal()) { <a appButton variant="ghost" size="sm" routerLink="/jornada/cerrada" [queryParams]="{ date: journalDate() }">← Volver a Jornada cerrada</a> }
       <button appButton variant="secondary" size="sm" type="button" (click)="openDownloads()">Balance y descargas</button>
       <button appButton variant="ghost" size="sm" type="button" (click)="parametersOpen.set(!parametersOpen())">Parámetros aprobados</button>
-      <button appButton variant="secondary" size="sm" type="button" [disabled]="!shown() || exporting() || loading()" (click)="exportReport()">EXPORTAR DATOS (.xlsx)</button>
+      <button appButton variant="secondary" size="sm" type="button" [disabled]="!shown() || exporting() || loading()" (click)="exportReport()">EXPORTAR ESCENARIOS (.xlsx)</button>
     </div>
   </div>
 
@@ -19,10 +19,28 @@
     (modeChange)="setMode($event)" (dateChange)="setDate($event)" (monthChange)="setMonth($event)"
     (measureChange)="setMeasure($event)" (searchChange)="setSearch($event)" />
 
+  <div class="performance-scope">
+    @if (mode() === 'historial' || mode() === 'rango') {
+      <label class="ps-campo">Desde<input class="flat-input" type="date" [ngModel]="explicitFrom()" (ngModelChange)="explicitFrom.set($event)"></label>
+      @if (mode() === 'rango') { <label class="ps-campo">Hasta<input class="flat-input" type="date" [ngModel]="explicitTo()" (ngModelChange)="explicitTo.set($event)"></label> }
+    }
+    <label class="ps-campo">Vendedor<select class="flat-select" [ngModel]="scopeWorker()" (ngModelChange)="scopeWorker.set($event)"><option value="">Todos</option>@for (worker of workers(); track worker.id) { <option [value]="worker.id">{{ worker.fullName }} · {{ worker.document }}</option> } @if (!workers().length) { @for (person of people(); track person.workerId) { <option [value]="person.workerId">{{ person.recordedName }}</option> } }</select></label>
+    <label class="ps-campo">Código exacto del turno<input class="flat-input" list="performance-worked-codes" [ngModel]="workedCode()" (ngModelChange)="workedCode.set($event)" maxlength="100" placeholder="Todos los códigos"><datalist id="performance-worked-codes">@for (code of codeOptions(); track code) { <option [value]="code"></option> }</datalist></label>
+    <label class="ps-campo">Rol efectivo<select class="flat-select" [ngModel]="effectiveRole()" (ngModelChange)="effectiveRole.set($event)"><option value="">Todos los roles</option><option value="TITULAR">Titular</option><option value="APOYO">Apoyo</option></select></label>
+  </div>
+  @if (directoryError()) { <p class="performance-notice" role="status">No se pudo consultar el directorio: {{ directoryError() }}. Los documentos de incentivos pueden introducirse explícitamente.</p> }
+  @if (tab() === 'cumplimiento' && rangeError()) { <app-warning-panel><b>No se puede consultar este período.</b> {{ rangeError() }}</app-warning-panel> }
+  @if (tab() === 'cumplimiento') { <section role="tabpanel" id="performance-panel-cumplimiento" aria-labelledby="performance-tab-cumplimiento"><app-approved-compliance [query]="complianceQuery()" [search]="search()" /></section> }
+  <div class="performance-scope" [hidden]="tab() === 'cumplimiento'">
+    <label class="ps-campo">Día de semana<select class="flat-select" [ngModel]="scenarioWeekday()" (ngModelChange)="scenarioWeekday.set($event)"><option value="">Todos</option><option value="MONDAY">Lunes</option><option value="TUESDAY">Martes</option><option value="WEDNESDAY">Miércoles</option><option value="THURSDAY">Jueves</option><option value="FRIDAY">Viernes</option><option value="SATURDAY">Sábado</option><option value="SUNDAY">Domingo</option></select></label>
+    <label class="ps-campo">Jornada histórica<select class="flat-select" [ngModel]="scenarioPeriod()" (ngModelChange)="scenarioPeriod.set($event)"><option value="">Todas</option><option value="DAY">Día</option><option value="NIGHT">Noche</option></select></label>
+    <label class="ps-campo">Tipo de día<select class="flat-select" [ngModel]="scenarioDayType()" (ngModelChange)="scenarioDayType.set($event)"><option value="">Todos</option><option value="REGULAR">Regular</option><option value="HOLIDAY">Festivo</option></select></label>
+  </div>
+
   @if (parametersOpen()) { @if (range(); as window) { <app-performance-parameters [from]="window.from" [to]="window.to" [measure]="measure()" (saved)="retry()" /> } }
-  <p class="ps-nota">La procedencia distingue revisiones aprobadas y valores calculados. El reparto sobre personal efectivo es una meta calculada, distinta de la proyección de malla y de una aprobación individual.</p>
+  <p class="ps-nota">El cumplimiento usa exclusivamente metas aprobadas. Las comparaciones conservan la población equivalente del servidor y los factores muestran su procedencia aprobada o calculada. No hay un índice combinado de escenarios.</p>
   @if (exportError()) { <p role="alert">{{ exportError() }}</p> }
-  <div class="panel" role="tabpanel" [id]="'performance-panel-' + tab()" [attr.aria-labelledby]="'performance-tab-' + tab()"
+  <div class="panel" [hidden]="tab() === 'cumplimiento'" role="tabpanel" [id]="tab() === 'cumplimiento' ? 'performance-panel-report' : 'performance-panel-' + tab()" [attr.aria-labelledby]="'performance-tab-' + tab()"
     [class.is-busy]="busy()" [attr.aria-busy]="loading()">
     @if (rangeError()) {
       <app-warning-panel><b>No se puede consultar este período.</b> {{ rangeError() }}</app-warning-panel>
@@ -68,11 +86,11 @@
       } @else if (view.mode === 'dia') {
         <div class="info" role="note">
           <span class="dot" aria-hidden="true"></span>
-          <p>En un solo día no hay con qué comparar. Cada vendedor fue el único en su turno, así que su índice siempre daría 100 %. Para ver el índice, elige <b>Mes</b> o <b>Todo el historial</b>.</p>
+          <p>La comparación usa los escenarios equivalentes devueltos por el servidor. Un solo día no implica por sí mismo un índice de 100 %. Las ventas del día sin filtro de escenario se muestran por separado.</p>
         </div>
         @if (!dayRows().length) {
           <section class="state"><app-empty-state heading="Sin coincidencias" description="Ningún vendedor coincide con lo que escribiste." /></section>
-        } @else {
+        } @else if (!dayHasScope()) {
           <app-day-sales-card [rows]="dayRows()" [dayLabel]="dayLabel()" [date]="view.date" [total]="dayTotal()" [version]="version()" />
         }
       } @else if (!sellerViews().length) {
@@ -80,6 +98,14 @@
       } @else {
         @if (chart().bars.length) { <app-divergent-index-chart [model]="chart()" [version]="version()" /> }
         <app-seller-comparison-table [sellers]="sellerViews()" [unit]="unit()" [range]="rangeLabel()" [version]="version()" />
+      }
+      @if (tab() === 'estacion') {
+        <section class="ps-card"><h2>Escenarios e histórico del período consultado</h2>
+          <p class="ps-nota">Mismo día de semana, tipo de día, jornada, código exacto y rol. Los filtros seleccionan filas ya calculadas sin cambiar el denominador de la estación.</p>
+          <div class="performance-table-scroll"><table class="ps-tabla" aria-label="Escenarios equivalentes del período"><thead><tr><th>Vendedor</th><th>Escenario</th><th>Ventas</th><th>Observaciones vendedor / estación</th><th>Promedio vendedor / estación</th><th>Índice</th><th>Estado</th></tr></thead><tbody>
+            @for (row of filteredComparison(); track $index) { <tr><td>{{ row.recordedName }}</td><td>{{ scenarioText(row.scenario) }}</td><td>{{ format(row.sales) }} {{ unit() }}</td><td>{{ row.observations }} / {{ row.stationObservations }}</td><td>{{ format(row.sellerAverage) }} / {{ format(row.stationAverage) }}</td><td>{{ format(row.relativePercent) }}{{ row.relativePercent === null ? '' : ' %' }}</td><td>{{ row.availability }} · {{ reasonText(row.reason) }}</td></tr> } @empty { <tr><td colspan="7">Sin escenarios disponibles para estos filtros. Revisa clasificación, cobertura y estado del reporte.</td></tr> }
+          </tbody></table></div>
+        </section>
       }
     }
   </div>
@@ -90,13 +116,15 @@
     }
     <section class="ps-card"><h2>Indicadores históricos por vendedor</h2>
       <p>Historial completo confirmado del vendedor, independiente del período y medida del reporte superior. No acredita asistencia ni calcula bonos diarios.</p>
-      <label class="ps-campo">Vendedor del historial<select name="historyWorker" class="flat-select" [value]="selectedWorker()" (change)="selectedWorker.set($any($event.target).value)"><option value="">Selecciona vendedor</option>@for (person of people(); track person.workerId) { <option [value]="person.workerId">{{ person.recordedName }}</option> }</select></label>
+      <label class="ps-campo">Vendedor del historial<select name="historyWorker" class="flat-select" [value]="selectedWorker()" (change)="selectedWorker.set($any($event.target).value)"><option value="">Selecciona vendedor</option>@if (workers().length) { @for (worker of workers(); track worker.id) { <option [value]="worker.id">{{ worker.fullName }}</option> } } @else { @for (person of people(); track person.workerId) { <option [value]="person.workerId">{{ person.recordedName }}</option> } }</select></label>
       <button type="button" appButton variant="secondary" size="sm" [disabled]="!selectedWorker()" (click)="historicalOpen.set(!historicalOpen())">Ver turnos, promedios y venta máxima históricos</button>
       @if (historicalOpen() && selectedWorker()) { <app-worker-profile-performance-tab [workerId]="selectedWorker()" [active]="true" /> }
+      <button type="button" appButton variant="secondary" size="sm" [disabled]="!selectedWorker() || historyExporting()" (click)="exportHistory()">EXPORTAR HISTORIAL COMPLETO (.xlsx)</button>
+      @if (historyExportError()) { <p class="performance-notice" role="alert">{{ historyExportError() }}</p> }
     </section>
-    <button appButton variant="secondary" size="sm" type="button" (click)="incentivesOpen.set(!incentivesOpen())">Consultar incentivos reales de aditivos</button>
-    @if (incentivesOpen()) { <p class="ps-nota">Mes completo de incentivos: {{ view.data.compliance.window.from.slice(0, 7) }}. Es independiente del rango de rendimiento.</p><app-monthly-earned-incentives [month]="view.data.compliance.window.from.slice(0, 7)" /> }
   }
+  <button appButton variant="secondary" size="sm" type="button" (click)="incentivesOpen.set(!incentivesOpen())">Consultar incentivos mensuales y acumulados</button>
+  @if (incentivesOpen()) { <app-monthly-earned-incentives [month]="incentiveMonth()" [vendorDocument]="incentiveDocument()" /> }
 </div>
 
 @if (dialog() === 'downloads') {

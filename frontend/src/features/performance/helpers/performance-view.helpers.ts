@@ -4,9 +4,8 @@ import {
 import { Weekday } from '../../../shared/models/dtos/sales-statistics.dto';
 import { addExact, divideExact, WEEKDAYS } from '../../../shared/helpers/sales-statistics.helpers';
 import { formatDecimal } from '../../../shared/helpers/sales-target.helpers';
-import { multiplyPerformance } from '../../../shared/helpers/seller-performance-reports.helpers';
 import {
-  DaySaleView, FEW_TURNS, IndexBar, IndexChartModel, ScenarioLine, SellerView
+  DaySaleView, IndexBar, IndexChartModel, ScenarioLine, SellerView
 } from '../models/performance-view.model';
 
 const WEEKDAY_ORDER = WEEKDAYS.map(day => day.value);
@@ -17,6 +16,8 @@ const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', '
 
 const PLAIN_REASONS: Record<PerformanceReason, string> = {
   FUTURE_PERIOD: 'El período es futuro y todavía no tiene ventas observables.',
+  APPROVAL_ROLE_SCOPE_MISMATCH: 'La meta aprobada abarca todos los roles. Quita el filtro de rol para consultar su cumplimiento.',
+  APPROVAL_SOURCE_NOT_CONNECTED: 'La fuente de metas aprobadas no está conectada.',
   HISTORY_INCOMPLETE: 'Todavía faltan jornadas por procesar en este período.',
   NO_CONFIRMED_SELLER_CLOSES: 'No hay cierres de vendedor confirmados en este período.',
   TARGET_NOT_PROVIDED: 'Todavía no hay una meta para comparar.',
@@ -66,24 +67,14 @@ export interface SellerIndex {
 }
 
 /**
- * Index of a seller against the station: what the seller sold divided by what the station average would have sold in
- * those same shifts, Σ(observations × seller average) ÷ Σ(observations × station average). Only scenarios that can be
- * compared count. Null when no scenario can be compared or the station average adds up to zero.
+ * Display the server's equivalent-scenario index only when exactly one scenario is selected.
+ * The backend does not define an index that combines unrelated scenarios.
  */
 export function sellerIndex(rows: SellerComparison[]): SellerIndex | null {
-  const usable = rows.filter(row => row.availability === 'AVAILABLE');
-  if (!usable.length) return null;
-  let turns = 0, seller = '0', station = '0';
-  for (const row of usable) {
-    const observations = String(row.observations);
-    turns += row.observations;
-    seller = addExact(seller, multiplyPerformance(observations, row.sellerAverage));
-    station = addExact(station, multiplyPerformance(observations, row.stationAverage));
-  }
-  const percent = divideExact(multiplyPerformance(seller, '100'), station, 1);
-  const sellerAverage = divideExact(seller, String(turns), 2), stationAverage = divideExact(station, String(turns), 2);
-  if (percent === null || sellerAverage === null || stationAverage === null) return null;
-  return { percent, turns, sellerAverage, stationAverage };
+  // The backend defines equivalent cohorts, not a score combining unrelated scenarios.
+  if (rows.length !== 1 || rows[0].availability !== 'AVAILABLE' || rows[0].relativePercent === null) return null;
+  const row = rows[0];
+  return { percent: row.relativePercent!, turns: row.observations, sellerAverage: row.sellerAverage, stationAverage: row.stationAverage };
 }
 
 function weekdayLabel(day: Weekday): string {
@@ -134,7 +125,7 @@ function scenarioLines(rows: SellerComparison[], measure: PerformanceMeasure): S
       stationAverage: roundText(row.stationAverage, scale),
       percentText: comparable ? `${formatRounded(row.relativePercent!, 0)} %` : null,
       percentValue: comparable ? Number(row.relativePercent) : null,
-      few: row.observations < FEW_TURNS,
+      few: false,
       summary: `${text} · ${turnsText(row.observations)} · ${formatRounded(row.sellerAverage, scale)} ${unit} frente a ${formatRounded(row.stationAverage, scale)} de la estación`,
       reason: comparable ? '' : plainReason(row.reason),
       sellerValue: Number(row.sellerAverage),
@@ -144,9 +135,9 @@ function scenarioLines(rows: SellerComparison[], measure: PerformanceMeasure): S
 }
 
 function roleOf(rows: SellerComparison[]): string {
-  const turns = (role: string) => rows.filter(row => row.scenario.effectiveRole === role).reduce((sum, row) => sum + row.observations, 0);
   if (!rows.length) return '';
-  return turns('TITULAR') >= turns('APOYO') ? 'Titular' : 'Apoyo';
+  const roles = new Set(rows.map(row => row.scenario.effectiveRole));
+  return roles.size > 1 ? 'Titular y apoyo' : roles.has('TITULAR') ? 'Titular' : 'Apoyo';
 }
 
 function supportSummary(lines: ScenarioLine[], rows: SellerComparison[]): string {
@@ -157,8 +148,7 @@ function supportSummary(lines: ScenarioLine[], rows: SellerComparison[]): string
 }
 
 /**
- * One view per seller of the report, even the ones that cannot be compared. Sellers are ordered from the highest to the
- * lowest index, then by name; this is a way to read the page, not an official classification.
+ * One view per seller, preserving backend order. Every scenario retains its own comparison.
  */
 export function buildSellerViews(
   sellers: SellerCompliance[], comparisons: SellerComparison[], measure: PerformanceMeasure
@@ -187,7 +177,7 @@ export function buildSellerViews(
       supportSummary: supportSummary(support, supportRows)
     };
   });
-  return views.sort((a, b) => (b.indexValue ?? -Infinity) - (a.indexValue ?? -Infinity) || a.name.localeCompare(b.name, 'es'));
+  return views;
 }
 
 /** "85 %", "92,5 %": the axis labels use a comma and keep a decimal only when they need it. */
@@ -246,7 +236,8 @@ export function buildDaySales(
 ): { rows: DaySaleView[]; total: string } {
   const scale = displayScale(measure), unit = unitText(measure);
   const working = sellers.map(seller => {
-    const scenario = comparisons.find(row => row.workerId === seller.workerId)?.scenario ?? null;
+    const scenarios = comparisons.filter(row => row.workerId === seller.workerId);
+    const scenario = scenarios.length === 1 ? scenarios[0].scenario : null;
     return { seller, scenario };
   });
   const maximum = working.reduce((max, item) => Math.max(max, Number(item.seller.sales)), 0);
@@ -257,7 +248,7 @@ export function buildDaySales(
     shiftCode: scenario?.workedCode ?? null,
     period: scenario?.period ?? null,
     sales: seller.sales,
-    salesText: `${formatRounded(seller.sales, scale)} ${unit}`,
+    salesText: seller.sales === null ? '—' : `${formatRounded(seller.sales, scale)} ${unit}`,
     salesValue: Number(seller.sales),
     width: maximum > 0 ? Number(seller.sales) / maximum * 100 : 0,
     resting: false,
@@ -268,13 +259,13 @@ export function buildDaySales(
     rows.push({ workerId: person.workerId, name: person.name, roleLabel: '', shiftCode: null, period: null, sales: null,
       salesText: '—', salesValue: 0, width: 0, resting: true, empty: false });
   }
-  const total = sellers.reduce((sum, seller) => addExact(sum, seller.sales), '0');
-  return { rows, total: `${formatRounded(total, scale)} ${unit}` };
+  const total = sellers.filter(seller => seller.sales !== null).reduce((sum, seller) => addExact(sum, seller.sales!), '0');
+  return { rows, total: sellers.some(seller => seller.sales === null) ? '—' : `${formatRounded(total, scale)} ${unit}` };
 }
 
 /** A scenario in plain words: "Viernes · de noche · titular". */
 export function plainScenario(scenario: PerformanceScenario): string {
-  return `${weekdayLabel(scenario.weekday)}${scenario.dayType === 'HOLIDAY' ? ' festivo' : ''} · ${scenario.period === 'DAY' ? 'de día' : 'de noche'} · ${scenario.effectiveRole === 'TITULAR' ? 'titular' : 'apoyo'}`;
+  return `${scenario.workedCode} · ${weekdayLabel(scenario.weekday)}${scenario.dayType === 'HOLIDAY' ? ' festivo' : ''} · ${scenario.period === 'DAY' ? 'de día' : 'de noche'} · ${scenario.effectiveRole === 'TITULAR' ? 'titular' : 'apoyo'}`;
 }
 
 /** "17 oct 2025". */

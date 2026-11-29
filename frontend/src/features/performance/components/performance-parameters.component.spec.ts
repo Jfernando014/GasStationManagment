@@ -20,6 +20,13 @@ describe('Approved performance parameter administration',()=>{
   it('invalidates confirmation when a parameter value changes',()=>{
     const{page}=setup();page.form.controls.approved.setValue(true);expect(page.form.controls.approved.value).toBe(true);page.form.controls.value.setValue('1.5');expect(page.form.controls.approved.value).toBe(false);
   });
+  it('registers an exact custom code for all roles and resets approval after failure',()=>{
+    const {page,api}=setup();
+    page.form.patchValue({workerId:'10000000-0000-0000-0000-000000000001',workedCode:'CUSTOM-12H',value:'0',source:'Approved exact code'});page.form.controls.approved.setValue(true);
+    api.register.mockReturnValueOnce(throwError(()=>new ApiError(409,{detail:'Revision conflict'})));page.save();
+    expect(api.register).toHaveBeenCalledWith('targets',expect.objectContaining({workedCode:'CUSTOM-12H',workerId:'10000000-0000-0000-0000-000000000001'}),'0');
+    expect(page.form.controls.approved.value).toBe(false);expect(page.form.enabled).toBe(true);expect(page.error()).toContain('Revision conflict');
+  });
   it('prefills an explicit distribution proposal with its monthly window but requires a new source and approval before persistence',()=>{
     const{page,api,fixture}=setup(); page.form.controls.approved.setValue(true); page.form.controls.source.setValue('Old source');
     fixture.componentRef.setInput('proposedTarget',{workerId:'10000000-0000-0000-0000-000000000001',amount:'300.123456789012'}); fixture.detectChanges();

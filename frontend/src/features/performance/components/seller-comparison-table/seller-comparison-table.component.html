@@ -45,7 +45,7 @@
                   [description]="'Su promedio ' + view.sellerAverage + ' frente a ' + view.stationAverage + ' de la estación'" />
                 <span class="num idx"><span class="pill" [class.is-up]="tone(view.indexValue) === 'up'" [class.is-down]="tone(view.indexValue) === 'down'">{{ sign(view.indexValue) }} {{ view.indexText }}</span></span>
               } @else {
-                <span class="nodata">Sin datos suficientes</span>
+                <span class="nodata">{{ view.titular.length + view.support.length > 1 ? 'Consulta los escenarios; no se combinan sus índices.' : 'Sin datos suficientes' }}</span>
               }
               <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4"
                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>

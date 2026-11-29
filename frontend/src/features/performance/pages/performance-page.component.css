@@ -1,4 +1,12 @@
 :host { display: block; min-width: 0; }
+[hidden] { display: none !important; }
+.performance-scope { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 12px 0; }
+.performance-scope .ps-campo { min-width: 0; max-width: 100%; }
+.performance-scope input, .performance-scope select { max-width: 100%; }
+.performance-table-scroll { overflow-x: auto; max-width: 100%; }
+.performance-table-scroll table { width: 100%; min-width: 680px; }
+.performance-source { display: block; overflow-wrap: anywhere; max-width: 380px; }
+@media (max-width: 640px) { .performance-scope { flex-direction: column; align-items: stretch; } .performance-scope .ps-campo, .performance-scope input, .performance-scope select { width: 100%; } }
 .performance-page { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .performance-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .performance-notice { padding: 12px 14px; border-radius: var(--radius-sm); background: var(--surface-subtle); display: flex; gap: 10px; flex-wrap: wrap; font-size: 12.5px; }

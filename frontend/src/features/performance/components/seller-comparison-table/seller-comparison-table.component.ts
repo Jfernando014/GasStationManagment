@@ -79,7 +79,7 @@ export class SellerComparisonTableComponent {
     return this.shiftHours.inText(text);
   }
 
-  protected readonly formula = 'Lo que vendió dividido por lo que habría vendido con el promedio de la estación en esos mismos turnos';
+  protected readonly formula = 'Índice devuelto por el servidor para un único escenario equivalente. Varios escenarios conservan sus resultados separados en el detalle.';
 
   private flip(current: ReadonlySet<string>, id: string): ReadonlySet<string> {
     const next = new Set(current);

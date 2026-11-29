@@ -91,6 +91,7 @@ function report<T extends ScenarioSale>(value: unknown, response: SellerPerforma
     // Scenario rows must cover exactly the same recorded sellers/sales, without dropping zero-sale sellers.
     for (const seller of c.sellers) {
       const rows = sellers.filter(s => s.workerId === seller.workerId);
+      if (seller.sales === null) { if (rows.length) return invalid(); continue; }
       if (!rows.length || rows.reduce((total, s) => addExact(total, s.sales), '0') !== seller.sales) return invalid();
     }
   } else {

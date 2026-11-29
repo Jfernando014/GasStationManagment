@@ -5,7 +5,8 @@ export type PerformanceReason =
   | 'TARGET_PERIOD_MISMATCH' | 'TARGET_MEASURE_MISMATCH' | 'ZERO_TARGET'
   | 'NEGATIVE_OBSERVATIONS_REQUIRE_POLICY' | 'SHIFT_CLASSIFICATION_NOT_PROVIDED'
   | 'MULTIPLIER_NOT_PROVIDED' | 'MULTIPLIER_PERIOD_MISMATCH' | 'MULTIPLIER_MEASURE_MISMATCH'
-  | 'INCOMPLETE_CALCULATIONS' | 'ZERO_BASELINE' | 'FUTURE_PERIOD';
+  | 'INCOMPLETE_CALCULATIONS' | 'ZERO_BASELINE' | 'FUTURE_PERIOD'
+  | 'APPROVAL_ROLE_SCOPE_MISMATCH' | 'APPROVAL_SOURCE_NOT_CONNECTED';
 
 export interface PerformanceWindow { from: string; to: string }
 export interface PerformanceQuery extends PerformanceWindow {
@@ -19,7 +20,7 @@ export interface PerformanceCoverage {
 export interface SellerCompliance {
   workerId: string;
   recordedName: string;
-  sales: string;
+  sales: string | null;
   target: string | null;
   availability: 'AVAILABLE' | 'UNAVAILABLE';
   reason: PerformanceReason | null;

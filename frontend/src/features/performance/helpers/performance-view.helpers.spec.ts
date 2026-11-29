@@ -13,21 +13,12 @@ function row(partial: Partial<SellerComparison> & { weekday?: 'MONDAY' | 'FRIDAY
 }
 
 describe('performance view helpers', () => {
-  it('weights the index by shifts: Σ(turnos × promedio) ÷ Σ(turnos × promedio de la estación)', () => {
-    const index = sellerIndex([
-      row({ observations: 28, sellerAverage: '439.40', stationAverage: '389.89' }),
-      row({ observations: 2, sellerAverage: '100', stationAverage: '200', weekday: 'MONDAY' })
-    ]);
-    // (28 × 439,40 + 2 × 100) ÷ (28 × 389,89 + 2 × 200) = 12503,2 ÷ 11316,92
-    expect(index).toEqual({ percent: '110.5', turns: 30, sellerAverage: '416.77', stationAverage: '377.23' });
-  });
-
-  it('ignores scenarios that cannot be compared and returns null when none can', () => {
-    expect(sellerIndex([row({ availability: 'UNAVAILABLE', reason: 'ZERO_BASELINE' })])).toBeNull();
-    expect(sellerIndex([row({ stationAverage: '0' })])).toBeNull();
-    expect(sellerIndex([row({ observations: 3, sellerAverage: '110', stationAverage: '100' }),
-      row({ availability: 'UNAVAILABLE', observations: 50, sellerAverage: '1', stationAverage: '100', weekday: 'MONDAY' })]
-    )?.percent).toBe('110.0');
+  it('uses the server index for a single equivalent scenario and never combines scenarios', () => {
+    const exact = row({ observations: 28, sellerAverage: '439.40', stationAverage: '389.89', relativePercent: '112.7' });
+    expect(sellerIndex([exact])).toEqual({ percent: '112.7', turns: 28, sellerAverage: '439.40', stationAverage: '389.89' });
+    expect(sellerIndex([exact, row({ weekday: 'MONDAY' })])).toBeNull();
+    expect(sellerIndex([row({ availability: 'UNAVAILABLE', reason: 'ZERO_BASELINE', relativePercent: null })])).toBeNull();
+    expect(sellerIndex([exact, row({ availability: 'UNAVAILABLE', weekday: 'MONDAY', relativePercent: null })])).toBeNull();
   });
 
   it('draws a symmetric scale of at least 15 points, rounded to multiples of 5, sorted from highest to lowest', () => {
@@ -36,15 +27,15 @@ describe('performance view helpers', () => {
       { workerId: 'b', recordedName: 'Beto', sales: '0', target: null, percent: null, ratio: null, availability: 'AVAILABLE', reason: null, targetSource: null }
     ];
     const views = buildSellerViews(sellers as never, [
-      row({ workerId: 'a', recordedName: 'Ana', sellerAverage: '108', stationAverage: '100' }),
-      row({ workerId: 'b', recordedName: 'Beto', sellerAverage: '77', stationAverage: '100' })
+      row({ workerId: 'a', recordedName: 'Ana', sellerAverage: '108', stationAverage: '100', relativePercent: '108' }),
+      row({ workerId: 'b', recordedName: 'Beto', sellerAverage: '77', stationAverage: '100', relativePercent: '77' })
     ], 'FUEL_GALLONS');
     expect(views.map(view => view.name)).toEqual(['Ana', 'Beto']);
     const chart = buildIndexChart(views);
     expect(chart.limit).toBe(25);
     expect(chart.bars.map(bar => bar.up)).toEqual([true, false]);
     expect(chart.bars[0].width).toBeCloseTo(16, 5);
-    expect(chart.bars[0].ariaLabel).toBe('Ana: 108,0 % frente a la estación');
+    expect(chart.bars[0].ariaLabel).toBe('Ana: 108 % frente a la estación');
     expect(chart.axis.map(mark => mark.text)).toEqual(['75 %', '87,5 %', '100 % · igual a la estación', '112,5 %', '125 %']);
     expect(buildIndexChart([]).limit).toBe(15);
   });

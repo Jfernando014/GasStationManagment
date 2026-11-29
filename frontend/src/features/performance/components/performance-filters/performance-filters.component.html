@@ -6,16 +6,14 @@
       @case ('dia') {
         <label class="date">
           <span class="sr">Día</span>
-          <input type="date" class="flat-input" [value]="date()" [min]="start" [max]="today()" (change)="onDate($event)">
+          <input type="date" class="flat-input" [value]="date()" [max]="today()" (change)="onDate($event)">
         </label>
       }
       @case ('mes') {
         <app-select-field class="month" fieldId="performance-month" label="Mes" [labelHidden]="true"
           [control]="monthControl" [options]="monthOptions()" [required]="true" />
       }
-      @default {
-        <span class="range" role="status">{{ historyText() }}</span>
-      }
+      @default { <span class="range" role="status">Fechas explícitas del período</span> }
     }
   </div>
 

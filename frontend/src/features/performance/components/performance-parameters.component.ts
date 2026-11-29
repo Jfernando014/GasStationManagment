@@ -24,6 +24,7 @@ import { getErrorMessage } from '../../../shared/helpers/problem-details.helpers
         }
         @if (form.controls.kind.value === 'targets') {
           <label>Vendedor<select formControlName="workerId"><option value="">Selecciona</option>@for (worker of workers(); track worker.id) { <option [value]="worker.id">{{ worker.fullName }} · {{ worker.document }}</option> }</select></label>
+          <label>Código exacto de turno (opcional)<input formControlName="workedCode" maxlength="100" placeholder="Vacío: todos los códigos"></label>
         } @else {
           <label>Jornada<select formControlName="period"><option value="DAY">Día</option><option value="NIGHT">Noche</option></select></label>
         }
@@ -31,9 +32,10 @@ import { getErrorMessage } from '../../../shared/helpers/problem-details.helpers
         <label class="parameter-source">Procedencia / aprobación<input formControlName="source" maxlength="500" required placeholder="Acta, documento o decisión del cliente"></label>
         <label><input type="checkbox" formControlName="approved"> Confirmo que el valor y su vigencia están aprobados para este uso</label>
         <button type="submit" appButton variant="secondary" size="sm" [disabled]="saving() || !form.controls.approved.value">Registrar revisión aprobada</button>
-        <button type="button" appButton variant="ghost" size="sm" (click)="load()">Consultar parámetros</button>
+        <button type="button" appButton variant="ghost" size="sm" [disabled]="saving()" (click)="load()">Consultar parámetros</button>
       </form>
       <p>Metas y multiplicadores se aplican al intervalo exacto. La clasificación tiene vigencia; los festivos se consultan en el calendario público de Colombia. El factor multiplica las ventas por jornada: no hay recargo festivo ni factor 1 implícitos.</p>
+      <p>Una meta aprobada abarca todos los roles del vendedor y código: no crea una aprobación independiente por rol.</p>
       @if (error()) { <p role="alert">{{ error() }}</p> } @if (success()) { <p role="status">{{ success() }}</p> }
       @if (loading()) { <p role="status">Consultando revisiones…</p> }
       <div class="parameter-scroll"><table aria-label="Revisiones de parámetros de rendimiento"><thead><tr><th>Tipo / revisión</th><th>Identidad</th><th>Vigencia</th><th>Valor / unidad</th><th>Procedencia</th><th>Registrado por</th></tr></thead>
@@ -65,12 +67,13 @@ export class PerformanceParametersComponent {
     const values=this.form.getRawValue(); if(dateRangeError(values.from,values.to)||!values.source.trim()){this.error.set('Revisa fechas y procedencia.');return;}
     const metadata:Record<string,string>={from:values.from,to:values.to,source:values.source.trim()};
     if(values.kind==='classifications'){metadata['workedCode']=values.workedCode.trim();metadata['period']=values.period;}
-    else {metadata['measure']=values.measure;metadata['unit']=values.kind==='multipliers'?'DIMENSIONLESS':values.measure==='FUEL_GALLONS'?'GALLONS':'COP';metadata[values.kind==='targets'?'workerId':'period']=values.kind==='targets'?values.workerId:values.period;}
-    this.error.set('');this.success.set('');this.saving.set(true);
-    try {this.api.register(values.kind,metadata,values.value).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({next:()=>{this.saving.set(false);this.form.controls.approved.setValue(false,{emitEvent:false});this.success.set('Revisión aprobada registrada. Consulta recalculada con los parámetros aplicables.');this.load();this.saved.emit();},error:error=>{this.saving.set(false);this.error.set(getErrorMessage(error));}});}
-    catch(error){this.saving.set(false);this.error.set(getErrorMessage(error));}
+    else {metadata['measure']=values.measure;metadata['unit']=values.kind==='multipliers'?'DIMENSIONLESS':values.measure==='FUEL_GALLONS'?'GALLONS':'COP';metadata[values.kind==='targets'?'workerId':'period']=values.kind==='targets'?values.workerId:values.period;if(values.kind==='targets'&&values.workedCode.trim())metadata['workedCode']=values.workedCode.trim();}
+    this.error.set('');this.success.set('');this.saving.set(true);this.form.disable({emitEvent:false});
+    const finish=()=>{this.saving.set(false);this.form.enable({emitEvent:false});this.form.controls.approved.setValue(false,{emitEvent:false});};
+    try {this.api.register(values.kind,metadata,values.value).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({next:()=>{finish();this.success.set('Revisión aprobada registrada. Consulta recalculada con los parámetros aplicables.');this.load();this.saved.emit();},error:error=>{finish();this.error.set(getErrorMessage(error));}});}
+    catch(error){finish();this.error.set(error instanceof Error?error.message:getErrorMessage(error));}
   }
   private display(data:PerformanceParameterRows):void {
-    this.rows.set((['targets','multipliers','classifications'] as const).flatMap(type=>data[type].map(row=>({type,id:row['id'],identity:row['worker_id']??row['worked_code']??row['period'],from:row['date_from'],to:row['date_to'],value:type==='classifications'?row['period']:formatStatistics(decimal(row['amount']??row['multiplier'])),unit:row['unit']??'',source:row['source'],actor:row['created_by']}))));
+    this.rows.set((['targets','multipliers','classifications'] as const).flatMap(type=>data[type].map(row=>({type,id:row['id'],identity:type==='targets'?`${row['worker_id']} · ${row['worked_code']??'Todos los códigos'} · Todos los roles`:row['worked_code']??row['period'],from:row['date_from'],to:row['date_to'],value:type==='classifications'?row['period']:formatStatistics(decimal(row['amount']??row['multiplier'])),unit:row['unit']??'',source:row['source'],actor:row['created_by']}))));
   }
 }

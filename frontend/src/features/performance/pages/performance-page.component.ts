@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Subject, catchError, debounce, defer, forkJoin, map, of, switchMap, timer } from 'rxjs';
+import { Subject, catchError, defer, firstValueFrom, forkJoin, map, of, switchMap, timer } from 'rxjs';
 
 import { ActionButtonDirective } from '../../../atomic-design/atoms/action-button/action-button.directive';
 import { EmptyStateComponent } from '../../../atomic-design/molecules/empty-state/empty-state.component';
@@ -11,6 +11,11 @@ import { WarningPanelComponent } from '../../../atomic-design/molecules/warning-
 import { DailyDownloadsComponent } from '../../../atomic-design/organisms/daily-downloads/daily-downloads.component';
 import { DayStaffService } from '../../../core/services/day-staff.service';
 import { SellerPerformanceService } from '../../../core/services/seller-performance.service';
+import { WorkersService } from '../../../core/services/workers.service';
+import { Worker } from '../../../shared/models/dtos/worker.dto';
+import { ScopedComplianceQuery } from '../../../shared/models/dtos/performance-details.dto';
+import { ApprovedComplianceComponent } from '../components/approved-compliance.component';
+import { PerformanceDetailsService } from '../../../core/services/performance-details.service';
 import { isApiError } from '../../../shared/helpers/problem-details.helpers';
 import { localDate, monthRange, validDate } from '../../../shared/helpers/sales-statistics.helpers';
 import { monthOptions } from '../../../shared/helpers/month-options.helpers';
@@ -22,8 +27,10 @@ import { StatisticsDialogComponent } from '../../statistics/components/statistic
 import { PerformanceParametersComponent } from '../components/performance-parameters.component';
 import { WorkerProfilePerformanceTabComponent } from '../../workers/components/worker-profile-performance-tab/worker-profile-performance-tab.component';
 import { MonthlyEarnedIncentivesComponent } from '../components/monthly-earned-incentives.component';
-import { dataWorkbook, performanceSheets, scenarioSheets } from '../../../shared/helpers/data-workbook.helpers';
+import { dataWorkbook, DataSheet, scenarioSheets } from '../../../shared/helpers/data-workbook.helpers';
 import { saveBlob } from '../../../shared/helpers/file-download.helpers';
+import { scenarioLabel } from '../../../shared/helpers/seller-performance-reports.helpers';
+import { formatStatistics } from '../../../shared/helpers/sales-statistics.helpers';
 import { getErrorMessage } from '../../../shared/helpers/problem-details.helpers';
 import { DailyRecordedClosesComponent } from '../components/daily-recorded-closes.component';
 import { DaySalesCardComponent } from '../components/day-sales-card/day-sales-card.component';
@@ -73,7 +80,7 @@ const normalize = (value: string) => value.normalize('NFD').replace(/[̀-ͯ]/g, 
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    ReactiveFormsModule, RouterLink, ActionButtonDirective, EmptyStateComponent, TabsComponent, WarningPanelComponent, DailyDownloadsComponent,
+    FormsModule, ReactiveFormsModule, RouterLink, ActionButtonDirective, EmptyStateComponent, TabsComponent, WarningPanelComponent, DailyDownloadsComponent, ApprovedComplianceComponent,
     StatisticsDialogComponent, PerformanceFiltersComponent, DivergentIndexChartComponent, SellerComparisonTableComponent,
     DaySalesCardComponent, NormalizedSalesTableComponent, PerformanceParametersComponent, WorkerProfilePerformanceTabComponent, MonthlyEarnedIncentivesComponent, DailyRecordedClosesComponent
   ],
@@ -83,12 +90,15 @@ const normalize = (value: string) => value.normalize('NFD').replace(/[̀-ͯ]/g, 
 export class PerformancePageComponent {
   private readonly api = inject(SellerPerformanceService);
   private readonly dayStaff = inject(DayStaffService);
+  private readonly directory = inject(WorkersService);
+  private readonly details = inject(PerformanceDetailsService);
   private readonly route = inject(ActivatedRoute);
   private readonly requests$ = new Subject<PerformanceRequest | null>();
 
   readonly today = localDate();
   readonly monthOptions = monthOptions(HISTORY_START.slice(0, 7), this.today.slice(0, 7));
   protected readonly tabs: TabItem[] = [
+    { id: 'cumplimiento', label: 'Cumplimiento aprobado' },
     { id: 'estacion', label: 'Frente a la estación' }, { id: 'ajustado', label: 'Ajustado por turno' }
   ];
 
@@ -96,7 +106,16 @@ export class PerformancePageComponent {
   readonly date = signal(this.today);
   readonly month = signal(this.today.slice(0, 7));
   readonly measure = signal<PerformanceMeasure>('FUEL_GALLONS');
-  readonly tab = signal<PerformanceTab>('estacion');
+  readonly tab = signal<PerformanceTab>('cumplimiento');
+  readonly workers = signal<Worker[]>([]); readonly directoryError = signal('');
+  readonly scopeWorker = signal(''); readonly workedCode = signal(''); readonly effectiveRole = signal<'' | 'TITULAR' | 'APOYO'>('');
+  readonly scenarioWeekday = signal(''); readonly scenarioPeriod = signal(''); readonly scenarioDayType = signal('');
+  readonly explicitFrom = signal(HISTORY_START); readonly explicitTo = signal(this.today);
+  readonly incentiveDocument = computed(() => this.workers().find(worker => worker.id === this.scopeWorker())?.document ?? '');
+  readonly incentiveMonth = computed(() => this.mode() === 'dia' ? this.date().slice(0, 7) : this.month());
+  readonly scenarioText = scenarioLabel; readonly format = formatStatistics; readonly reasonText = plainReason;
+  readonly filteredComparison = computed(() => this.comparedRows().filter(row => this.matches(row.recordedName)));
+  readonly dayHasScope = computed(() => !!(this.workedCode().trim() || this.effectiveRole() || this.scenarioWeekday() || this.scenarioPeriod() || this.scenarioDayType()));
   readonly search = signal('');
   readonly excludedWorkers = signal<string[]>([]);
   readonly dialog = signal<'downloads' | null>(null);
@@ -110,6 +129,7 @@ export class PerformancePageComponent {
   readonly selectedWorker = signal('');
   readonly parametersOpen = signal(false);
   readonly historicalOpen = signal(false);
+  readonly historyExporting = signal(false); readonly historyExportError = signal('');
   readonly closesOpen = signal(false);
   readonly incentivesOpen = signal(false);
   readonly exporting = signal(false);
@@ -127,7 +147,8 @@ export class PerformancePageComponent {
   readonly range = computed<{ from: string; to: string } | null>(() => {
     switch (this.mode()) {
       case 'dia': return { from: this.date(), to: this.date() };
-      case 'historial': return { from: HISTORY_START, to: this.today };
+      case 'historial': return { from: this.explicitFrom(), to: this.today };
+      case 'rango': return { from: this.explicitFrom(), to: this.explicitTo() };
       default:
         try {
           const range = monthRange(this.month());
@@ -139,7 +160,16 @@ export class PerformancePageComponent {
     const range = this.range();
     return this.routeError() || (range ? performanceRangeError(range.from, range.to) : 'Selecciona un mes válido.');
   });
+  readonly complianceQuery = computed<ScopedComplianceQuery | null>(() => {
+    const range = this.range(); if (!range || this.rangeError()) return null;
+    return { ...range, measure: this.measure(), outputScale: 2, ...(this.scopeWorker() ? { workerId: this.scopeWorker() } : {}),
+      ...(this.workedCode().trim() ? { workedCode: this.workedCode().trim() } : {}), ...(this.effectiveRole() ? { effectiveRole: this.effectiveRole() as 'TITULAR' | 'APOYO' } : {}) };
+  });
+  readonly codeOptions = computed(() => [...new Set((this.shown()?.data.comparison.sellers ?? []).map(row => row.scenario.workedCode))].sort());
+  readonly comparedRows = computed(() => (this.shown()?.data.comparison.sellers ?? []).filter(row => this.matchesScenario(row)));
+  private readonly needsGeneralReport = computed(() => this.tab() !== 'cumplimiento');
   private readonly request = computed<PerformanceRequest | null>(() => {
+    if (!this.needsGeneralReport()) return null;
     const range = this.range();
     if (this.rangeError() || !range) return null;
     return {
@@ -160,7 +190,7 @@ export class PerformancePageComponent {
   private readonly allViews = computed(() => {
     const view = this.shown();
     return view && view.mode !== 'dia'
-      ? buildSellerViews(view.data.compliance.sellers, view.data.comparison.sellers, view.measure) : [];
+      ? buildSellerViews(view.data.compliance.sellers.filter(row => (!this.scopeWorker() || row.workerId === this.scopeWorker()) && (!this.dayHasScope() || this.comparedRows().some(scenario => scenario.workerId === row.workerId))), this.comparedRows(), view.measure) : [];
   });
   readonly sellerViews = computed(() => this.allViews().filter(item => this.matches(item.name)));
   readonly chart = computed(() => {
@@ -171,13 +201,13 @@ export class PerformancePageComponent {
   private readonly day = computed(() => {
     const view = this.shown();
     return view && view.mode === 'dia'
-      ? buildDaySales(view.data.compliance.sellers, view.data.comparison.sellers, view.measure, view.resting)
+      ? buildDaySales(view.data.compliance.sellers.filter(row => (!this.scopeWorker() || row.workerId === this.scopeWorker()) && (!this.workedCode() && !this.effectiveRole() || this.comparedRows().some(scenario => scenario.workerId === row.workerId))), this.comparedRows(), view.measure, view.resting.filter(row => !this.scopeWorker() || row.workerId === this.scopeWorker()))
       : { rows: [], total: '' };
   });
   readonly dayRows = computed(() => this.day().rows.filter(row => this.matches(row.name)));
   readonly dayTotal = computed(() => this.day().total);
   readonly normalizedRows = computed(() => (this.shown()?.data.normalization.sellers ?? [])
-    .filter(row => this.matches(row.recordedName) && !this.excludedWorkers().includes(row.workerId)));
+    .filter(row => this.matchesScenario(row) && this.matches(row.recordedName) && !this.excludedWorkers().includes(row.workerId)));
   readonly people = computed(() => this.shown()?.data.compliance.sellers ?? []);
   readonly noMatches = computed(() => this.search().trim() !== '' && !this.noCloses());
 
@@ -204,9 +234,9 @@ export class PerformancePageComponent {
   });
 
   constructor() {
+    this.directory.list().pipe(takeUntilDestroyed()).subscribe({ next: rows => this.workers.set(rows), error: error => this.directoryError.set(this.message(error)) });
     this.requests$.pipe(
-      debounce(request => timer(request ? FILTER_DELAY_MS : 0)),
-      switchMap(request => request ? this.load(request) : of(null)),
+      switchMap(request => request ? timer(FILTER_DELAY_MS).pipe(switchMap(() => this.load(request))) : of(null)),
       takeUntilDestroyed()
     ).subscribe(result => {
       this.loading.set(false);
@@ -223,7 +253,7 @@ export class PerformancePageComponent {
     effect(() => {
       const request = this.request();
       untracked(() => {
-        this.error.set('');
+        this.error.set(''); this.exportError.set('');
         this.loading.set(request !== null);
         this.dialog.set(null);
         this.requests$.next(request);
@@ -252,7 +282,7 @@ export class PerformancePageComponent {
   setMonth(month: string): void { this.routeError.set(''); this.month.set(month); }
   setMeasure(measure: PerformanceMeasure): void { this.measure.set(measure); }
   setSearch(value: string): void { this.search.set(value); }
-  selectTab(id: string): void { this.tab.set(id === 'ajustado' ? 'ajustado' : 'estacion'); }
+  selectTab(id: string): void { this.tab.set(id === 'ajustado' ? 'ajustado' : id === 'cumplimiento' ? 'cumplimiento' : 'estacion'); }
   toggleWorker(id: string): void {
     this.excludedWorkers.update(excluded => excluded.includes(id) ? excluded.filter(value => value !== id) : [...excluded, id]);
   }
@@ -266,12 +296,18 @@ export class PerformancePageComponent {
     this.dialog.set('downloads');
   }
 
+  reportSheets(): DataSheet[] {
+    const view = this.shown(); if (!view) return [];
+    const report = view.data;
+    const comparison = this.comparedRows().filter(row => this.matches(row.recordedName));
+    return [
+      { name: 'Consulta', columns: ['Campo', 'Valor'], rows: Object.entries({ fuente: report.source, desde: report.compliance.window.from, hasta: report.compliance.window.to, observableHasta: report.asOf ?? null, unidad: report.unit, redondeo: report.roundingMode, escala: String(report.outputScale), vista: this.tab(), modo: view.mode, búsqueda: this.search(), vendedor: this.scopeWorker(), turno: this.workedCode(), rol: this.effectiveRole(), díaSemana: this.scenarioWeekday(), jornada: this.scenarioPeriod(), tipoDía: this.scenarioDayType(), alcance: 'Escenarios filtrados; población de referencia de la estación intacta. Decimales exactos como texto; nulo no equivale a cero.', excluidosNormalizacion: this.excludedWorkers().join(';') }) },
+      { name: 'Cobertura', columns: ['Fecha', 'Estado'], rows: report.comparison.coverage.map(day => [day.date, day.status]) },
+      ...scenarioSheets(report, comparison, this.normalizedRows())];
+  }
   async exportReport(): Promise<void> {
     const view = this.shown(); if (!view || this.exporting() || this.loading()) return;
-    const report = view.data;
-    const comparison = report.comparison.sellers.filter(row => this.matches(row.recordedName));
-    const sheets = [...performanceSheets(report, this.search(), { vista: this.tab(), modo: view.mode, excluidosNormalizacion: this.excludedWorkers().join(';') }),
-      ...scenarioSheets(report, comparison, this.normalizedRows())];
+    const report = view.data, sheets = this.reportSheets();
     this.exporting.set(true); this.exportError.set('');
     try { saveBlob(await dataWorkbook(sheets), `rendimiento-${report.compliance.window.from}-${report.compliance.window.to}-${report.unit}.xlsx`); }
     catch (error) { this.exportError.set(getErrorMessage(error)); } finally { this.exporting.set(false); }
@@ -279,6 +315,23 @@ export class PerformancePageComponent {
 
   private matches(name: string): boolean {
     return normalize(name).includes(normalize(this.search()));
+  }
+  async exportHistory(): Promise<void> {
+    const worker = this.selectedWorker(); if (!worker || this.historyExporting()) return;
+    this.historyExporting.set(true); this.historyExportError.set('');
+    try {
+      const data = await firstValueFrom(this.details.history(worker));
+      saveBlob(await dataWorkbook([
+        { name: 'Consulta histórica', columns: ['Campo', 'Valor'], rows: [['Vendedor UUID', worker], ['Alcance', 'Historial completo del vendedor; independiente de los filtros de escenarios y cumplimiento'], ['Desde', data.periodFrom], ['Hasta', data.periodTo], ['Cierres', data.closedShifts.total], ['Titular', data.closedShifts.asHolder], ['Apoyo', data.closedShifts.asSupport]] },
+        { name: 'Histórico por rol', columns: ['Día', 'Rol', 'Cierres', 'Promedio galones', 'Porcentaje equivalente'], rows: data.byWeekday.flatMap(day => [['TITULAR', day.asHolder] as const, ['APOYO', day.asSupport] as const].map(([role, row]) => [day.weekday, role, row.shifts, row.averageGallons, row.performancePercent])) },
+        { name: 'Venta máxima', columns: ['Fecha', 'Código exacto', 'Galones'], rows: data.maxSale ? [[data.maxSale.date, data.maxSale.shiftCode, data.maxSale.gallons]] : [] }
+      ]), `historico-${worker}.xlsx`);
+    } catch (error) { this.historyExportError.set(this.message(error)); } finally { this.historyExporting.set(false); }
+  }
+  private matchesScenario(row: import('../../../shared/models/dtos/seller-performance.dto').ScenarioSale): boolean {
+    return (!this.scopeWorker() || row.workerId === this.scopeWorker()) && (!this.workedCode().trim() || row.scenario.workedCode === this.workedCode().trim()) &&
+      (!this.effectiveRole() || row.scenario.effectiveRole === this.effectiveRole()) && (!this.scenarioWeekday() || row.scenario.weekday === this.scenarioWeekday()) &&
+      (!this.scenarioPeriod() || row.scenario.period === this.scenarioPeriod()) && (!this.scenarioDayType() || row.scenario.dayType === this.scenarioDayType());
   }
 
   /** Asks for the report and, for a single day, who rested that day. A failure to read the rest never hides the report. */
