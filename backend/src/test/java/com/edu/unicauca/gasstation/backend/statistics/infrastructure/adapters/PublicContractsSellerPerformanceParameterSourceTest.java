@@ -6,8 +6,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.edu.unicauca.gasstation.backend.sales.IndividualTargetQuery;
-import com.edu.unicauca.gasstation.backend.sales.IndividualTargetQuery.IndividualTargetInfo;
 import com.edu.unicauca.gasstation.backend.shifts.holidays.HolidayQuery;
 import com.edu.unicauca.gasstation.backend.statistics.domain.calculation.SellerPerformance.DayType;
 import com.edu.unicauca.gasstation.backend.statistics.domain.calculation.SellerPerformance.Measure;
@@ -37,12 +35,11 @@ class PublicContractsSellerPerformanceParameterSourceTest {
 
     private final ShiftSaleHistoryRepository history = mock(ShiftSaleHistoryRepository.class);
     private final HolidayQuery holidays = mock(HolidayQuery.class);
-    private final IndividualTargetQuery targets = mock(IndividualTargetQuery.class);
     private PublicContractsSellerPerformanceParameterSource source;
 
     @BeforeEach
     void setUp() {
-        source = new PublicContractsSellerPerformanceParameterSource(history, holidays, targets);
+        source = new PublicContractsSellerPerformanceParameterSource(history, holidays);
         when(holidays.isHoliday(HOLIDAY)).thenReturn(true);
     }
 
@@ -68,24 +65,14 @@ class PublicContractsSellerPerformanceParameterSourceTest {
     }
 
     @Test
-    void takesTheIndividualTargetsOfTheRequestedPeriodAndMeasure() {
-        var worker = UUID.randomUUID();
+    void calculatedSourceNeverProvidesComplianceTargets() {
         var range = mock(ShiftSaleHistoryRange.class);
         when(range.sales()).thenReturn(List.of());
         when(history.readRange(WINDOW.from(), WINDOW.to())).thenReturn(range);
-        when(targets.findIndividualTargets(WINDOW.from(), WINDOW.to(), IndividualTargetQuery.Measure.BASKET_COP))
-                .thenReturn(List.of(new IndividualTargetInfo(worker, new BigDecimal("2313717.583"), "target source")));
 
         var snapshot = source.read(WINDOW, Measure.BASKET_COP);
 
-        assertThat(snapshot.targets()).singleElement().satisfies(target -> {
-            assertThat(target.workerId()).isEqualTo(worker);
-            assertThat(target.window()).isEqualTo(WINDOW);
-            assertThat(target.measure()).isEqualTo(Measure.BASKET_COP);
-            assertThat(target.amount()).isEqualByComparingTo("2313717.583");
-            assertThat(target.source()).isEqualTo("CALCULATED_DISTRIBUTION_NOT_INDIVIDUALLY_APPROVED; target source");
-        });
-        verify(targets).findIndividualTargets(WINDOW.from(), WINDOW.to(), IndividualTargetQuery.Measure.BASKET_COP);
+        assertThat(snapshot.targets()).isEmpty();
     }
 
     @Test
@@ -93,9 +80,39 @@ class PublicContractsSellerPerformanceParameterSourceTest {
         var range = mock(ShiftSaleHistoryRange.class);
         when(range.sales()).thenReturn(List.of());
         when(history.readRange(any(), any())).thenReturn(range);
-        when(targets.findIndividualTargets(any(), any(), any())).thenReturn(List.of());
 
         assertThat(source.read(WINDOW, Measure.FUEL_GALLONS).targets()).isEmpty();
+    }
+
+    @Test
+    void incompleteClassificationNeverProducesMultipliersFromOnlyTheKnownSubset() {
+        var rows = new java.util.ArrayList<ShiftSaleHistory>();
+        for (int i = 0; i < 5; i++) rows.add(sale(REGULAR_DAY, "DAY-" + i, "DIA", EffectiveRole.TITULAR));
+        rows.add(sale(REGULAR_DAY, "UNKNOWN", "UNKNOWN_CUSTOM", EffectiveRole.APOYO));
+        var range = mock(ShiftSaleHistoryRange.class);
+        when(range.sales()).thenReturn(rows);
+        when(range.complete()).thenReturn(true);
+        when(history.readRange(WINDOW.from(), WINDOW.to())).thenReturn(range);
+        var result = source.read(WINDOW, Measure.FUEL_GALLONS);
+        assertThat(result.classifications()).hasSize(5);
+        assertThat(result.multipliers()).isEmpty();
+    }
+
+    @Test
+    void negativeFuelComponentCannotBeHiddenByPositiveAggregateWhenCalculatingFactors() {
+        var rows = new java.util.ArrayList<ShiftSaleHistory>();
+        for (int i = 0; i < 5; i++) {
+            var row = sale(REGULAR_DAY, "DAY-" + i, "DIA", EffectiveRole.TITULAR);
+            var amounts = new ShiftSaleAmounts(BigDecimal.ONE.negate(), BigDecimal.TEN, BigDecimal.ZERO,
+                    BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+            rows.add(new ShiftSaleHistory(row.journal(), row.identity(), row.workerId(), row.vendorName(),
+                    row.workedCode(), row.effectiveRole(), amounts));
+        }
+        var range = mock(ShiftSaleHistoryRange.class);
+        when(range.sales()).thenReturn(rows);
+        when(range.complete()).thenReturn(true);
+        when(history.readRange(WINDOW.from(), WINDOW.to())).thenReturn(range);
+        assertThat(source.read(WINDOW, Measure.FUEL_GALLONS).multipliers()).isEmpty();
     }
 
     private static ShiftSaleHistory sale(LocalDate date, String document, String code, EffectiveRole role) {

@@ -17,7 +17,6 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import static com.edu.unicauca.gasstation.backend.statistics.domain.calculation.SellerPerformance.validateScale;
@@ -28,7 +27,7 @@ import static com.edu.unicauca.gasstation.backend.statistics.domain.calculation.
  * Empty lists explicitly leave those calculations unavailable; storage failures propagate instead of becoming zero.
  */
 @Service
-@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
 public class SellerPerformanceService {
     private final ShiftSaleHistoryRepository history;
     private final SellerPerformanceCalculator calculator = new SellerPerformanceCalculator();

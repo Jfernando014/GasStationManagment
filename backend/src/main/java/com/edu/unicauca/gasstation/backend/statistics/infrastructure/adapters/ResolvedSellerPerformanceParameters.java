@@ -9,7 +9,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
-/** One injection source. Approved revisions override calculated values of the same identity, never add to them. */
+/** One injection source. Compliance uses approved targets only; calculated classifications and factors keep their provenance. */
 @Component
 public class ResolvedSellerPerformanceParameters implements SellerPerformanceParameterSource {
     private final PersistedSellerPerformanceParameters approved;
@@ -34,7 +34,7 @@ public class ResolvedSellerPerformanceParameters implements SellerPerformancePar
         // A factor computed using another classification cannot be reused after an approved reclassification.
         var factors = changedClassification ? List.<ShiftMultiplier>of() : derived.multipliers();
         return new Snapshot(
-                overlay(derived.targets(), registered.targets(), IndividualTarget::workerId),
+                registered.targets(),
                 overlay(derived.classifications(), registered.classifications(), ShiftClassification::identity),
                 overlay(factors, registered.multipliers(), ShiftMultiplier::period));
     }

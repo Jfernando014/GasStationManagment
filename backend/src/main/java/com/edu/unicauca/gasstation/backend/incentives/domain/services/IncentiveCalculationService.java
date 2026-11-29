@@ -61,9 +61,16 @@ public class IncentiveCalculationService {
      * of the earlier months; one without sales at all gets zeros and no name.
      */
     public MonthlyIncentives calculateVendor(YearMonth month, String vendorDocument) {
+        return calculateVendorThrough(month, vendorDocument, month.atEndOfMonth());
+    }
+
+    /** Reuses the existing calculation, restricted to the coverage certified by its caller. */
+    public MonthlyIncentives calculateVendorThrough(YearMonth month, String vendorDocument, LocalDate through) {
         requireCalculable(month);
+        if (through == null || !YearMonth.from(through).equals(month))
+            throw new IllegalArgumentException("Cutoff must belong to the requested month");
         String document = vendorDocument.strip();
-        List<AdditiveSaleUnits> sales = saleRepository.findBetweenForVendor(firstDay(), month.atEndOfMonth(), document);
+        List<AdditiveSaleUnits> sales = saleRepository.findBetweenForVendor(firstDay(), through, document);
         VendorIncentive vendor = calculate(month, sales, true).stream().findFirst()
                 .orElseGet(() -> new VendorIncentive(document, null, List.of(), List.of(), BigDecimal.ZERO,
                         BigDecimal.ZERO, 0));

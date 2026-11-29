@@ -38,6 +38,20 @@ class SellerPerformanceCalculatorTest {
     }
 
     @Test
+    void approvedWorkerWithoutCloseStaysUnrankedAndDoesNotBecomeZeroSales() {
+        var report = calculator.compliance(history(SINGLE_DAY, sale(A, "10", "0")), FUEL_GALLONS,
+                List.of(target(A, SINGLE_DAY, FUEL_GALLONS, "20"),
+                        target(B, SINGLE_DAY, FUEL_GALLONS, "30")), 2);
+        assertThat(report.availability()).isEqualTo(PARTIAL);
+        assertThat(report.sellers()).extracting(Compliance::workerId).containsExactly(A, B);
+        var missing = report.sellers().getLast();
+        assertThat(missing.sales()).isNull();
+        assertThat(missing.percent()).isNull();
+        assertThat(missing.target()).isEqualByComparingTo("30");
+        assertThat(missing.reason()).isEqualTo(Reason.NO_CONFIRMED_SELLER_CLOSES);
+    }
+
+    @Test
     void fuelAggregatesOnlyTheFourRecordedGallonFields() {
         var row = sale(A, "0", "123");
         var exact = new ShiftSaleHistory(row.journal(), row.identity(), A, row.vendorName(), row.workedCode(), TITULAR,

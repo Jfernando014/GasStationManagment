@@ -1,10 +1,8 @@
 package com.edu.unicauca.gasstation.backend.statistics.infrastructure.adapters;
 
-import com.edu.unicauca.gasstation.backend.sales.IndividualTargetQuery;
 import com.edu.unicauca.gasstation.backend.shifts.catalog.WorkedShiftPeriod;
 import com.edu.unicauca.gasstation.backend.shifts.holidays.HolidayQuery;
 import com.edu.unicauca.gasstation.backend.statistics.domain.calculation.SellerPerformance.DayType;
-import com.edu.unicauca.gasstation.backend.statistics.domain.calculation.SellerPerformance.IndividualTarget;
 import com.edu.unicauca.gasstation.backend.statistics.domain.calculation.SellerPerformance.Measure;
 import com.edu.unicauca.gasstation.backend.statistics.domain.calculation.SellerPerformance.ShiftClassification;
 import com.edu.unicauca.gasstation.backend.statistics.domain.calculation.SellerPerformance.ShiftMultiplier;
@@ -34,7 +32,7 @@ import org.springframework.stereotype.Component;
  *   <li>Classification: the period comes from the shift code that was actually worked and is stored with each close,
  *       never from today's shift catalog (a custom schedule is classified by the hours its code carries); the day type
  *       comes from the public holiday query for the operational date.</li>
- *   <li>Targets: the individual targets of sales for exactly the requested period; none when it has none.</li>
+ *   <li>Targets: none here. Only persisted approvals may supply compliance denominators.</li>
  *   <li>Multipliers: one per period, calculated from the confirmed history of the queried window itself: the average of
  *       all its classified shifts divided by the average of the shifts of the period. A period with fewer than
  *       {@value #MIN_SHIFTS_PER_PERIOD} shifts, a window with unconfirmed days or a zero average has no multiplier.</li>
@@ -54,30 +52,19 @@ public class PublicContractsSellerPerformanceParameterSource {
 
     private final ShiftSaleHistoryRepository history;
     private final HolidayQuery holidays;
-    private final IndividualTargetQuery individualTargets;
 
     public PublicContractsSellerPerformanceParameterSource(
-            ShiftSaleHistoryRepository history, HolidayQuery holidays, IndividualTargetQuery individualTargets) {
+            ShiftSaleHistoryRepository history, HolidayQuery holidays) {
         this.history = history;
         this.holidays = holidays;
-        this.individualTargets = individualTargets;
     }
 
     public Snapshot read(Window window, Measure measure) {
         ShiftSaleHistoryRange range = history.readRange(window.from(), window.to());
         List<ClassifiedSale> classified = classify(range.sales());
-        return new Snapshot(targets(window, measure), classifications(classified),
-                multipliers(window, measure, range.complete(), classified));
-    }
-
-    private List<IndividualTarget> targets(Window window, Measure measure) {
-        var salesMeasure = switch (measure) {
-            case FUEL_GALLONS -> IndividualTargetQuery.Measure.FUEL_GALLONS;
-            case BASKET_COP -> IndividualTargetQuery.Measure.BASKET_COP;
-        };
-        return individualTargets.findIndividualTargets(window.from(), window.to(), salesMeasure).stream()
-                .map(target -> new IndividualTarget(target.workerId(), window, measure, target.amount(), "CALCULATED_DISTRIBUTION_NOT_INDIVIDUALLY_APPROVED; " + target.source()))
-                .toList();
+        return new Snapshot(List.of(), classifications(classified),
+                multipliers(window, measure, range.complete() && classified.size() == range.sales().size()
+                        && range.sales().stream().noneMatch(measure::containsAdjustment), classified));
     }
 
     private record ClassifiedSale(ShiftSaleHistory sale, ShiftPeriod period, DayType dayType) { }

@@ -21,7 +21,7 @@ class ResolvedSellerPerformanceParametersTest {
     private final Window window = new Window(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31));
 
     @Test
-    void approvedTargetReplacesItsCalculatedCounterpartWithoutSummingOrLosingOtherWorkers() {
+    void onlyApprovedTargetsAreUsedEvenWhenOtherWorkersHaveCalculatedProjections() {
         UUID worker = UUID.randomUUID(), other = UUID.randomUUID();
         var derived = new IndividualTarget(worker, window, Measure.FUEL_GALLONS, BigDecimal.TEN, "CALCULATED");
         var retained = new IndividualTarget(other, window, Measure.FUEL_GALLONS, BigDecimal.ONE, "CALCULATED");
@@ -29,7 +29,7 @@ class ResolvedSellerPerformanceParametersTest {
         when(approved.read(window, Measure.FUEL_GALLONS)).thenReturn(new Snapshot(List.of(revision), List.of(), List.of()));
         when(calculated.read(window, Measure.FUEL_GALLONS)).thenReturn(new Snapshot(List.of(derived, retained), List.of(), List.of()));
 
-        assertThat(source.read(window, Measure.FUEL_GALLONS).targets()).containsExactly(retained, revision);
+        assertThat(source.read(window, Measure.FUEL_GALLONS).targets()).containsExactly(revision);
     }
 
     @Test

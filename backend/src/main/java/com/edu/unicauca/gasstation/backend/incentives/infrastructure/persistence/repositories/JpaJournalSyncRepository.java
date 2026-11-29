@@ -13,6 +13,8 @@ public interface JpaJournalSyncRepository extends JpaRepository<IncentiveJournal
 
     List<IncentiveJournalSyncEntity> findByStatusOrderByJournalDateAsc(SyncStatus status);
 
+    List<IncentiveJournalSyncEntity> findByJournalDateBetweenOrderByJournalDateAsc(LocalDate from,LocalDate to);
+
     @Query("select max(sync.journalDate) from IncentiveJournalSyncEntity sync")
     Optional<LocalDate> findLastJournalDate();
 }

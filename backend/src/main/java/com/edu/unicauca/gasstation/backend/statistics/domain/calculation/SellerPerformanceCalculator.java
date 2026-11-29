@@ -25,17 +25,27 @@ public final class SellerPerformanceCalculator {
     /** Progress against the FULL explicitly assigned period target; no proration. */
     public ComplianceReport complianceForPeriod(ShiftSaleHistoryRange history, Measure measure,
                                                List<IndividualTarget> targets, int scale, Window targetPeriod) {
+        return complianceForPeriod(history, measure, targets, scale, targetPeriod, sale -> true);
+    }
+
+    /** Filter observations without rewriting the original processing markers or approved denominators. */
+    public ComplianceReport complianceForPeriod(ShiftSaleHistoryRange history, Measure measure,
+            List<IndividualTarget> targets, int scale, Window targetPeriod,
+            java.util.function.Predicate<ShiftSaleHistory> scope) {
         validate(history, measure, scale);
         targets = List.copyOf(targets);
+        var observations = history.sales().stream().filter(scope).toList();
         var window = targetPeriod;
-        var reason = historyReason(history, measure);
+        var reason = !history.complete() ? Reason.HISTORY_INCOMPLETE
+                : observations.isEmpty() ? Reason.NO_CONFIRMED_SELLER_CLOSES
+                : observations.stream().anyMatch(measure::containsAdjustment) ? Reason.NEGATIVE_OBSERVATIONS_REQUIRE_POLICY : null;
         if (reason != null) {
             return new ComplianceReport(window, measure, reason == Reason.NO_CONFIRMED_SELLER_CLOSES ? NO_DATA : UNAVAILABLE,
                     reason, coverage(history), List.of());
         }
         var byWorker = unique(targets, IndividualTarget::workerId);
         var sellers = new ArrayList<Compliance>();
-        var groups = history.sales().stream().collect(Collectors.groupingBy(ShiftSaleHistory::workerId));
+        var groups = observations.stream().collect(Collectors.groupingBy(ShiftSaleHistory::workerId));
         for (var entry : groups.entrySet()) {
             var rows = entry.getValue();
             var total = sum(rows, measure);
@@ -48,6 +58,16 @@ public final class SellerPerformanceCalculator {
             sellers.add(new Compliance(entry.getKey(), rows.getLast().vendorName(), total,
                     target == null ? null : target.amount(), unavailable == null ? AVAILABLE : UNAVAILABLE, unavailable,
                     ratio, ratio == null ? null : ratio.percent(scale), target == null ? null : target.source()));
+        }
+        // An approved assignment without a recorded close is missing information, never a zero sale.
+        for (var target : targets) {
+            if (!groups.containsKey(target.workerId())) {
+                var missing = !target.window().equals(window) ? Reason.TARGET_PERIOD_MISMATCH
+                        : target.measure() != measure ? Reason.TARGET_MEASURE_MISMATCH
+                        : Reason.NO_CONFIRMED_SELLER_CLOSES;
+                sellers.add(new Compliance(target.workerId(), null, null, target.amount(), UNAVAILABLE, missing,
+                        null, null, target.source()));
+            }
         }
         sellers.sort((left, right) -> {
             if (left.ratio() == null && right.ratio() != null) return 1;
