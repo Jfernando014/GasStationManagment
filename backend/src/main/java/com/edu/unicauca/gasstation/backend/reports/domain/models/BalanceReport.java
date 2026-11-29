@@ -31,6 +31,14 @@ public record BalanceReport(
         sellers = sellers != null ? List.copyOf(sellers) : List.of();
     }
 
+    /** Calendar gaps are missing information, not zero-sale days. */
+    public List<LocalDate> getMissingDates() {
+        var observed = days.stream().map(ReportDay::date).collect(java.util.stream.Collectors.toSet());
+        return from.datesUntil(to.plusDays(1)).filter(date -> !observed.contains(date)).toList();
+    }
+
+    public boolean isDateCoverageComplete() { return getMissingDates().isEmpty(); }
+
     public record FuelVariationAggregate(
             String fuelType,
             BigDecimal theoreticalGallons,

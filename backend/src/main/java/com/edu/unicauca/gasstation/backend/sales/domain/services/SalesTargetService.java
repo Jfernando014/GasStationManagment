@@ -22,6 +22,17 @@ public class SalesTargetService {
         return repository.register(target);
     }
 
+    @Transactional public StoredSalesTarget lock(Long id) { return repository.lock(id); }
+    @Transactional public StoredSalesTarget update(Long id,long revision,java.math.BigDecimal amount,java.math.BigDecimal maximum,String actor,String reason) {
+        if(revision<0 || actor==null || actor.isBlank() || actor.length()>120 || reason==null || reason.isBlank() || reason.length()>500) throw new IllegalArgumentException("Revision, actor and review reason required");
+        var current=repository.findById(id).orElseThrow(com.edu.unicauca.gasstation.backend.sales.exception.SalesTargetNotFoundException::new).target();
+        if(current.identity().period().isAnnual() && maximum==null) throw new IllegalArgumentException("Annual maximum required");
+        var target=new SalesTarget(current.identity(),amount,current.unit(),maximum);
+        SalesTargetStoragePolicy.validate(amount); if(maximum!=null) SalesTargetStoragePolicy.validate(maximum);
+        return repository.update(id,revision,target,actor,reason.trim());
+    }
+    @Transactional(readOnly=true) public java.util.List<?> revisions(Long id) { repository.findById(id).orElseThrow(com.edu.unicauca.gasstation.backend.sales.exception.SalesTargetNotFoundException::new); return repository.revisions(id); }
+
     @Transactional(readOnly = true)
     public Optional<StoredSalesTarget> findById(Long id) {
         return repository.findById(Objects.requireNonNull(id, "id"));

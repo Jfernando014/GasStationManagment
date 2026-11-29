@@ -92,6 +92,14 @@ public class CompetitionController {
         CompetitionAdminAuthorization.requireAdmin(auth);
         return market.compare(fuelType, asOf);
     }
+    @GetMapping("/charts")
+    @Operation(summary = "Recorded price history and comparison chart series", description = "ADMIN only. Explicit inclusive from/to instants. Raw history includes inactive competitors; comparison at to retains the existing active-competitor/latest-observation policy. Missing prices stay null.")
+    public Charts charts(@RequestParam Instant from, @RequestParam Instant to,
+            @RequestParam(required = false) FuelType fuelType, Authentication auth) {
+        CompetitionAdminAuthorization.requireAdmin(auth);
+        return market.charts(from, to, fuelType);
+    }
+
     @PostMapping("/simulation")
     @Operation(summary = "Simulate a price without persistence", description = "Competitive percentage = (proposed-reference)/reference*100. Optional explicit acquisitionCost enables gross margin = (proposed-cost)/proposed*100; excludes taxes and operating expenses.")
     public Simulation simulate(@Valid @RequestBody SimulationRequest request, Authentication auth) {

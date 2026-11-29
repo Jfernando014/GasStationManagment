@@ -181,14 +181,25 @@ class SalesTargetControllerTest {
     }
 
     @Test
-    void onlyOneRegistrationRouteAndNoEditOrDelete() throws Exception {
+    void registrationAndReviewedRevisionRoutesDoNotExposeDeletion() throws Exception {
         var routes = mappings.getHandlerMethods().entrySet().stream()
                 .filter(e -> e.getValue().getBeanType().equals(SalesTargetController.class)).toList();
         var writes = routes.stream().filter(e -> e.getKey().getMethodsCondition().getMethods().contains(RequestMethod.POST)).toList();
         assertThat(writes).hasSize(1);
         assertThat(writes.get(0).getValue().getMethod().getName()).isEqualTo("register");
         assertThat(writes.get(0).getKey().getPatternValues()).containsExactly(BASE);
+        assertThat(routes).anyMatch(e -> e.getKey().getMethodsCondition().getMethods().contains(RequestMethod.PUT));
         assertThat(routes).noneMatch(e -> e.getKey().getMethodsCondition().getMethods().stream()
-                .anyMatch(m -> Set.of(RequestMethod.PUT, RequestMethod.PATCH, RequestMethod.DELETE).contains(m)));
+                .anyMatch(m -> Set.of(RequestMethod.PATCH, RequestMethod.DELETE).contains(m)));
     }
+    @Test void updatesAreAdminReviewedRevisionsAndRequireTheCurrentVersion() throws Exception {
+        var updated=new StoredSalesTarget(1L,SalesTargetTestData.fuel(8,"2"),Instant.EPOCH,1);
+        when(service.update(eq(1L),eq(0L),any(),any(),anyString(),anyString())).thenReturn(updated);
+        String body="{\"expectedRevision\":0,\"value\":2,\"maximumSale\":3,\"reason\":\"TEST ONLY reviewed\"}";
+        mvc.perform(put(BASE+"/1").header("Authorization",bearer("ADMIN")).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1));
+        mvc.perform(put(BASE+"/1").header("Authorization",bearer("USER")).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        mvc.perform(put(BASE+"/1").header("Authorization",bearer("ADMIN")).contentType(MediaType.APPLICATION_JSON).content(body.replace("\"expectedRevision\":0,",""))).andExpect(status().isBadRequest());
+    }
+
 }

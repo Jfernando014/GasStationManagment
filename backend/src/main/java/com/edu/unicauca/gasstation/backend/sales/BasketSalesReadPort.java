@@ -27,7 +27,11 @@ public interface BasketSalesReadPort {
     }
 
     record Sale(String id, LocalDate date, UUID workerId, long productId, ProductCategory category,
-                BigDecimal amount, BigDecimal quantity) {
+                BigDecimal amount, BigDecimal quantity, String recordedProductName) {
+        public Sale(String id, LocalDate date, UUID workerId, long productId, ProductCategory category,
+                    BigDecimal amount, BigDecimal quantity) {
+            this(id, date, workerId, productId, category, amount, quantity, null);
+        }
         public Sale {
             if (id == null || id.isBlank()) throw new IllegalArgumentException("Sale ID required");
             Objects.requireNonNull(date, "date");

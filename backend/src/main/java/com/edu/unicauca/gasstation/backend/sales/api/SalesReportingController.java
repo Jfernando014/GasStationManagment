@@ -1,6 +1,7 @@
 package com.edu.unicauca.gasstation.backend.sales.api;
 
 import com.edu.unicauca.gasstation.backend.inventory.ProductCategory;
+import com.edu.unicauca.gasstation.backend.sales.domain.models.SalesTargetCategory;
 import com.edu.unicauca.gasstation.backend.sales.api.dto.*;
 import com.edu.unicauca.gasstation.backend.sales.application.*;
 import com.edu.unicauca.gasstation.backend.sales.domain.calculation.StatisticsPeriod;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
 public class SalesReportingController {
     private final BasketStatisticsService baskets;
     private final SalesChartsService charts;
+    private final HistoricalSalesAnalysisService history;
 
     @GetMapping("/basket")
     @Operation(summary = "Basket sales by seller/category", description = "ADMIN only. Real historical sales exclusively. UNAVAILABLE without a complete connected source; never substitutes targets or scheduled shifts.")
@@ -30,6 +32,15 @@ public class SalesReportingController {
             @RequestParam(defaultValue = "2") int outputScale, Authentication authentication) {
         SalesAdminAuthorization.requireAdmin(authentication);
         return baskets.read(from, to, workerId, category, period, outputScale);
+    }
+
+    @GetMapping("/trends")
+    @Operation(summary = "Confirmed historical chart series by period, weekday and worked shift", description = "ADMIN only. Complete history required. Observed zeros are retained; missing dates and shifts are not filled with zeros.")
+    public StatisticsChartResponse historicalTrends(@RequestParam LocalDate from, @RequestParam LocalDate to,
+            @RequestParam SalesTargetCategory category, @RequestParam(defaultValue = "DAY") StatisticsPeriod period,
+            @RequestParam(defaultValue = "2") int outputScale, Authentication authentication) {
+        SalesAdminAuthorization.requireAdmin(authentication);
+        return history.trends(from, to, category, period, outputScale);
     }
 
     @PostMapping("/trends/explicit")

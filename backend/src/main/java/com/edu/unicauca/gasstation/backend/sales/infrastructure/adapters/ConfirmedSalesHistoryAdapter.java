@@ -14,7 +14,7 @@ public class ConfirmedSalesHistoryAdapter implements SalesHistoryReadPort {
     private final ConfirmedSalesQuery history;
     public ConfirmedSalesHistoryAdapter(ConfirmedSalesQuery history) { this.history = history; }
     @Override public List<DailySale> findDailySales(LocalDate from, LocalDate to, SalesTargetCategory category) {
-        var range = history.read(from, to);
+        var range = history.read(from, to).validateFor(from, to);
         if (!range.complete()) throw new IllegalStateException("INCOMPLETE_CONFIRMED_HISTORY");
         var totals = new TreeMap<LocalDate, BigDecimal>();
         // Only explicitly certified empty days can contribute a recorded zero.

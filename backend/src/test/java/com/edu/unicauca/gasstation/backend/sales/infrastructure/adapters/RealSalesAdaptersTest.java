@@ -30,28 +30,29 @@ class RealSalesAdaptersTest {
     @Test void dailySourceSumsSellerShiftsExactlyAndPreservesOnlyCertifiedZeroDays() {
         var end = DAY.plusDays(1);
         when(history.read(DAY, end)).thenReturn(new ConfirmedSalesQuery.Range(List.of(new ConfirmedSalesQuery.Coverage(DAY, "PROCESSED"),
-                new ConfirmedSalesQuery.Coverage(end, "PROCESSED_EMPTY")), List.of(sale("0.100000000001", "10.01"), sale("0.200000000002", "20.02"))));
+                new ConfirmedSalesQuery.Coverage(end, "PROCESSED_EMPTY")), List.of(sale("0.100000000001", "10.01"), new ConfirmedSalesQuery.SellerShift(DAY, UUID.randomUUID(), "002", "DIA", new BigDecimal("0.200000000002"), new BigDecimal("20.02")))));
         var rows = new ConfirmedSalesHistoryAdapter(history).findDailySales(DAY, end, SalesTargetCategory.FUEL_AGGREGATE);
         assertThat(rows.getFirst().value()).isEqualByComparingTo("0.300000000003"); assertThat(rows.getLast().value()).isZero();
     }
     @Test void missingDateCannotBeTurnedIntoZeroOrPartialHistoricalAverage() {
         when(history.read(DAY, DAY)).thenReturn(new ConfirmedSalesQuery.Range(List.of(new ConfirmedSalesQuery.Coverage(DAY, "ABSENT")), List.of()));
         assertThatThrownBy(() -> new ConfirmedSalesHistoryAdapter(history).findDailySales(DAY, DAY, SalesTargetCategory.BASKET)).isInstanceOf(IllegalStateException.class);
-        var result = new HistoricalSalesAnalysisService(history, new ConfirmedSalesHistoryAdapter(history), shifts).read(DAY, DAY, SalesTargetCategory.BASKET, 2, null, null);
+        var result = new HistoricalSalesAnalysisService(history).read(DAY, DAY, SalesTargetCategory.BASKET, 2, null, null);
         assertThat(result.reason()).isEqualTo("NO_CONFIRMED_HISTORY"); assertThat(result.analysis()).isNull(); verifyNoInteractions(shifts);
     }
     @Test void historicalJourneyAverageGroupsSellerAmountsBeforeCountingDaysAndDoesNotInventNightZeros() {
-        when(history.read(DAY, DAY)).thenReturn(new ConfirmedSalesQuery.Range(List.of(new ConfirmedSalesQuery.Coverage(DAY, "PROCESSED")), List.of(sale("10.125", "0"), sale("20.125", "0"))));
+        when(history.read(DAY, DAY)).thenReturn(new ConfirmedSalesQuery.Range(List.of(new ConfirmedSalesQuery.Coverage(DAY, "PROCESSED")), List.of(sale("10.125", "0"), new ConfirmedSalesQuery.SellerShift(DAY, UUID.randomUUID(), "002", "DIA", new BigDecimal("20.125"), BigDecimal.ZERO))));
         when(shifts.getActiveCatalog()).thenReturn(List.of(new ShiftCodeInfo(UUID.randomUUID(), "DIA", "Renamed display", null, "DAY", List.of(), 12, false, null, true)));
-        var result = new HistoricalSalesAnalysisService(history, new ConfirmedSalesHistoryAdapter(history), shifts).read(DAY, DAY, SalesTargetCategory.FUEL_AGGREGATE, 2, null, null);
+        var result = new HistoricalSalesAnalysisService(history).read(DAY, DAY, SalesTargetCategory.FUEL_AGGREGATE, 2, null, null);
         assertThat(result.analysis().source()).isEqualTo("REAL_HISTORICAL_SALES");
         var day = result.analysis().series().getFirst();
         assertThat(day.observations()).isEqualTo(1); assertThat(day.average()).isEqualByComparingTo("30.25");
         assertThat(result.analysis().series().getLast().available()).isFalse(); assertThat(result.analysis().series().getLast().average()).isNull();
     }
     @Test void unclassifiedWorkedCodeIsUnavailableInsteadOfGuessedByCodeName() {
-        confirmed("0", List.of()); when(shifts.getActiveCatalog()).thenReturn(List.of());
-        assertThat(new HistoricalSalesAnalysisService(history, new ConfirmedSalesHistoryAdapter(history), shifts).read(DAY, DAY, SalesTargetCategory.BASKET, 2, null, null).reason()).isEqualTo("WORKED_SHIFT_CLASSIFICATION_MISSING");
+        when(history.read(DAY, DAY)).thenReturn(new ConfirmedSalesQuery.Range(List.of(new ConfirmedSalesQuery.Coverage(DAY, "PROCESSED")),
+                List.of(new ConfirmedSalesQuery.SellerShift(DAY, WORKER, "001001", "UNKNOWN", BigDecimal.ZERO, BigDecimal.ZERO))));
+        assertThat(new HistoricalSalesAnalysisService(history).read(DAY, DAY, SalesTargetCategory.BASKET, 2, null, null).reason()).isEqualTo("WORKED_SHIFT_CLASSIFICATION_MISSING");
     }
     @Test void basketTotalCannotStandInForDetailedProductLines() {
         confirmed("25", List.of()); assertThat(basket.read(DAY, DAY).reason()).isEqualTo("BASKET_DETAIL_INCOMPLETE");
@@ -74,5 +75,17 @@ class RealSalesAdaptersTest {
         var end = DAY.plusDays(1);
         when(history.read(DAY, end)).thenReturn(new ConfirmedSalesQuery.Range(List.of(new ConfirmedSalesQuery.Coverage(DAY, "PROCESSED_EMPTY"), new ConfirmedSalesQuery.Coverage(end, "ABSENT")), List.of()));
         assertThat(basket.read(DAY, end).reason()).isEqualTo("INCOMPLETE_HISTORY"); verifyNoInteractions(closes);
+    }
+
+    @Test void productDetailsJoinTheOriginalSourceShiftNameRatherThanTheWorkedCode() {
+        UUID line=UUID.randomUUID();
+        confirmed("25", List.of(new SellerCloseQuery.ProductSaleSummary("sku","Recorded", "ADITIVO",2,
+                new BigDecimal("12.5"),new BigDecimal("25"),line,42L)));
+        when(history.read(DAY,DAY)).thenReturn(new ConfirmedSalesQuery.Range(
+                List.of(new ConfirmedSalesQuery.Coverage(DAY,"PROCESSED")),
+                List.of(new ConfirmedSalesQuery.SellerShift(DAY,WORKER,"001001","AP_18-24",
+                        BigDecimal.ZERO,new BigDecimal("25"),"DIA"))));
+        assertThat(basket.read(DAY,DAY).sales()).singleElement().satisfies(sale->
+                assertThat(sale.recordedProductName()).isEqualTo("Recorded"));
     }
 }

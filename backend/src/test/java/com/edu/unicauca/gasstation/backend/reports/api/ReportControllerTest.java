@@ -75,6 +75,16 @@ class ReportControllerTest {
     }
 
     @Test
+    void adminReadsTheSameOperationalBalanceDataUsedByThePresentation() throws Exception {
+        mvc.perform(get(BASE+"balance/data?from="+DATE+"&to="+NEXT_DATE).principal(user("ADMIN")))
+                .andExpect(status().isOk()).andExpect(content().contentTypeCompatibleWith("application/json"))
+                .andExpect(jsonPath("$.from").value(DATE.toString()))
+                .andExpect(jsonPath("$.missingDates").isArray());
+        mvc.perform(get(BASE+"balance/data?from="+DATE+"&to="+NEXT_DATE).principal(user("USER")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void adminDownloadsVariationExcel() throws Exception {
         MvcResult result = mvc.perform(get(BASE + "variation/2026-08-01").principal(user("ADMIN")))
                 .andExpect(status().isOk())

@@ -57,21 +57,17 @@ public class IndividualTargetQueryService implements IndividualTargetQuery {
         if (target.isEmpty() || profile.isEmpty()) {
             return List.of();
         }
-        // The day staff already carries the segments of the code actually worked, so the hours come from it directly
-        List<Coverage> covered = staff.getDayStaff(from, to).stream()
-                .flatMap(day -> day.members().stream().map(member -> new Coverage(
-                        new Assignment(day.date(), member.workerId(), member.workedCode(), member.support()),
-                        hoursOf(member.segments()))))
-                .toList();
-        if (covered.isEmpty()) {
-            return List.of();
-        }
+        List<Coverage> covered;
+        try { covered=EffectiveDistributionCoverage.resolve(from,to,staff.getDayStaff(from,to)); }
+        catch(IllegalArgumentException incomplete) { return List.of(); }
+        if(covered.isEmpty()) return List.of();
         String source = "SALES_TARGET:" + target.get().id() + " " + category
                 + "; DISTRIBUTION_PROFILE:" + profile.get().id() + " " + profile.get().profile().name()
                 + "; OFFICIAL_SHARE; ASSIGNMENTS:EFFECTIVE_DAY_STAFF";
         try {
             var result = new SalesTargetDistributionEngine().calculate(new Input(
                     target.get().target(), profile.get().profile(), covered, OUTPUT_SCALE));
+            if(!result.uncoveredHours().isEmpty()) return List.of();
             return result.byWorker().entrySet().stream()
                     .map(entry -> new IndividualTargetInfo(entry.getKey(), entry.getValue().official(), source))
                     .toList();
@@ -81,20 +77,4 @@ public class IndividualTargetQueryService implements IndividualTargetQuery {
         }
     }
 
-    private static Set<Integer> hoursOf(List<ShiftCodeInfo.Segment> segments) {
-        Set<Integer> hours = new TreeSet<>();
-        for (var segment : segments) {
-            int start = segment.startHour();
-            int end = segment.endHour();
-            if (start < 0 || start > 23 || end < 0 || end > 24 || start == end) {
-                throw new IllegalArgumentException("Invalid shift segment");
-            }
-            // An end of 24 is midnight; a lower end than the start crosses it
-            int duration = end > start ? end - start : 24 - start + end;
-            for (int offset = 0; offset < duration; offset++) {
-                hours.add((start + offset) % 24);
-            }
-        }
-        return hours;
-    }
 }

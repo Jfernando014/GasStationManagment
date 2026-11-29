@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 
 /** Reads confirmed immutable values; pending and absent calendar dates remain explicit. */
 @Component
+@org.springframework.transaction.annotation.Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
 public class ConfirmedSalesQueryAdapter implements ConfirmedSalesQuery {
     private final ShiftSaleHistoryRepository history;
     public ConfirmedSalesQueryAdapter(ShiftSaleHistoryRepository history) { this.history = history; }
@@ -16,6 +17,6 @@ public class ConfirmedSalesQueryAdapter implements ConfirmedSalesQuery {
                 range.sales().stream().map(sale -> new SellerShift(sale.identity().journalDate(), sale.workerId(),
                         sale.identity().vendorDocument(), sale.workedCode(),
                         sale.sales().motorGallons().add(sale.sales().dieselGallons()).add(sale.sales().extraGallons())
-                                .add(sale.sales().maxproGallons()), sale.sales().basketDominusAmountCop())).toList());
+                                .add(sale.sales().maxproGallons()), sale.sales().basketDominusAmountCop(), sale.identity().shiftName())).toList()).validateFor(from, to);
     }
 }

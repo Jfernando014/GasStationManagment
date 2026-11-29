@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 
 /** Read-only orchestration. Missing adapters remain missing; no fallback production data. */
 @Service
+@org.springframework.transaction.annotation.Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
 public class BasketStatisticsService {
     private final ObjectProvider<BasketSalesReadPort> sales;
     private final ObjectProvider<WorkedShiftsReadPort> attendance;
@@ -51,11 +52,23 @@ public class BasketStatisticsService {
         }
         var selected = snapshot.sales().stream().filter(s -> (workerId == null || workerId.equals(s.workerId()))
                 && (category == null || category == s.category())).toList();
-        if (selected.isEmpty()) return empty(from, to, workerId, category, period, scale, Availability.NO_DATA, "NO_RECORDED_SALES_FOR_FILTERS");
 
         var verified = workedShifts(from, to, workerId, selected);
-        var names = workers.getWorkersByIds(selected.stream().map(Sale::workerId).distinct().toList());
         var total = amount(selected);
+        if (selected.isEmpty()) {
+            Long shifts = verified.available() ? (long) verified.shifts().size() : null;
+            var zero = new Summary(BigDecimal.ZERO, BigDecimal.ZERO, 0, shifts,
+                    shifts == null ? null : divide(BigDecimal.ZERO, BigDecimal.valueOf(shifts), scale));
+            return new BasketStatisticsResponse(from, to, workerId, category, period, "COP", "PRODUCT_UNITS",
+                    verified.available() ? Availability.AVAILABLE : Availability.UNAVAILABLE, verified.reason(), zero, List.of(),
+                    StatisticsChartResponse.of(Source.REAL_HISTORICAL_SALES, Availability.AVAILABLE,
+                            "CONFIRMED_NO_PRODUCT_SALES_FOR_FILTERS", from, to, scale, List.of(
+                                    new Series("confirmed-zero-amount", "Sin ventas de producto registradas", ChartType.BAR, Metric.RECORDED_AMOUNT, Unit.COP, workerId, category,
+                                            List.of(new Point(from + "/" + to, null, BigDecimal.ZERO, 0, null, null))),
+                                    new Series("confirmed-zero-quantity", "Sin unidades de producto registradas", ChartType.BAR, Metric.RECORDED_QUANTITY, Unit.PRODUCT_UNITS, workerId, category,
+                                            List.of(new Point(from + "/" + to, null, BigDecimal.ZERO, 0, null, null))))));
+        }
+        var names = readSource(() -> Objects.requireNonNull(workers.getWorkersByIds(selected.stream().map(Sale::workerId).distinct().toList()), "Worker directory"));
         record Key(UUID worker, ProductCategory category) { }
         var grouped = new TreeMap<Key, List<Sale>>(Comparator.comparing(Key::worker).thenComparing(Key::category));
         for (var row : selected) grouped.computeIfAbsent(new Key(row.workerId(), row.category()), ignored -> new ArrayList<>()).add(row);
@@ -92,12 +105,28 @@ public class BasketStatisticsService {
             series.add(new Series("seller-category-average", "Promedio por turno efectivamente trabajado", ChartType.BAR,
                     Metric.AVERAGE_PER_WORKED_SHIFT, Unit.COP_PER_WORKED_SHIFT, null, null, groups.stream().map(g -> new Point(g.workerId() + "/" + g.category(), null,
                             g.averageAmountPerWorkedShift(), g.saleLines(), null, null)).toList()));
+        record ProductKey(long id, ProductCategory category) { }
+        var productRows = new TreeMap<ProductKey, List<Sale>>(Comparator.comparingLong(ProductKey::id).thenComparing(ProductKey::category));
+        selected.forEach(row -> productRows.computeIfAbsent(new ProductKey(row.productId(), row.category()), ignored -> new ArrayList<>()).add(row));
+        var products = new ArrayList<ProductGroup>();
+        for (var entry : productRows.entrySet()) {
+            var key = entry.getKey(); var rows = entry.getValue();
+            var recordedNames = rows.stream().map(Sale::recordedProductName).filter(Objects::nonNull).distinct().sorted().toList();
+            products.add(new ProductGroup(key.id(), key.category(), recordedNames, amount(rows), quantity(rows), rows.size()));
+            for (boolean money : new boolean[]{true, false}) {
+                series.add(new Series("product/" + key.id() + "/" + key.category() + (money ? "/amount" : "/quantity"),
+                        "Producto " + key.id() + " / " + String.join(" / ", recordedNames), ChartType.LINE,
+                        money ? Metric.RECORDED_AMOUNT : Metric.RECORDED_QUANTITY, money ? Unit.COP : Unit.PRODUCT_UNITS, null, key.category(),
+                        StatisticsSeries.aggregate(rows.stream().map(row -> new StatisticsSeries.Value(row.date(), money ? row.amount() : row.quantity())).toList(), period, scale)
+                                .stream().map(row -> new Point(row.start().toString(), row.start(), row.total(), row.observations(), row.change(), row.changePercent())).toList()));
+            }
+        }
         Long shiftCount = verified.available() ? (long) verified.shifts().size() : null;
         return new BasketStatisticsResponse(from, to, workerId, category, period, "COP", "PRODUCT_UNITS",
                 verified.available() ? Availability.AVAILABLE : Availability.UNAVAILABLE, verified.reason(),
                 new Summary(total, quantity(selected), selected.size(), shiftCount,
                         shiftCount == null ? null : divide(total, BigDecimal.valueOf(shiftCount), scale)), groups,
-                StatisticsChartResponse.of(Source.REAL_HISTORICAL_SALES, Availability.AVAILABLE, null, from, to, scale, series));
+                StatisticsChartResponse.of(Source.REAL_HISTORICAL_SALES, Availability.AVAILABLE, null, from, to, scale, series), products);
     }
 
     private record Attendance(boolean available, String reason, List<WorkedShift> shifts) { }
@@ -137,7 +166,8 @@ public class BasketStatisticsService {
     private static <T> T readSource(Supplier<T> read) {
         try {
             return read.get();
-        } catch (IllegalArgumentException | NullPointerException ex) {
+        } catch (RuntimeException ex) {
+            if (ex instanceof StatisticsSourceException source) throw source;
             throw new StatisticsSourceException("Connected statistics source returned invalid data", ex);
         }
     }

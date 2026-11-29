@@ -15,6 +15,6 @@ public class SalesTargetApiMapper {
         var target = stored.target();
         var period = target.identity().period();
         return new SalesTargetResponse(stored.id(), period.year(), period.month(), target.identity().category(),
-                target.value(), target.unit(), stored.createdAt(), target.maximumSale());
+                target.value(), target.unit(), stored.createdAt(), target.maximumSale(), stored.revision());
     }
 }

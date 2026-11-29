@@ -25,7 +25,9 @@ public class PersistedSellerPerformanceParameters {
     public PersistedSellerPerformanceParameters(JdbcTemplate jdbc, ShiftSaleHistoryRepository history, HolidayQuery holidays, ScheduleWorkerDirectory workers, ShiftExternalService shifts) {
         this.jdbc = jdbc; this.history = history; this.holidays = holidays; this.workers = workers; this.shifts = shifts;
     }
-    public record TargetInput(UUID workerId, LocalDate from, LocalDate to, Measure measure, String unit, BigDecimal amount, String source) { }
+    public record TargetInput(UUID workerId, LocalDate from, LocalDate to, Measure measure, String unit, BigDecimal amount, String source, String workedCode) {
+        public TargetInput(UUID workerId,LocalDate from,LocalDate to,Measure measure,String unit,BigDecimal amount,String source) { this(workerId,from,to,measure,unit,amount,source,null); }
+    }
     public record MultiplierInput(LocalDate from, LocalDate to, Measure measure, ShiftPeriod period, String unit, BigDecimal multiplier, String source) { }
     public record ClassificationInput(String workedCode, LocalDate from, LocalDate to, ShiftPeriod period, String source) { }
     public Map<String, Object> list(Window window) {
@@ -42,8 +44,12 @@ public class PersistedSellerPerformanceParameters {
         if (!workers.getWorkersByIds(List.of(input.workerId())).containsKey(input.workerId())
                 && jdbc.queryForObject("SELECT count(*) FROM statistics_shift_sale WHERE worker_id=?",Integer.class,input.workerId()) == 0)
             throw new IllegalArgumentException("Unknown worker UUID");
-        return jdbc.queryForMap("INSERT INTO statistics_individual_target(worker_id,date_from,date_to,measure,unit,amount,source,created_by) VALUES (?,?,?,?,?,?,?,?) RETURNING *",
-                input.workerId(), input.from(), input.to(), input.measure().name(), input.unit(), input.amount(), input.source().trim(), actor);
+        if(input.workedCode()!=null) {
+            text(input.workedCode(),100);
+            if(shifts.findShiftCodeIdByCode(input.workedCode()).isEmpty() && jdbc.queryForObject("SELECT count(*) FROM statistics_shift_sale WHERE worked_code=?",Integer.class,input.workedCode())==0) throw new IllegalArgumentException("Unknown worked code");
+        }
+        return jdbc.queryForMap("INSERT INTO statistics_individual_target(worker_id,date_from,date_to,measure,unit,amount,source,created_by,worked_code) VALUES (?,?,?,?,?,?,?,?,?) RETURNING *",
+                input.workerId(), input.from(), input.to(), input.measure().name(), input.unit(), input.amount(), input.source().trim(), actor,input.workedCode());
     }
     @Transactional public Map<String, Object> registerMultiplier(MultiplierInput input, String actor) {
         require(input, "Multiplier required"); checkedWindow(input.from(), input.to());
@@ -67,8 +73,7 @@ public class PersistedSellerPerformanceParameters {
                 input.workedCode(), input.from(), input.to(), input.period().name(), input.source().trim(), actor);
     }
     public Snapshot read(Window window, Measure measure) {
-        var targets = jdbc.query("SELECT DISTINCT ON (worker_id) * FROM statistics_individual_target WHERE date_from=? AND date_to=? AND measure=? ORDER BY worker_id,id DESC",
-                (r,n) -> new IndividualTarget(r.getObject("worker_id", UUID.class), window, measure, r.getBigDecimal("amount"), provenance(r.getLong("id"),r.getString("source"))), window.from(),window.to(),measure.name());
+        var targets = approvedTargets(window,measure,null);
         var factors = jdbc.query("SELECT DISTINCT ON (period) * FROM statistics_shift_multiplier WHERE date_from=? AND date_to=? AND measure=? ORDER BY period,id DESC",
                 (r,n) -> new ShiftMultiplier(window, measure, ShiftPeriod.valueOf(r.getString("period")),r.getBigDecimal("multiplier"),provenance(r.getLong("id"),r.getString("source"))),window.from(),window.to(),measure.name());
         var rules = jdbc.query("SELECT DISTINCT ON (worked_code,date_from,date_to) * FROM statistics_shift_classification WHERE date_from <= ? AND date_to >= ? ORDER BY worked_code,date_from,date_to,id DESC",
@@ -85,6 +90,10 @@ public class PersistedSellerPerformanceParameters {
                             ? DayType.HOLIDAY : DayType.REGULAR, applicable.getFirst().source() + "; HolidayQuery Colombia"));
         }
         return new Snapshot(targets, classifications, factors);
+    }
+    public List<IndividualTarget> approvedTargets(Window window,Measure measure,String workedCode) {
+        return jdbc.query("SELECT DISTINCT ON (worker_id) * FROM statistics_individual_target WHERE date_from=? AND date_to=? AND measure=? AND worked_code IS NOT DISTINCT FROM CAST(? AS varchar) ORDER BY worker_id,id DESC",
+                (r,n)->new IndividualTarget(r.getObject("worker_id",UUID.class),window,measure,r.getBigDecimal("amount"),provenance(r.getLong("id"),r.getString("source"))),window.from(),window.to(),measure.name(),workedCode);
     }
     private record Rule(String code, LocalDate from, LocalDate to, ShiftPeriod period, String source) { }
     private static String provenance(long id, String source) { return "registered revision " + id + ": " + source; }

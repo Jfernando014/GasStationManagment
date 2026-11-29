@@ -97,14 +97,29 @@ class BasketStatisticsServiceTest {
         assertThat(result.groups().getFirst().participationPercent()).isNull();
         assertThat(result.charts().series().getFirst().points().getFirst().value()).isZero();
     }
-    @Test void noRowsAndUnavailableSourceHaveDifferentStatusesAndNoArtificialZero() {
+    @Test void aCertifiedEmptySnapshotHasRealZeroTotalsWhileAnUnavailableSourceDoesNot() {
         sales();
         var empty = read(null, null);
-        assertThat(empty.charts().availability()).isEqualTo(Availability.NO_DATA);
-        assertThat(empty.summary()).isNull(); assertThat(empty.charts().series()).isEmpty();
+        assertThat(empty.charts().availability()).isEqualTo(Availability.AVAILABLE);
+        assertThat(empty.summary().amount()).isZero(); assertThat(empty.summary().quantity()).isZero();
+        assertThat(empty.charts().reason()).isEqualTo("CONFIRMED_NO_PRODUCT_SALES_FOR_FILTERS");
         when(sales.read(from, to)).thenReturn(new BasketSalesReadPort.Snapshot(false, List.of()));
         assertThat(read(null, null).charts().availability()).isEqualTo(Availability.UNAVAILABLE);
-        verifyNoInteractions(workers, shifts);
+        verifyNoInteractions(workers);
+        verify(shifts).read(from,to);
+    }
+
+    @Test void productGroupsKeepRecordedIdentityNamesAndExactAmountsAcrossRenames() {
+        sales(new Sale("1",from,a,10,ADITIVO,new BigDecimal("0.10"),BigDecimal.ONE,"Old label"),
+                new Sale("2",to,a,10,ADITIVO,new BigDecimal("0.20"),BigDecimal.ONE,"New label"));
+        var result=read(a,ADITIVO);
+        assertThat(result.products()).singleElement().satisfies(product->{
+            assertThat(product.productId()).isEqualTo(10);
+            assertThat(product.recordedNames()).containsExactly("New label","Old label");
+            assertThat(product.amount()).isEqualByComparingTo("0.30");
+        });
+        assertThat(result.charts().series()).filteredOn(row->row.id().equals("product/10/ADITIVO/amount"))
+                .singleElement().satisfies(row->assertThat(row.points()).hasSize(2));
     }
     @Test void missingPortsDoNotRequireProductionFallbackBeans() {
         var beans = new StaticListableBeanFactory();

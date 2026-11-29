@@ -29,9 +29,9 @@ public class BalanceReportService {
     static final String NO_DATA = "No hay información suficiente para generar el balance de este período";
     private static final long MAX_PERIOD_DAYS = 366;
 
-    private final ReportDataService reportDataService;
+    private final ConfirmedReportDataService reportDataService;
 
-    public BalanceReportService(ReportDataService reportDataService) {
+    public BalanceReportService(ConfirmedReportDataService reportDataService) {
         this.reportDataService = reportDataService;
     }
 
@@ -55,7 +55,7 @@ public class BalanceReportService {
 
         BigDecimal totalGallons = sum(days.stream().map(ReportDay::totalGallons).toList());
         BigDecimal totalDelivered = sum(days.stream().map(ReportDay::totalDelivered).toList());
-        BigDecimal totalCash = sumNullable(days.stream().map(ReportDay::totalCash).toList());
+        BigDecimal totalCash = sum(days.stream().map(ReportDay::totalCash).toList());
         BigDecimal totalBasket = sum(days.stream().map(ReportDay::totalBasket).toList());
         BigDecimal totalDiscrepancy = sum(days.stream().map(ReportDay::totalDiscrepancy).toList());
 
@@ -82,7 +82,8 @@ public class BalanceReportService {
         Map<String, SellerAccumulator> bySeller = new LinkedHashMap<>();
         for (ReportDay day : days) {
             for (ReportDay.VendorRow vendor : day.vendors()) {
-                String key = vendor.vendorDocument() == null ? vendor.vendorName() : vendor.vendorDocument();
+                String key = vendor.vendorDocument() == null || vendor.vendorDocument().isBlank()
+                        ? "unidentified/" + day.date() + "/" + bySeller.size() : "document/" + vendor.vendorDocument();
                 bySeller.computeIfAbsent(key, ignored -> new SellerAccumulator(vendor))
                         .add(vendor);
             }
@@ -104,19 +105,10 @@ public class BalanceReportService {
     }
 
     private static BigDecimal sum(List<BigDecimal> values) {
+        if (values.isEmpty() || values.stream().anyMatch(Objects::isNull)) return null;
         BigDecimal total = BigDecimal.ZERO;
         for (BigDecimal value : values) {
-            total = total.add(value == null ? BigDecimal.ZERO : value);
-        }
-        return total;
-    }
-
-    private static BigDecimal sumNullable(List<BigDecimal> values) {
-        BigDecimal total = null;
-        for (BigDecimal value : values) {
-            if (value != null) {
-                total = total == null ? value : total.add(value);
-            }
+            total = total.add(value);
         }
         return total;
     }
@@ -130,10 +122,10 @@ public class BalanceReportService {
         private int days;
 
         void add(ReportDay.FuelVariation variation) {
-            theoretical = theoretical.add(zero(variation.theoreticalGallons()));
-            measured = measured.add(zero(variation.measuredGallons()));
-            variance = variance.add(zero(variation.varianceGallons()));
-            tolerance = tolerance.add(zero(variation.toleranceGallons()));
+            theoretical = addKnown(theoretical, variation.theoreticalGallons());
+            measured = addKnown(measured, variation.measuredGallons());
+            variance = addKnown(variance, variation.varianceGallons());
+            tolerance = addKnown(tolerance, variation.toleranceGallons());
             outOfTolerance = outOfTolerance || variation.outOfTolerance();
             days++;
         }
@@ -143,8 +135,8 @@ public class BalanceReportService {
                     outOfTolerance, days);
         }
 
-        private static BigDecimal zero(BigDecimal value) {
-            return value == null ? BigDecimal.ZERO : value;
+        private static BigDecimal addKnown(BigDecimal total, BigDecimal value) {
+            return total == null || value == null ? null : total.add(value);
         }
     }
 
@@ -162,18 +154,18 @@ public class BalanceReportService {
         }
 
         void add(ReportDay.VendorRow vendor) {
-            gallons = gallons.add(zero(vendor.gallons()));
-            delivered = delivered.add(zero(vendor.totalDelivered()));
-            basket = basket.add(zero(vendor.basketAmount()));
-            discrepancy = discrepancy.add(zero(vendor.discrepancy()));
+            gallons = addKnown(gallons, vendor.gallons());
+            delivered = addKnown(delivered, vendor.totalDelivered());
+            basket = addKnown(basket, vendor.basketAmount());
+            discrepancy = addKnown(discrepancy, vendor.discrepancy());
         }
 
         SellerAggregate toAggregate() {
             return new SellerAggregate(document, name, gallons, delivered, basket, discrepancy);
         }
 
-        private static BigDecimal zero(BigDecimal value) {
-            return value == null ? BigDecimal.ZERO : value;
+        private static BigDecimal addKnown(BigDecimal total, BigDecimal value) {
+            return total == null || value == null ? null : total.add(value);
         }
     }
 }
