@@ -1,202 +1,32 @@
 <div class="inv-subview rs-vista goals-page">
-  <div class="rs-cabecera">
-    <div class="jr-paso-cabecera">
-      <h1>Metas y cumplimiento</h1>
-      <p>Cumplimiento individual por día, semana y mes frente a la meta global, y el cálculo de las metas.</p>
-    </div>
-    <div class="rs-cabecera-der">
-      <div class="jr-indicadores" aria-label="Indicadores del período">
-        <div class="jr-indicador"><span>Ventas del periodo</span><b>{{ formatCompliance(complianceSales()) }}{{ complianceSales() !== null ? (complianceUnit() === 'FUEL_GALLONS' ? ' gal' : ' COP') : '' }}</b></div>
-        <div class="jr-indicador"><span>Meta global</span><b>{{ format(complianceGoal()) }}{{ complianceGoal() !== null ? (complianceUnit() === 'FUEL_GALLONS' ? ' gal' : ' COP') : '' }}</b></div>
-        <div class="jr-indicador" title="El reporte de vendedores no proporciona el cumplimiento global de la estación."><span>Cumplimiento estación</span><b>Sin datos</b></div>
-      </div>
-    </div>
-  </div>
-
-  <div class="rs-tabs">
-    <app-tabs idPrefix="goals" label="Metas y cumplimiento" [tabs]="tabs" [active]="tab()" (activeChange)="tab.set($any($event))" />
-  </div>
-
+  <div class="rs-cabecera"><div class="jr-paso-cabecera"><h1>Metas y cumplimiento</h1><p>Presupuestos configurados, distribución y aprobación individual; cumplimiento con ventas confirmadas.</p></div></div>
+  <div class="rs-tabs"><app-tabs idPrefix="goals" label="Metas y cumplimiento" [tabs]="tabs" [active]="tab()" (activeChange)="tab.set($any($event))" /></div>
   <section class="jr-tabpanel" id="goals-panel-cumplimiento" role="tabpanel" aria-labelledby="goals-tab-cumplimiento" [hidden]="tab() !== 'cumplimiento'">
-    <button type="button" appButton variant="ghost" size="sm" (click)="parametersOpen.set(!parametersOpen())">Metas individuales y parámetros aprobados</button>
-    @if (parametersOpen()) { @if (complianceRange(); as window) { <app-performance-parameters [from]="window.from" [to]="window.to" [measure]="complianceUnit()" (saved)="consultCompliance()" /> } }
-    <div class="rs-seccion">
-      <form class="rs-barra compliance-toolbar" [formGroup]="complianceForm" (ngSubmit)="consultCompliance()">
-        <div class="ps-segmento" role="group" aria-label="Periodo">
-          <button type="button" [class.is-activo]="periodMode() === 'dia'" [attr.aria-pressed]="periodMode() === 'dia'" (click)="setComplianceMode('dia')">Día</button>
-          <button type="button" [class.is-activo]="periodMode() === 'semana'" [attr.aria-pressed]="periodMode() === 'semana'" (click)="setComplianceMode('semana')">Semana</button>
-          <button type="button" [class.is-activo]="periodMode() === 'mes'" [attr.aria-pressed]="periodMode() === 'mes'" (click)="setComplianceMode('mes')">Mes</button>
-        </div>
-        <label class="ps-campo" [hidden]="periodMode() !== 'mes'">Mes<input type="month" class="flat-input tnum" [formControl]="complianceMonth"></label>
-        <label class="ps-campo" [hidden]="periodMode() === 'mes'">{{ periodMode() === 'semana' ? 'Desde' : 'Fecha' }}<input type="date" class="flat-input tnum" [formControl]="complianceDate"></label>
-        <label class="ps-campo" [hidden]="periodMode() !== 'semana'">Hasta<input type="date" class="flat-input tnum" [formControl]="complianceTo"></label>
-        <div class="ps-campo"><span aria-hidden="true">Vendedor</span>
-          <app-search-field fieldId="goals-seller-search" label="Vendedor" placeholder="Buscar" (searchChange)="sellerSearch.set($event)" />
-        </div>
-        <label class="ps-campo">Ventas<select class="flat-select" [formControl]="complianceMeasure"><option value="FUEL_GALLONS">Combustibles · galones</option><option value="BASKET_COP">Canastilla · COP</option></select></label>
-        <button type="submit" appButton variant="secondary" size="sm" [disabled]="complianceLoading() || !!complianceRangeError()">CONSULTAR</button>
-        <button type="button" appButton variant="secondary" size="sm" [disabled]="!compliance() || exporting()" (click)="exportCompliance()">EXPORTAR CUMPLIMIENTO (.xlsx)</button>
-      </form>
-      @if (exportError()) { <p class="goals-error" role="alert">{{ exportError() }}</p> }
-      @if (periodMode() === 'semana') {
-        <p class="ps-nota">Selecciona el inicio y el fin de la semana. Se consultan exactamente esas fechas; la definición de semana y de semanas parciales está pendiente.</p>
-      }
-      @if (complianceRangeError()) { <p class="goals-notice goals-error" role="alert">{{ complianceRangeError() }}</p> }
-      @if (complianceError()) {
-        <div class="goals-notice goals-error" role="alert"><span>{{ complianceError() }}</span>
-          <button type="button" appButton variant="secondary" size="sm" (click)="consultCompliance()">Reintentar consulta</button>
-        </div>
-      }
-      @if (compliance(); as response) {
-        @if (response.asOf) { <p class="ps-nota">Ventas observables hasta {{ response.asOf }}. Fechas futuras excluidas; cumplimiento frente a la meta completa del período, sin prorrateo.</p> }
-        <p class="rs-nota compliance-period" role="status">Período consultado · {{ response.compliance.window.from }} a {{ response.compliance.window.to }}@if (response.compliance.sellers.length) { · {{ response.compliance.sellers.length }} vendedores }</p>
-        @if (response.compliance.availability !== 'AVAILABLE') {
-          <p class="goals-notice" role="status"><b>{{ response.compliance.availability === 'PARTIAL' ? 'Disponibilidad parcial.' : response.compliance.availability === 'NO_DATA' ? 'Sin datos de ventas.' : 'Cálculo no disponible.' }}</b> {{ reasonText(response.compliance.reason) }}</p>
-        }
-        @if (pendingCoverage().length) {
-          <details class="compliance-coverage"><summary>{{ pendingCoverage().length }} fechas pendientes de confirmación</summary>
-            <ul>@for (day of pendingCoverage(); track day.date) { <li>{{ day.date }}: {{ day.status === 'PENDING' ? 'Procesamiento pendiente' : 'Sin historial confirmado' }}</li> }</ul>
-          </details>
-        }
-      }
-      <div class="rs-tabla-wrap" [attr.aria-busy]="complianceLoading()">
-        <table class="inv-table table-sticky-first table-cards" aria-label="Cumplimiento de vendedores">
-          <thead><tr><th class="rank">#</th><th>Vendedor</th><th class="right">Ventas ({{ complianceUnit() === 'FUEL_GALLONS' ? 'gal' : 'COP' }})</th>
-            <th class="right">Meta del periodo</th><th class="compliance-column">Cumplimiento</th><th>Estado</th></tr></thead>
-          <tbody>
-          @for (seller of complianceRows(); track seller.workerId) {
-            <tr class="compliance-seller">
-              <td class="rank" data-label="Posición">{{ seller.rank ?? '—' }}</td>
-              <td class="tc-title"><div class="compliance-person"><app-avatar [name]="seller.recordedName" [workerId]="seller.workerId" /><b>{{ seller.recordedName }}</b></div></td>
-              <td class="right tnum" data-label="Ventas">{{ formatCompliance(seller.sales) }} {{ complianceUnit() === 'FUEL_GALLONS' ? 'gal' : 'COP' }}</td>
-              <td class="right tnum" data-label="Meta del período">{{ formatCompliance(seller.applicableTarget) }}{{ seller.applicableTarget !== null ? (complianceUnit() === 'FUEL_GALLONS' ? ' gal' : ' COP') : '' }}</td>
-              <td data-label="Cumplimiento">
-                <div class="compliance-progress">
-                  @if (seller.barValue !== null) { <app-percent-bar [value]="seller.barValue" /> }
-                  <span class="tnum">{{ formatCompliance(seller.percent) }}{{ seller.percent !== null ? ' %' : '' }}</span>
-                </div>
-              </td>
-              <td data-label="Estado"><app-tag [variant]="seller.availability === 'AVAILABLE' && seller.reached ? 'green' : 'amber'">
-                {{ seller.availability === 'AVAILABLE' ? (seller.reached ? 'Meta alcanzada' : 'Por debajo de la meta') : 'No calculable' }}
-              </app-tag>@if (seller.reason) { <small class="compliance-reason">{{ reasonText(seller.reason) }}</small> }@if (seller.targetSource) { <small class="compliance-reason">Procedencia de la meta: {{ seller.targetSource }}</small> }</td>
-            </tr>
-          } @empty {
-          <tr><td colspan="6">
-            @if (complianceLoading()) { <p class="goals-notice" role="status">Consultando cumplimiento de jornadas cerradas…</p> }
-            @else {
-            <app-empty-state
-              [heading]="complianceEmpty().heading" [description]="complianceEmpty().description">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19h16M7 15V9m5 6V5m5 10v-4" /></svg>
-            </app-empty-state>
-            }
-          </td></tr>
-          }
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <app-goal-compliance />
   </section>
-
   <section class="jr-tabpanel" id="goals-panel-metas" role="tabpanel" aria-labelledby="goals-tab-metas" [hidden]="tab() !== 'metas'">
     <div class="goals-period-toolbar">
       <app-select-field fieldId="goals-fiscal-year" label="Año fiscal" [control]="yearControl" [options]="yearOptions" [required]="true" />
-      <label class="ps-campo">Mes de referencia
-        <select class="flat-select" [formControl]="monthControl">
-          <option value="01">Enero</option><option value="02">Febrero</option><option value="03">Marzo</option>
-          <option value="04">Abril</option><option value="05">Mayo</option><option value="06">Junio</option>
-          <option value="07">Julio</option><option value="08">Agosto</option><option value="09">Septiembre</option>
-          <option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option>
-        </select>
-      </label>
+      <label class="ps-campo">Mes<select class="flat-select" [formControl]="monthControl"><option [ngValue]="1">Enero</option><option [ngValue]="2">Febrero</option><option [ngValue]="3">Marzo</option><option [ngValue]="4">Abril</option><option [ngValue]="5">Mayo</option><option [ngValue]="6">Junio</option><option [ngValue]="7">Julio</option><option [ngValue]="8">Agosto</option><option [ngValue]="9">Septiembre</option><option [ngValue]="10">Octubre</option><option [ngValue]="11">Noviembre</option><option [ngValue]="12">Diciembre</option></select></label>
+      <button type="button" appButton variant="secondary" size="sm" [disabled]="!ready() || exporting()" (click)="exportTargets()">EXPORTAR METAS (.xlsx)</button>
     </div>
-    @if (loading()) { <p class="goals-notice" role="status">Consultando metas del año {{ year() }}…</p> }
-    @if (loadError()) {
-      <div class="goals-notice goals-error" role="alert"><span>{{ loadError() }}</span>
-        <button type="button" appButton variant="secondary" size="sm" (click)="retry()" [disabled]="loading() || saving()">Reintentar consulta</button>
-      </div>
-    }
+    @if (loading()) { <p role="status">Consultando metas del año {{ year() }}…</p> }
+    @if (loadError()) { <p class="goals-error" role="alert">{{ loadError() }}</p><button type="button" appButton variant="secondary" size="sm" (click)="retry()">REINTENTAR CONSULTA</button> }
+    @if (exportError()) { <p class="goals-error" role="alert">{{ exportError() }}</p> }
+    @if (mutationError()) { <p class="goals-error" role="alert">{{ mutationError() }}</p> }
+    @if (mutationSuccess()) { <p class="goals-success" role="status">{{ mutationSuccess() }}</p> }
     @if (tab() === 'metas' && ready()) {
-      @for (period of [year() + '-' + month()]; track period) { <app-target-registration [year]="year()" [month]="month()" [targets]="targets()" (saved)="retry()" /> }
+      @for (period of [year() + '-' + month()]; track period) {
+        <app-target-registration [year]="year()" [month]="month()" [targets]="targets()" [blocked]="busy()" (busyChange)="setBusy($event)" (saved)="mutationError.set(''); mutationSuccess.set('Meta persistida. Las aprobaciones individuales anteriores se conservan.'); retry()" (failed)="mutationSuccess.set(''); mutationError.set($event); retry()" />
+        <app-monthly-fuel-budgets [year]="year()" [month]="month()" [blocked]="busy()" (busyChange)="setBusy($event)" />
+        <section class="ps-card"><h2 class="ps-card-titulo">Presupuestos configurados · {{ year() }}</h2>
+          <div class="rs-tabla-wrap"><table class="ps-tabla table-cards"><thead><tr><th>Período</th><th>Categoría</th><th>Meta</th><th>Venta máxima</th><th>Revisión</th></tr></thead><tbody>
+            @for (row of targets(); track row.id) { <tr><td class="tc-title">{{ row.month === null ? 'Anual' : 'Mes ' + row.month }}</td><td data-label="Categoría">{{ row.category === 'BASKET' ? 'Canastilla' : 'Combustibles agregados' }}</td><td data-label="Meta">{{ format(row.value) }} {{ row.unit }}</td><td data-label="Venta máxima">{{ format(row.maximumSale) }}</td><td data-label="Revisión">{{ row.revision ?? 'No disponible' }}</td></tr> }
+            @empty { <tr><td colspan="5">No hay metas configuradas para este año. Registra los presupuestos aprobados sin prorratear el anual.</td></tr> }
+          </tbody></table></div>
+        </section>
+        <section class="ps-card"><h2 class="ps-card-titulo">Distribución de metas · {{ year() }}-{{ month() }}</h2><app-scheduled-distribution [fuel]="monthlyFuel()" [basket]="monthlyBasket()" [blocked]="busy()" (busyChange)="setBusy($event)" /></section>
+      }
     }
-    <div class="rs-metas-grid">
-      <section class="ps-card">
-        <div class="rs-barra"><h2 class="ps-card-titulo">Cálculo de metas · {{ periodLabel() }}</h2>
-          <span class="rs-nota">Presupuesto: {{ format(monthlyFuel()?.value ?? null) }}{{ monthlyFuel() ? ' gal' : '' }} · {{ format(monthlyBasket()?.value ?? null) }}{{ monthlyBasket() ? ' COP canastilla' : '' }}</span>
-        </div>
-        @if (tab() === 'metas' && ready()) { <app-scheduled-distribution [fuel]="monthlyFuel()" [basket]="monthlyBasket()" /> }
-      </section>
-      <section class="ps-card">
-        <div class="rs-barra"><h2 class="ps-card-titulo">Ganancia si se cumple la meta</h2><span class="rs-nota">Requiere reglas aprobadas de bonos</span></div>
-        <div class="rs-tabla-wrap">
-          <table class="ps-tabla table-sticky-first" aria-label="Ganancia al cumplir metas">
-            <thead><tr><th>Vendedor</th><th class="num">Vendido</th><th class="num">Falta para la meta</th><th class="num">Ganancia al cumplir</th><th class="num">Con podio</th></tr></thead>
-            <tbody><tr><td colspan="5"><app-empty-state heading="Datos no disponibles" description="La ganancia y el podio dependen de ventas reales y reglas vigentes de incentivos.">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19h16M7 15V9m5 6V5m5 10v-4" /></svg>
-            </app-empty-state></td></tr></tbody>
-          </table>
-        </div>
-        <p class="ps-nota">Bono por cumplir la meta y premio podio: pendientes de las reglas vigentes en Resultados › Incentivos.</p>
-        <button appButton variant="secondary" size="sm" type="button" (click)="incentivesOpen.set(!incentivesOpen())">Consultar incentivos reales de aditivos del mes</button>
-        @if (tab() === 'metas' && incentivesOpen()) { <app-monthly-earned-incentives [month]="year() + '-' + month().toString().padStart(2, '0')" /> }
-      </section>
-    </div>
-
-    <details class="jr-plegable">
-      <summary><svg class="jr-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="9 18 15 12 9 6" /></svg>
-        <span>Meta anual y venta máxima de la estación</span><span class="jr-plegable-resumen">Presupuesto {{ year() }}</span>
-      </summary>
-      <div class="jr-plegable-cuerpo">
-        <form class="inv-panel-card annual-card" [formGroup]="form" (ngSubmit)="requestSave()" [attr.aria-busy]="loading() || saving()">
-          <div class="inv-panel-card-title annual-header">
-            <div class="annual-heading"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg><span>Año Fiscal · {{ year() }}</span></div>
-            <app-tag [variant]="annualTarget() || canRegister() ? 'green' : 'amber'">
-              {{ annualTarget() ? 'MODO CONSULTA · PERIODO BLOQUEADO' : canRegister() ? '✓ MODO EDICIÓN ACTIVO' : saving() ? 'GUARDANDO' : 'CONSULTA PENDIENTE' }}
-            </app-tag>
-          </div>
-          <p class="annual-subtitle">Parametrización global anual para EDS Bellavista.</p>
-          @if (annualTarget()) {
-            <div class="goals-locked-banner visible"><div><b>PERIODO BLOQUEADO</b><p>La meta anual está registrada. Los valores se muestran en modo consulta.</p>
-              @if (annualTarget()?.maximumSale === null) { <p>Este registro anterior no contiene venta máxima.</p> }
-            </div></div>
-          }
-          <div class="goals-big-inputs-row">
-            <app-annual-goal-field fieldId="goals-target-gallons" label="META DE VENTA ANUAL (Base)"
-              subtitle="Galones requeridos para punto de equilibrio" caption="Meta base para cumplir presupuesto operacional" [control]="form.controls.value" />
-            <app-annual-goal-field fieldId="goals-max-gallons" label="VENTA MÁXIMA ANUAL"
-              subtitle="Tope máximo de despacho proyectado" caption="Capacidad de operación proyectada de la estación" [control]="form.controls.maximumSale" />
-          </div>
-          <div class="equivalences-heading"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg><span>EQUIVALENCIAS DE RENDIMIENTO</span></div>
-          <div class="goals-preview-tiles">
-            <div class="goals-tile"><span class="goals-tile-label">META DEL PERIODO · {{ periodLabel() }}</span>
-              <span class="goals-tile-value tnum monthly-figure">{{ format(monthlyFuel()?.value ?? null) }}{{ monthlyFuel() ? ' Gal' : '' }}</span>
-              <span class="tile-note">{{ monthlyFuel() ? 'Meta mensual registrada' : 'Presupuesto mensual no disponible' }}</span>
-            </div>
-            <div class="goals-tile"><span class="goals-tile-label">META DIARIA PROMEDIO</span>
-              <span class="goals-tile-value tnum daily-figure">{{ format(dailyPreview()) }}{{ dailyPreview() !== null ? ' Gal' : '' }}</span>
-              <span class="tile-note">Promedio del presupuesto mensual / días del mes; no es reparto operativo.</span>
-            </div>
-            <div class="goals-tile"><span class="goals-tile-label">MARGEN META / MÁX</span>
-              <span class="goals-tile-value tnum margin-figure">{{ format(margin()) }}{{ margin() !== null ? ' Gal' : '' }}</span>
-              <span class="tile-note">Holgura operacional (venta máxima − meta base)</span>
-            </div>
-          </div>
-          <button appButton variant="primary" [block]="true" class="goals-save" type="submit" [disabled]="!canRegister() || !form.valid || confirming()">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" /><path d="M17 21v-8H7v8M7 3v5h8" /></svg>
-            <span>{{ saving() ? 'GUARDANDO…' : annualTarget() ? 'METAS GUARDADAS (PERIODO BLOQUEADO)' : 'GUARDAR METAS' }}</span>
-          </button>
-          @if (confirming()) {
-            <div class="goals-confirm-step visible">
-              <b>Aviso de Confirmación y Bloqueo</b>
-              <p>Al guardar, el periodo {{ year() }} quedará registrado como <strong>PERIODO BLOQUEADO</strong>. La API no permite editar ni eliminar la meta.</p>
-              <div class="confirmation-actions"><button appButton variant="secondary" size="sm" type="button" (click)="confirming.set(false)">Cancelar</button>
-                <button appButton variant="primary" size="sm" class="confirm-button" type="button" (click)="confirmSave()">CONFIRMAR Y BLOQUEAR</button>
-              </div>
-            </div>
-          }
-          @if (success()) { <p class="goals-notice goals-success" role="status">{{ success() }}</p> }
-          @if (saveError()) { <p class="goals-notice goals-error" role="alert">{{ saveError() }}</p> }
-        </form>
-      </div>
-    </details>
   </section>
 </div>

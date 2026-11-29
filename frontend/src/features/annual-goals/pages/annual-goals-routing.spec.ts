@@ -6,10 +6,9 @@ import { routes } from '../../../app/app.routes';
 import { AuthService } from '../../../core/services/auth.service';
 import { InventoryAlertsService } from '../../../core/services/inventory-alerts.service';
 import { SalesTargetsService } from '../../../core/services/sales-targets.service';
-import { SellerPerformanceService } from '../../../core/services/seller-performance.service';
-import { PerformanceQuery } from '../../../shared/models/dtos/seller-performance.dto';
-import { parseSellerPerformance } from '../../../shared/helpers/seller-performance.helpers';
-import { emptyPerformanceFixture } from '../../../shared/helpers/seller-performance.test-data';
+import { TargetPlanningService } from '../../../core/services/target-planning.service';
+import { WorkersService } from '../../../core/services/workers.service';
+import { emptyGoalCompliance } from '../testing/goal-fixtures';
 
 describe('C-14 dashboard route', () => {
   it('uses the existing protected layout and marks the new navigation link active', async () => {
@@ -17,7 +16,8 @@ describe('C-14 dashboard route', () => {
       { provide: AuthService, useValue: { hasToken: () => true, logout: () => undefined } },
       { provide: InventoryAlertsService, useValue: { pending$: of(0), refreshPending: () => undefined } },
       { provide: SalesTargetsService, useValue: { list: () => of([]) } },
-      { provide: SellerPerformanceService, useValue: { read: (query: PerformanceQuery) => of(parseSellerPerformance(JSON.stringify(emptyPerformanceFixture(query)), query)) } }
+      { provide: WorkersService, useValue: { list: () => of([]) } },
+      { provide: TargetPlanningService, useValue: { compliance: (from: string, to: string) => of(emptyGoalCompliance(from, to)) } }
     ] });
     const harness = await RouterTestingHarness.create('/resultados/metas');
     await harness.fixture.whenStable();

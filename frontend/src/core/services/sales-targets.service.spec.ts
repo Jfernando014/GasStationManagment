@@ -21,6 +21,19 @@ describe('C-14 SalesTargetsService', () => {
   });
   afterEach(() => http.verify());
 
+  it('updates only configured values with the current revision and audit reason', () => {
+    const target = { id: '9007199254740993', year: 2026, month: 10, category: 'BASKET' as const, unit: 'COP' as const, value: '10', maximumSale: null, revision: '9007199254740994', createdAt: '2026-10-11T12:00:00Z' };
+    service.update(target, '999999999999999999.123456789012', '', 'Acta corregida').subscribe(row => expect(row.revision).toBe('9007199254740995'));
+    const request = http.expectOne(`${url}/${target.id}`);
+    expect(request.request.method).toBe('PUT'); expect(request.request.body).toContain('"expectedRevision":9007199254740994');
+    expect(request.request.body).toContain('"value":999999999999999999.123456789012'); expect(request.request.body).toContain('"maximumSale":null');
+    expect(request.request.body).not.toContain('category');
+    request.flush('{"id":9007199254740993,"year":2026,"month":10,"category":"BASKET","unit":"COP","value":999999999999999999.123456789012,"maximumSale":null,"revision":9007199254740995,"createdAt":"2026-10-11T12:00:00Z"}');
+    service.revisions(target.id).subscribe(rows => expect(rows[0].revision).toBe('9007199254740995'));
+    http.expectOne(`${url}/${target.id}/revisions`).flush('[{"revision":9007199254740995,"previousValue":10,"value":999999999999999999.123456789012,"previousMaximum":null,"maximum":null,"actor":"admin","reason":"Acta corregida","changedAt":"2026-10-11T12:00:00Z"}]');
+    expect(() => service.update({ ...target, revision: undefined }, '1', '', 'Acta')).toThrow();
+  });
+
   it('sends exact JSON numeric tokens with authentication, without rounding', () => {
     service.create({ year: 2026, category: 'FUEL_AGGREGATE', unit: 'GALLONS',
       value: '999999999999999999.123456789012', maximumSale: '0,000000000001' }).subscribe();
