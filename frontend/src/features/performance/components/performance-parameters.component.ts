@@ -43,6 +43,7 @@ import { getErrorMessage } from '../../../shared/helpers/problem-details.helpers
 export class PerformanceParametersComponent {
   readonly from = input.required<string>(); readonly to = input.required<string>();
   readonly measure = input<PerformanceMeasure>('FUEL_GALLONS'); readonly saved = output<void>();
+  readonly proposedTarget = input<{ workerId: string; amount: string } | null>(null);
   private readonly api = inject(PerformanceParametersService); private readonly directory = inject(WorkersService);
   private readonly destroyRef = inject(DestroyRef); private readonly requests = new Subject<{from:string;to:string}>();
   readonly workers = signal<Worker[]>([]); readonly loading = signal(false); readonly saving = signal(false);
@@ -55,7 +56,7 @@ export class PerformanceParametersComponent {
     this.requests.pipe(switchMap(query => this.api.list(query.from,query.to).pipe(catchError(error => { this.error.set(getErrorMessage(error)); return of(null); }))),takeUntilDestroyed()).subscribe(data=>{this.loading.set(false);if(data)this.display(data);});
     this.directory.list().pipe(takeUntilDestroyed()).subscribe({next: workers=>this.workers.set(workers),error:error=>this.error.set(getErrorMessage(error))});
     merge(...Object.entries(this.form.controls).filter(([name])=>name!=='approved').map(([,control])=>control.valueChanges)).pipe(takeUntilDestroyed()).subscribe(()=>this.form.controls.approved.setValue(false,{emitEvent:false}));
-    effect(()=>{this.form.patchValue({from:this.from(),to:this.to(),measure:this.measure(),approved:false},{emitEvent:false});this.load();},{allowSignalWrites:true});
+    effect(()=>{const proposal=this.proposedTarget();this.form.patchValue({from:this.from(),to:this.to(),measure:this.measure(),approved:false,...(proposal?{kind:'targets' as const,workerId:proposal.workerId,value:proposal.amount,source:''}:{})},{emitEvent:false});this.success.set('');this.load();},{allowSignalWrites:true});
   }
   load():void {const {from,to}=this.form.getRawValue();const error=dateRangeError(from,to);if(error){this.error.set(error);return;}this.error.set('');this.rows.set([]);this.loading.set(true);this.requests.next({from,to});}
   save():void {

@@ -14,7 +14,7 @@ export async function buildStatisticsBalance(data: StatisticsBalance): Promise<P
   const pptx = new Presentation(); pptx.layout = 'LAYOUT_WIDE'; pptx.author = 'EDS Bellavista';
   pptx.subject = 'Estadísticas: observaciones proporcionadas y disponibilidad de ventas reales';
   pptx.title = 'Balance de Estadísticas · ' + data.month;
-  const slides = ['Portada & Resumen de Despachos', 'Turnos Día vs. Noche', 'Ranking de Vendedores', 'Conclusiones y Recomendaciones'].map((title, index) => {
+  const slides = ['Resumen y procedencia', 'Escenarios equivalentes', 'Ventas de canastilla', 'Disponibilidad de fuentes'].map((title, index) => {
     const slide = pptx.addSlide(); slide.background = { color: 'F4F7FA' };
     slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.333, h: 1.3, fill: { color: '0B192C' }, line: { color: '0B192C' } });
     slide.addText('EDS BELLAVISTA · ' + data.month, { x: .55, y: .2, w: 12, h: .25, color: 'FF6B00', fontSize: 12, bold: true });

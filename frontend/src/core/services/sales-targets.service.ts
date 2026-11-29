@@ -29,7 +29,8 @@ export class SalesTargetsService {
 
   create(request: CreateSalesTargetRequest): Observable<SalesTargetResponse> {
     const value = decimalText(request.value), maximum = decimalText(request.maximumSale);
-    if (value === null || maximum === null || !Number.isInteger(request.year)) {
+    const optionalMaximum = request.month != null && request.maximumSale.trim() === '';
+    if (value === null || (maximum === null && !optionalMaximum) || !Number.isInteger(request.year)) {
       throw new Error('Solicitud de meta inválida');
     }
     // Send JSON NUMBER tokens exactly; JSON.stringify(Number(value)) would lose precision.

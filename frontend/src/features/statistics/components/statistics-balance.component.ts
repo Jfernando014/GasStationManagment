@@ -8,15 +8,19 @@ import { getErrorMessage } from '../../../shared/helpers/problem-details.helpers
 import { StatisticsWorkspace } from '../statistics-workspace';
 import { buildStatisticsBalance } from '../statistics-balance';
 import { BasketStatisticsResponse } from '../../../shared/models/dtos/basket-statistics.dto';
+import { DailyDownloadService } from '../../../core/services/daily-download.service';
+import { getDownloadErrorMessage, saveBlob } from '../../../shared/helpers/file-download.helpers';
 
 @Component({ selector: 'app-statistics-balance', standalone: true, imports: [FormsModule],
   templateUrl: './statistics-balance.component.html', styleUrls: ['../statistics.css', '../statistics-visuals.css'] })
 export class StatisticsBalanceComponent {
   readonly workspace = inject(StatisticsWorkspace);
   private readonly api = inject(SalesStatisticsService);
+  private readonly downloads = inject(DailyDownloadService);
   private readonly destroyRef = inject(DestroyRef);
   readonly month = signal(localDate().slice(0, 7));
   readonly loading = signal(false);
+  readonly operationalLoading = signal(false);
   readonly error = signal('');
   readonly success = signal('');
   readonly checking = signal(false);
@@ -39,11 +43,19 @@ export class StatisticsBalanceComponent {
   readonly available = computed(() => this.observations().length > 0 || this.realBasket()?.charts.availability === 'AVAILABLE');
   readonly total = computed(() => this.observations().length ? this.observations().reduce((sum, row) => addExact(sum, row.value), '0') : null);
   readonly slides = [
-    { title: 'Portada & Resumen de Despachos', label: '1. Resumen Ejecutivo', description: 'Metas, totales de galonaje y avance mensual.' },
-    { title: 'Turnos Día vs. Noche', label: '2. Análisis Operativo', description: 'Gráficas comparativas de flujo por franjas.' },
-    { title: 'Ranking de Vendedores', label: '3. Productividad y Canasta', description: 'Cumplimiento de cuota y venta de lubricantes.' },
-    { title: 'Conclusiones y Recomendaciones', label: '4. Dictamen de Gestión', description: 'Plan de aprovisionamiento de tanques y metas.' }
+    { title: 'Resumen y procedencia', label: '1. Resumen', description: 'Totales de las observaciones disponibles y fuente de datos.' },
+    { title: 'Escenarios equivalentes', label: '2. Análisis operativo', description: 'Promedios por escenario, sin mezclar turnos y categorías.' },
+    { title: 'Ventas de canastilla', label: '3. Canastilla', description: 'Importes históricos registrados y cobertura disponible.' },
+    { title: 'Disponibilidad de fuentes', label: '4. Fuentes y límites', description: 'Identifica parámetros o fuentes faltantes sin sustituirlos por datos simulados.' }
   ];
+  async exportOperational(): Promise<void> {
+    if (this.operationalLoading()) return;
+    const dates = this.dates(); this.operationalLoading.set(true); this.error.set(''); this.success.set('');
+    try {
+      const file = await firstValueFrom(this.downloads.downloadOperationalBalance(dates.from, dates.to).pipe(takeUntilDestroyed(this.destroyRef)));
+      saveBlob(file.content, file.fileName); this.success.set('Balance operativo descargado desde el servidor con los datos registrados del período.');
+    } catch (error) { this.error.set(getDownloadErrorMessage(error)); } finally { this.operationalLoading.set(false); }
+  }
   constructor() {
     effect(onCleanup => {
       const dates = this.dates(), current = this.workspace.basket();

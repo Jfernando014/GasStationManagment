@@ -20,6 +20,14 @@ describe('Approved performance parameter administration',()=>{
   it('invalidates confirmation when a parameter value changes',()=>{
     const{page}=setup();page.form.controls.approved.setValue(true);expect(page.form.controls.approved.value).toBe(true);page.form.controls.value.setValue('1.5');expect(page.form.controls.approved.value).toBe(false);
   });
+  it('prefills an explicit distribution proposal with its monthly window but requires a new source and approval before persistence',()=>{
+    const{page,api,fixture}=setup(); page.form.controls.approved.setValue(true); page.form.controls.source.setValue('Old source');
+    fixture.componentRef.setInput('proposedTarget',{workerId:'10000000-0000-0000-0000-000000000001',amount:'300.123456789012'}); fixture.detectChanges();
+    expect(page.form.controls.value.value).toBe('300.123456789012'); expect(page.form.controls.source.value).toBe(''); expect(page.form.controls.approved.value).toBe(false);
+    page.save(); expect(api.register).not.toHaveBeenCalled();
+    page.form.controls.source.setValue('TEST explicit approval of monthly projection'); page.form.controls.approved.setValue(true); page.save();
+    expect(api.register).toHaveBeenCalledWith('targets',expect.objectContaining({from:'2026-08-01',to:'2026-08-31',workerId:'10000000-0000-0000-0000-000000000001'}),'300.123456789012');
+  });
   it('keeps source and validation errors visible instead of reporting a successful registration',()=>{
     const{page,api}=setup();api.register.mockReturnValue(throwError(()=>new ApiError(400,{detail:'Target unit must match measure'})));
     page.form.patchValue({value:'10',source:'Approved test'});page.form.controls.approved.setValue(true);page.save();expect(page.error()).toContain('Target unit');expect(page.success()).toBe('');expect(page.saving()).toBe(false);

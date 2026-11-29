@@ -5,6 +5,7 @@
       @if (fromJournal()) { <a class="jr-btn jr-btn--ghost" routerLink="/jornada/cerrada" [queryParams]="{ date: journalDate() }">← Volver a Jornada cerrada</a> }
       <button class="jr-btn jr-btn--sec" type="button" (click)="openDownloads()">Balance y descargas</button>
       <button class="jr-btn jr-btn--ghost" type="button" (click)="parametersOpen.set(!parametersOpen())">Parámetros aprobados</button>
+      <button class="jr-btn jr-btn--sec" type="button" [disabled]="!data() || exporting()" (click)="exportReport()">EXPORTAR DATOS (.xlsx)</button>
     </div>
   </div>
   <div class="rs-tabs">
@@ -26,6 +27,7 @@
   </form>
   @if (parametersOpen()) { @if (range(); as window) { <app-performance-parameters [from]="window.from" [to]="window.to" [measure]="filters().measure" (saved)="consult()" /> } }
   @if (rangeError()) { <p class="performance-notice is-error" role="alert">{{ rangeError() }}</p> }
+  @if (exportError()) { <p class="performance-notice is-error" role="alert">{{ exportError() }}</p> }
   @if (error()) { <p class="performance-notice is-error" role="alert">{{ error() }} <button type="button" class="jr-btn jr-btn--sec" (click)="consult()">Reintentar</button></p> }
   @if (loading()) { <p class="performance-notice" role="status">Consultando rendimiento de jornadas cerradas…</p> }
   @if (data(); as response) {
@@ -82,6 +84,20 @@
   <section class="chart-container-card performance-chart"><div class="chart-top-bar"><div class="chart-title-block"><h2>{{ chartTitle() }}</h2><p>{{ chartUnit() }} · Solo valores calculables</p></div><button class="jr-btn jr-btn--ghost" type="button" [disabled]="!chartSeries().length" (click)="dialog.set('chart')">Ampliar gráfica</button></div>
     @if (dialog() !== 'chart') { <app-statistics-chart [series]="chartSeries()" kind="bars" [unit]="chartUnit()" sourceLabel="Cierres confirmados · Escenarios equivalentes" [showIndicators]="false" [description]="chartTitle()" /> }
   </section>
+  @if (data()) {
+    @if (data()!.compliance.window.from === data()!.compliance.window.to) {
+      <button type="button" class="jr-btn jr-btn--sec" (click)="closesOpen.set(!closesOpen())">Ver descuadres y productos registrados del día</button>
+      @if (closesOpen()) { <app-daily-recorded-closes [date]="data()!.compliance.window.from" /> }
+    }
+    <section class="ps-card"><h2>Indicadores históricos por vendedor</h2>
+      <p>Historial completo confirmado del vendedor, independiente del período y medida del reporte superior. No acredita asistencia ni calcula bonos diarios.</p>
+      <label class="ps-campo">Vendedor del historial<select class="flat-select" [value]="selectedWorker()" (change)="selectWorker($any($event.target).value)"><option value="">Selecciona vendedor</option>@for (person of people(); track person.workerId) { <option [value]="person.workerId">{{ person.recordedName }}</option> }</select></label>
+      <button type="button" class="jr-btn jr-btn--sec" [disabled]="!selectedWorker()" (click)="historicalOpen.set(!historicalOpen())">Ver turnos, promedios y venta máxima históricos</button>
+      @if (historicalOpen() && selectedWorker()) { <app-worker-profile-performance-tab [workerId]="selectedWorker()" [active]="true" /> }
+    </section>
+    <button class="jr-btn jr-btn--sec" type="button" (click)="incentivesOpen.set(!incentivesOpen())">Consultar incentivos reales de aditivos</button>
+    @if (incentivesOpen()) { <p class="ps-nota">Mes completo de incentivos: {{ data()!.compliance.window.from.slice(0, 7) }}. Es independiente del rango de rendimiento.</p><app-monthly-earned-incentives [month]="data()!.compliance.window.from.slice(0, 7)" /> }
+  }
 </div>
 @if (dialog() === 'chart') {
   <app-statistics-dialog [heading]="chartTitle()" subtitle="Cierres confirmados · Solo los escenarios seleccionados" [showBack]="true" (closed)="dialog.set(null)">
@@ -96,6 +112,6 @@
     @if (downloadError()) { <p class="performance-notice" role="status">{{ downloadError() }}</p> }
     @else { @for (date of [downloadDateValue()]; track date) { <app-daily-downloads [atrDate]="date" /> } }
     <p class="ps-nota">Los botones habilitados permiten solicitar los archivos integrados. Si la fecha no tiene datos de cierre, el servidor informa que no hay archivo disponible.</p>
-    <p class="ps-nota">El balance PPTX de estadísticas se genera en <a routerLink="/resultados/estadisticas">Resultados › Estadísticas</a>. La exportación específica de este reporte de rendimiento aún no tiene contrato.</p>
+    <p class="ps-nota">El balance PPTX operativo y el análisis de estadísticas se descargan en <a routerLink="/resultados/estadisticas">Resultados › Estadísticas</a>. EXPORTAR DATOS descarga los datos del reporte consultado y los filtros indicados, con valores decimales exactos y cobertura.</p>
   </app-statistics-dialog>
 }

@@ -37,6 +37,27 @@ describe('DailyDownloadService', () => {
   });
 
   afterEach(() => atrHttp.verify());
+  it('downloads the existing operational balance with authenticated exact dates and original PPTX content', async () => {
+    const result = firstValueFrom(atrService.downloadOperationalBalance('2026-10-01', '2026-10-31'));
+    const request = atrHttp.expectOne('http://localhost:8080/api/v1/reports/balance?from=2026-10-01&to=2026-10-31');
+    expect(request.request.headers.get('Authorization')).toBe('Bearer test-token');
+    const content = new Blob(['pptx fixture'], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' });
+    request.flush(content);
+    expect(await result).toEqual({ content, fileName: 'balance-2026-10-01-2026-10-31.pptx' });
+  });
+  it.each([401, 403, 404])('keeps operational balance HTTP %s visible without substituting a file', async status => {
+    const result = firstValueFrom(atrService.downloadOperationalBalance('2026-10-01', '2026-10-31'));
+    const assertion = expect(result).rejects.toMatchObject({ status });
+    atrHttp.expectOne('http://localhost:8080/api/v1/reports/balance?from=2026-10-01&to=2026-10-31').flush(new Blob(['error']), { status, statusText: 'Rejected' });
+    await assertion;
+  });
+  it('rejects reversed balance dates and a non-presentation response', async () => {
+    expect(() => atrService.downloadOperationalBalance('2026-10-31', '2026-10-01')).toThrow();
+    const result = firstValueFrom(atrService.downloadOperationalBalance('2026-10-01', '2026-10-31'));
+    const assertion = expect(result).rejects.toBeInstanceOf(ReportAdaptationError);
+    atrHttp.expectOne('http://localhost:8080/api/v1/reports/balance?from=2026-10-01&to=2026-10-31').flush(new Blob(['html'], { type: 'text/html' }));
+    await assertion;
+  });
 
   it('requests the PLANILLA VENTAS as a blob, with the token, and returns it adapted', async () => {
     const objResult = firstValueFrom(atrService.downloadSalesSheet('2026-10-24'));

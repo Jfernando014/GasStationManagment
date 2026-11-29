@@ -1,10 +1,11 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, from, map, switchMap } from 'rxjs';
 import { DominusDraft, serializeDominusComplement, validateDominusFile } from '../../shared/helpers/dominus-complement.helpers';
 import { DownloadedFile } from '../../shared/models/daily-download.model';
 import { adaptLubricantsFile, adaptSalesSheet, ReportAdaptationError } from '../../shared/helpers/daily-report-adapter.helpers';
 import { getApiBaseUrl } from '../config/api-base';
+import { dateRangeError } from '../../shared/helpers/sales-statistics.helpers';
 
 /**
  * Downloads the daily Excel files of one journal (end-of-day step).
@@ -53,6 +54,14 @@ export class DailyDownloadService {
   /** Existing reports contracts: keep the backend workbook and its recorded/missing-value semantics. */
   downloadVariation(date: string): Observable<DownloadedFile> { return this.downloadReport(date, 'variation', 'variacion'); }
   downloadComplementSpreadsheet(date: string): Observable<DownloadedFile> { return this.downloadReport(date, 'dominus-complement', 'complemento-dominus'); }
+
+  downloadOperationalBalance(fromDate: string, toDate: string): Observable<DownloadedFile> {
+    const error = dateRangeError(fromDate, toDate); if (error) throw new ReportAdaptationError(error);
+    return this.atrHttp.get(`${getApiBaseUrl()}/api/v1/reports/balance`, { responseType: 'blob', params: new HttpParams().set('from', fromDate).set('to', toDate) }).pipe(map(content => {
+      if (!content.size || content.type.split(';')[0] !== 'application/vnd.openxmlformats-officedocument.presentationml.presentation') throw new ReportAdaptationError('El servidor no devolvió una presentación válida.');
+      return { content, fileName: `balance-${fromDate}-${toDate}.pptx` };
+    }));
+  }
 
   private downloadReport(date: string, route: string, filename: string): Observable<DownloadedFile> {
     return this.atrHttp.get(`${getApiBaseUrl()}/api/v1/reports/${route}/${encodeURIComponent(date)}`, { responseType: 'blob' }).pipe(map(content => {

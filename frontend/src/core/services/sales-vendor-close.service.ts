@@ -29,6 +29,11 @@ export class SalesVendorCloseService {
     return this.http.get<VendorCloseSummaryDto[]>(this.baseUrl, { params });
   }
 
+  /** Same recorded-close contract, preserving JSON decimal tokens for statistics and exact data exports. */
+  getVendorClosesDocument(date: string): Observable<string> {
+    return this.http.get(this.baseUrl, { params: new HttpParams().set('date', date), responseType: 'text' });
+  }
+
   getDaySummary(date: string): Observable<DaySummaryDto> {
     const params = new HttpParams().set('date', date);
     return this.http.get<DaySummaryDto>(`${this.baseUrl}/day-summary`, { params });

@@ -18,11 +18,17 @@ import { StatisticsChartSeries } from '../../../shared/models/dtos/sales-statist
 import { StatisticsChartComponent } from '../../statistics/components/statistics-chart.component';
 import { StatisticsDialogComponent } from '../../statistics/components/statistics-dialog.component';
 import { PerformanceParametersComponent } from '../components/performance-parameters.component';
+import { WorkerProfilePerformanceTabComponent } from '../../workers/components/worker-profile-performance-tab/worker-profile-performance-tab.component';
+import { MonthlyEarnedIncentivesComponent } from '../components/monthly-earned-incentives.component';
+import { dataWorkbook, performanceSheets, scenarioSheets } from '../../../shared/helpers/data-workbook.helpers';
+import { saveBlob } from '../../../shared/helpers/file-download.helpers';
+import { getErrorMessage } from '../../../shared/helpers/problem-details.helpers';
+import { DailyRecordedClosesComponent } from '../components/daily-recorded-closes.component';
 
 @Component({
   selector: 'app-performance-page', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, RouterLink, AvatarComponent, SearchFieldComponent, ShiftChipComponent, EmptyStateComponent,
-    DailyDownloadsComponent, StatisticsChartComponent, StatisticsDialogComponent, PerformanceParametersComponent],
+    DailyDownloadsComponent, StatisticsChartComponent, StatisticsDialogComponent, PerformanceParametersComponent, WorkerProfilePerformanceTabComponent, MonthlyEarnedIncentivesComponent, DailyRecordedClosesComponent],
   templateUrl: './performance-page.component.html', styleUrl: './performance-page.component.css'
 })
 export class PerformancePageComponent {
@@ -51,6 +57,11 @@ export class PerformancePageComponent {
   readonly search = signal('');
   readonly dialog = signal<'chart' | 'downloads' | null>(null);
   readonly parametersOpen = signal(false);
+  readonly historicalOpen = signal(false);
+  readonly closesOpen = signal(false);
+  readonly incentivesOpen = signal(false);
+  readonly exporting = signal(false);
+  readonly exportError = signal('');
   readonly downloadDate = new FormControl('', { nonNullable: true });
   readonly downloadDateValue = toSignal(this.downloadDate.valueChanges, { initialValue: '' });
   readonly format = formatStatistics;
@@ -153,6 +164,14 @@ export class PerformancePageComponent {
       this.downloadDate.setValue(range.from);
     }
     this.dialog.set('downloads');
+  }
+  async exportReport(): Promise<void> {
+    const report = this.data(); if (!report || this.exporting()) return;
+    const sheets = [...performanceSheets(report, '', { vista: this.tab(), búsquedaEscenarios: this.search(), vendedorComparación: this.selectedWorker(), escenarioComparación: this.selectedScenario(), excluidosNormalización: this.excludedWorkers().join(';') }),
+      ...scenarioSheets(report, this.comparisonRows(), this.normalizationRows())];
+    this.exporting.set(true); this.exportError.set('');
+    try { saveBlob(await dataWorkbook(sheets), `rendimiento-${report.compliance.window.from}-${report.compliance.window.to}-${report.unit}.xlsx`); }
+    catch (error) { this.exportError.set(getErrorMessage(error)); } finally { this.exporting.set(false); }
   }
   private invalidate(): void { this.error.set(''); this.dialog.set(null); this.requests$.next(null); }
   private scenarioId(s: ScenarioSale): string { return scenarioKey({ ...s, workerId: '' }); }

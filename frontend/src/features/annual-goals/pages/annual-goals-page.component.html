@@ -6,8 +6,8 @@
     </div>
     <div class="rs-cabecera-der">
       <div class="jr-indicadores" aria-label="Indicadores del período">
-        <div class="jr-indicador"><span>Galones del periodo</span><b>{{ formatCompliance(complianceSales()) }}{{ complianceSales() !== null ? ' gal' : '' }}</b></div>
-        <div class="jr-indicador"><span>Meta global</span><b>{{ format(complianceGoal()) }}{{ complianceGoal() !== null ? ' gal' : '' }}</b></div>
+        <div class="jr-indicador"><span>Ventas del periodo</span><b>{{ formatCompliance(complianceSales()) }}{{ complianceSales() !== null ? (complianceUnit() === 'FUEL_GALLONS' ? ' gal' : ' COP') : '' }}</b></div>
+        <div class="jr-indicador"><span>Meta global</span><b>{{ format(complianceGoal()) }}{{ complianceGoal() !== null ? (complianceUnit() === 'FUEL_GALLONS' ? ' gal' : ' COP') : '' }}</b></div>
         <div class="jr-indicador" title="El reporte de vendedores no proporciona el cumplimiento global de la estación."><span>Cumplimiento estación</span><b>Sin datos</b></div>
       </div>
     </div>
@@ -26,7 +26,7 @@
 
   <section class="jr-tabpanel" id="panel-cumplimiento" role="tabpanel" aria-labelledby="tab-cumplimiento" [hidden]="tab() !== 'cumplimiento'">
     <button type="button" class="jr-btn jr-btn--ghost" (click)="parametersOpen.set(!parametersOpen())">Metas individuales y parámetros aprobados</button>
-    @if (parametersOpen()) { @if (complianceRange(); as window) { <app-performance-parameters [from]="window.from" [to]="window.to" (saved)="consultCompliance()" /> } }
+    @if (parametersOpen()) { @if (complianceRange(); as window) { <app-performance-parameters [from]="window.from" [to]="window.to" [measure]="complianceUnit()" (saved)="consultCompliance()" /> } }
     <div class="rs-seccion">
       <form class="rs-barra compliance-toolbar" [formGroup]="complianceForm" (ngSubmit)="consultCompliance()">
         <div class="ps-segmento" role="group" aria-label="Periodo">
@@ -40,8 +40,11 @@
         <div class="ps-campo"><span aria-hidden="true">Vendedor</span>
           <app-search-field fieldId="goals-seller-search" label="Vendedor" placeholder="Buscar" (searchChange)="sellerSearch.set($event)" />
         </div>
+        <label class="ps-campo">Ventas<select class="flat-select" [formControl]="complianceMeasure"><option value="FUEL_GALLONS">Combustibles · galones</option><option value="BASKET_COP">Canastilla · COP</option></select></label>
         <button type="submit" class="jr-btn jr-btn--sec" [disabled]="complianceLoading() || !!complianceRangeError()">CONSULTAR</button>
+        <button type="button" class="jr-btn jr-btn--sec" [disabled]="!compliance() || exporting()" (click)="exportCompliance()">EXPORTAR CUMPLIMIENTO (.xlsx)</button>
       </form>
+      @if (exportError()) { <p class="goals-error" role="alert">{{ exportError() }}</p> }
       @if (periodMode() === 'semana') {
         <p class="ps-nota">Selecciona el inicio y el fin de la semana. Se consultan exactamente esas fechas; la definición de semana y de semanas parciales está pendiente.</p>
       }
@@ -65,15 +68,15 @@
       }
       <div class="rs-tabla-wrap" [attr.aria-busy]="complianceLoading()">
         <table class="inv-table" aria-label="Cumplimiento de vendedores">
-          <thead><tr><th class="rank">#</th><th>Vendedor</th><th class="right">Galones vendidos</th>
+          <thead><tr><th class="rank">#</th><th>Vendedor</th><th class="right">Ventas ({{ complianceUnit() === 'FUEL_GALLONS' ? 'gal' : 'COP' }})</th>
             <th class="right">Meta del periodo</th><th class="compliance-column">Cumplimiento</th><th>Estado</th></tr></thead>
           <tbody>
           @for (seller of complianceRows(); track seller.workerId) {
             <tr class="compliance-seller">
               <td class="rank">{{ seller.rank ?? '—' }}</td>
               <td><div class="compliance-person"><app-avatar [name]="seller.recordedName" /><b>{{ seller.recordedName }}</b></div></td>
-              <td class="right tnum">{{ formatCompliance(seller.sales) }} gal</td>
-              <td class="right tnum">{{ formatCompliance(seller.applicableTarget) }}{{ seller.applicableTarget !== null ? ' gal' : '' }}</td>
+              <td class="right tnum">{{ formatCompliance(seller.sales) }} {{ complianceUnit() === 'FUEL_GALLONS' ? 'gal' : 'COP' }}</td>
+              <td class="right tnum">{{ formatCompliance(seller.applicableTarget) }}{{ seller.applicableTarget !== null ? (complianceUnit() === 'FUEL_GALLONS' ? ' gal' : ' COP') : '' }}</td>
               <td>
                 <div class="compliance-progress">
                   @if (seller.barValue !== null) { <app-percent-bar [value]="seller.barValue" /> }
@@ -119,6 +122,9 @@
         <button type="button" class="jr-btn jr-btn--sec" (click)="retry()" [disabled]="loading() || saving()">Reintentar consulta</button>
       </div>
     }
+    @if (tab() === 'metas' && ready()) {
+      @for (period of [year() + '-' + month()]; track period) { <app-target-registration [year]="year()" [month]="month()" [targets]="targets()" (saved)="retry()" /> }
+    }
     <div class="rs-metas-grid">
       <section class="ps-card">
         <div class="rs-barra"><h2 class="ps-card-titulo">Cálculo de metas · {{ periodLabel() }}</h2>
@@ -127,7 +133,7 @@
         @if (tab() === 'metas' && ready()) { <app-scheduled-distribution [fuel]="monthlyFuel()" [basket]="monthlyBasket()" /> }
       </section>
       <section class="ps-card">
-        <div class="rs-barra"><h2 class="ps-card-titulo">Ganancia si se cumple la meta</h2><span class="rs-nota">Sin datos de ventas e incentivos</span></div>
+        <div class="rs-barra"><h2 class="ps-card-titulo">Ganancia si se cumple la meta</h2><span class="rs-nota">Requiere reglas aprobadas de bonos</span></div>
         <div class="rs-tabla-wrap">
           <table class="ps-tabla" aria-label="Ganancia al cumplir metas">
             <thead><tr><th>Vendedor</th><th class="num">Vendido</th><th class="num">Falta para la meta</th><th class="num">Ganancia al cumplir</th><th class="num">Con podio</th></tr></thead>
@@ -137,6 +143,8 @@
           </table>
         </div>
         <p class="ps-nota">Bono por cumplir la meta y premio podio: pendientes de las reglas vigentes en Resultados › Incentivos.</p>
+        <button class="jr-btn jr-btn--sec" type="button" (click)="incentivesOpen.set(!incentivesOpen())">Consultar incentivos reales de aditivos del mes</button>
+        @if (tab() === 'metas' && incentivesOpen()) { <app-monthly-earned-incentives [month]="year() + '-' + month().toString().padStart(2, '0')" /> }
       </section>
     </div>
 

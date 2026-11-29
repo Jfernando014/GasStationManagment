@@ -18,6 +18,10 @@ import { SalesTargetResponse } from '../../../shared/models/dtos/sales-target.dt
 import { AnnualGoalFieldComponent } from '../components/annual-goal-field.component';
 import { ScheduledDistributionComponent } from '../components/scheduled-distribution.component';
 import { PerformanceParametersComponent } from '../../performance/components/performance-parameters.component';
+import { TargetRegistrationComponent } from '../components/target-registration.component';
+import { MonthlyEarnedIncentivesComponent } from '../../performance/components/monthly-earned-incentives.component';
+import { dataWorkbook, performanceSheets } from '../../../shared/helpers/data-workbook.helpers';
+import { saveBlob } from '../../../shared/helpers/file-download.helpers';
 
 function localToday(): string {
   const date = new Date();
@@ -27,7 +31,7 @@ function localToday(): string {
 @Component({
   selector: 'app-annual-goals-page',
   standalone: true,
-  imports: [ReactiveFormsModule, EmptyStateComponent, SelectFieldComponent, SearchFieldComponent, AnnualGoalFieldComponent, AvatarComponent, PercentBarComponent, ScheduledDistributionComponent, PerformanceParametersComponent],
+  imports: [ReactiveFormsModule, EmptyStateComponent, SelectFieldComponent, SearchFieldComponent, AnnualGoalFieldComponent, AvatarComponent, PercentBarComponent, ScheduledDistributionComponent, PerformanceParametersComponent, TargetRegistrationComponent, MonthlyEarnedIncentivesComponent],
   templateUrl: './annual-goals-page.component.html',
   styleUrl: './annual-goals-page.component.css'
 })
@@ -51,11 +55,16 @@ export class AnnualGoalsPageComponent {
     .format(new Date(this.year(), this.month() - 1, 1)));
   readonly tab = signal<'cumplimiento' | 'metas'>('cumplimiento');
   readonly parametersOpen = signal(false);
+  readonly incentivesOpen = signal(false);
+  readonly exporting = signal(false);
+  readonly exportError = signal('');
+  readonly complianceMeasure = new FormControl<'FUEL_GALLONS' | 'BASKET_COP'>('FUEL_GALLONS', { nonNullable: true });
+  readonly complianceUnit = toSignal(this.complianceMeasure.valueChanges, { initialValue: this.complianceMeasure.value });
   readonly periodMode = signal<'dia' | 'semana' | 'mes'>('mes');
   readonly complianceMonth = new FormControl(this.today.slice(0, 7), { nonNullable: true });
   readonly complianceDate = new FormControl(this.today, { nonNullable: true });
   readonly complianceTo = new FormControl(this.today, { nonNullable: true });
-  readonly complianceForm = new FormGroup({ month: this.complianceMonth, date: this.complianceDate, to: this.complianceTo });
+  readonly complianceForm = new FormGroup({ month: this.complianceMonth, date: this.complianceDate, to: this.complianceTo, measure: this.complianceMeasure });
   private readonly complianceMonthValue = toSignal(this.complianceMonth.valueChanges, { initialValue: this.complianceMonth.value });
   private readonly complianceDateValue = toSignal(this.complianceDate.valueChanges, { initialValue: this.complianceDate.value });
   private readonly complianceToValue = toSignal(this.complianceTo.valueChanges, { initialValue: this.complianceTo.value });
@@ -107,7 +116,7 @@ export class AnnualGoalsPageComponent {
     if (this.periodMode() !== 'mes') return null;
     const period = this.complianceMonthValue();
     return this.targets().find(target => target.year === Number(period.slice(0, 4)) &&
-      target.month === Number(period.slice(5, 7)) && target.category === 'FUEL_AGGREGATE')?.value ?? null;
+      target.month === Number(period.slice(5, 7)) && target.category === (this.complianceUnit() === 'FUEL_GALLONS' ? 'FUEL_AGGREGATE' : 'BASKET'))?.value ?? null;
   });
   readonly loading = signal(false);
   readonly saving = signal(false);
@@ -145,7 +154,7 @@ export class AnnualGoalsPageComponent {
       this.compliance.set(report);
       this.complianceLoading.set(false);
     });
-    merge(this.complianceMonth.valueChanges, this.complianceDate.valueChanges, this.complianceTo.valueChanges)
+    merge(this.complianceMonth.valueChanges, this.complianceDate.valueChanges, this.complianceTo.valueChanges, this.complianceMeasure.valueChanges)
       .pipe(takeUntilDestroyed()).subscribe(() => this.invalidateCompliance());
     this.consultCompliance();
     this.reload$.pipe(
@@ -197,7 +206,14 @@ export class AnnualGoalsPageComponent {
     const range = this.complianceRange();
     if (!range || this.complianceRangeError()) return;
     this.complianceLoading.set(true);
-    this.complianceRequests$.next({ ...range, measure: 'FUEL_GALLONS', outputScale: 2 });
+    this.complianceRequests$.next({ ...range, measure: this.complianceMeasure.value, outputScale: 2 });
+  }
+
+  async exportCompliance(): Promise<void> {
+    const report = this.compliance(); if (!report || this.exporting()) return;
+    this.exporting.set(true); this.exportError.set('');
+    try { saveBlob(await dataWorkbook(performanceSheets(report, this.sellerSearch())), `cumplimiento-${report.compliance.window.from}-${report.compliance.window.to}-${report.unit}.xlsx`); }
+    catch (error) { this.exportError.set(getErrorMessage(error)); } finally { this.exporting.set(false); }
   }
 
   private invalidateCompliance(): void {

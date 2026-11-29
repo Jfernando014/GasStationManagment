@@ -40,6 +40,19 @@ describe('C-14 SalesTargetsService', () => {
     expect(request.request.params.has('month')).toBe(false);
     request.flush('{"id":2,"year":2026,"month":null,"category":"BASKET","unit":"COP","value":0,"maximumSale":null,"createdAt":"2026-10-11T12:00:00Z"}');
   });
+  it('registers a monthly basket target without inventing a maximum and retains exact decimals', () => {
+    service.create({ year: 2026, month: 10, category: 'BASKET', unit: 'COP', value: '999999999999999999.123456789012', maximumSale: '' }).subscribe();
+    const request = http.expectOne(url);
+    expect(request.request.body).toContain('"month":10');
+    expect(request.request.body).toContain('"maximumSale":null');
+    expect(request.request.body).toContain('"value":999999999999999999.123456789012');
+    request.flush('{"id":9,"year":2026,"month":10,"category":"BASKET","unit":"COP","value":999999999999999999.123456789012,"maximumSale":null,"createdAt":"2026-10-11T12:00:00Z"}');
+  });
+  it('rejects an omitted annual maximum and a malformed monthly maximum before HTTP', () => {
+    expect(() => service.create({ year: 2026, category: 'BASKET', unit: 'COP', value: '12', maximumSale: '' })).toThrow();
+    expect(() => service.create({ year: 2026, month: 10, category: 'BASKET', unit: 'COP', value: '12', maximumSale: 'wrong' })).toThrow();
+    http.expectNone(url);
+  });
   it('preserves text Problem Details through the existing error interceptor', () => {
     let failure: ApiError | undefined;
     service.list(2026).subscribe({ error: error => { failure = error; } });
