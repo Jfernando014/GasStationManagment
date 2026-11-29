@@ -4,8 +4,14 @@ import { map, Observable } from 'rxjs';
 import { Competitor, CompetitorRequest, PriceComparison, PriceObservation, PriceObservationRequest, PriceSimulation, PriceSimulationRequest } from '../../shared/models/dtos/competition.dto';
 import { parseComparison, parseCompetitor, parseCompetitors, parsePriceObservation, parseSimulation } from '../../shared/helpers/statistics-contracts.helpers';
 import { decimalText } from '../../shared/helpers/sales-target.helpers';
+import { decimal, exactJson, dateRangeError } from '../../shared/helpers/sales-statistics.helpers';
 import { getApiBaseUrl } from '../config/api-base';
 
+export interface CompetitionCharts {
+  from: string; to: string; availability: 'AVAILABLE' | 'NO_DATA'; source: string;
+  series: { id: string; label: string; chartType: 'BAR' | 'LINE'; unit: 'COP_PER_GALLON';
+    fuelType: string; competitorId: string | null; points: { key: string; at: string | null; value: string | null }[] }[];
+}
 @Injectable({ providedIn: 'root' })
 export class CompetitionService {
   private readonly http = inject(HttpClient);
@@ -16,6 +22,26 @@ export class CompetitionService {
   compare(asOf?: string): Observable<PriceComparison> {
     const params = asOf ? new HttpParams().set('asOf', asOf) : new HttpParams();
     return this.http.get(`${this.url}/comparison`, { params, responseType: 'text' }).pipe(map(parseComparison));
+  }
+  charts(from: string, to: string, fuelType?: FuelType): Observable<CompetitionCharts> {
+    if (dateRangeError(from, to)) throw new Error('Rango de fechas inválido.');
+    const start = new Date(from + 'T00:00:00-05:00').toISOString();
+    const end = new Date(Math.min(Date.parse(to + 'T23:59:59.999-05:00'), Date.now())).toISOString();
+    if (Date.parse(start) > Date.parse(end)) throw new Error('No hay sondeos confirmados en fechas futuras.');
+    let params = new HttpParams().set('from', start).set('to', end);
+    if (fuelType) params = params.set('fuelType', fuelType);
+    return this.http.get(this.url + '/charts', { params, responseType: 'text' }).pipe(map(text => {
+      const result = exactJson(text) as CompetitionCharts;
+      if (!result || !['AVAILABLE', 'NO_DATA'].includes(result.availability) || !Array.isArray(result.series) ||
+          Date.parse(result.from) !== Date.parse(start) || Date.parse(result.to) !== Date.parse(end))
+        throw new Error('Series de competencia inválidas.');
+      return { ...result, series: result.series.map(series => {
+        if (series.unit !== 'COP_PER_GALLON' || !['BAR', 'LINE'].includes(series.chartType) || !Array.isArray(series.points))
+          throw new Error('Unidad o serie de competencia inválida.');
+        return { ...series, points: series.points.map(point => ({ ...point,
+          value: point.value === null ? null : decimal(point.value) })) };
+      }) };
+    }));
   }
   observe(request: PriceObservationRequest): Observable<PriceObservation> {
     if (!/^[1-9]\d*$/.test(request.competitorId)) throw new Error('Selecciona una estación válida.');

@@ -2,14 +2,27 @@ import { inject, Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { map, Observable } from 'rxjs';
 import { CompareStatisticsRequest, ExplicitStatisticsRequest, HistoricalStatisticsReport, SalesScenario, SalesStatisticsResponse } from '../../shared/models/dtos/sales-statistics.dto';
-import { dateRangeError, decimal, exactJson, parseStatistics, serializeObservations, validDate } from '../../shared/helpers/sales-statistics.helpers';
-import { BasketStatisticsResponse } from '../../shared/models/dtos/basket-statistics.dto';
-import { parseBasketStatistics } from '../../shared/helpers/statistics-contracts.helpers';
+import { dateRangeError, decimal, signedDecimal, exactJson, parseStatistics, serializeObservations, validDate } from '../../shared/helpers/sales-statistics.helpers';
+import { BasketStatisticsResponse, ReportingCharts } from '../../shared/models/dtos/basket-statistics.dto';
+import { parseBasketStatistics, parseReportingCharts } from '../../shared/helpers/statistics-contracts.helpers';
 import { getApiBaseUrl } from '../config/api-base';
 
 /** SCRUM-40 explicit calculations and the SCRUM-83 basket contract; never manufactures sales. */
 @Injectable({ providedIn: 'root' })
 export class SalesStatisticsService {
+  balance(from: string, to: string): Observable<OperationalStatisticsBalance> {
+    if (dateRangeError(from, to)) throw new Error('Rango de fechas inválido.');
+    const params = new HttpParams().set('from', from).set('to', to);
+    return this.http.get(getApiBaseUrl() + '/api/v1/reports/balance/data', { params, responseType: 'text' }).pipe(map(text => {
+      const data = exactJson(text) as OperationalStatisticsBalance;
+      if (!data || data.from !== from || data.to !== to || !Array.isArray(data.days) ||
+          !Array.isArray(data.missingDates) || typeof data.dateCoverageComplete !== 'boolean' ||
+          data.dateCoverageComplete !== (data.missingDates.length === 0)) throw new Error('Cobertura del balance inválida.');
+      const gallons = signedDecimal(data.totalGallons), basket = signedDecimal(data.totalBasket);
+      if (gallons === null || basket === null) throw new Error('Totales del balance ausentes.');
+      return { ...data, totalGallons: gallons, totalBasket: basket };
+    }));
+  }
   private readonly http = inject(HttpClient);
   private readonly url = `${getApiBaseUrl()}/api/v1/sales`;
   private readonly options = { responseType: 'text' as const, headers: new HttpHeaders({ 'Content-Type': 'application/json' }) };
@@ -38,6 +51,15 @@ export class SalesStatisticsService {
         coverage, observations, analysis: report['analysis'] === null ? null : parseStatistics(JSON.stringify(report['analysis']), request, 'REAL_HISTORICAL_SALES') };
     }));
   }
+  trends(from: string, to: string, category: ExplicitStatisticsRequest['category']): Observable<ReportingCharts> {
+    if (dateRangeError(from, to)) throw new Error('Rango de fechas inválido.');
+    const params = new HttpParams().set('from', from).set('to', to).set('category', category).set('period', 'DAY').set('outputScale', 2);
+    return this.http.get(this.url + '/statistics/trends', { params, responseType: 'text' }).pipe(map(text => {
+      const result = parseReportingCharts(text);
+      if (result.from !== from || result.to !== to) throw new Error('Series de otro período.');
+      return result;
+    }));
+  }
   averages(request: ExplicitStatisticsRequest): Observable<SalesStatisticsResponse> {
     return this.http.post(`${this.url}/averages/explicit`, serializeObservations(request), this.options).pipe(map(text => parseStatistics(text, request)));
   }
@@ -54,4 +76,9 @@ export class SalesStatisticsService {
       return data;
     }));
   }
+}
+
+export interface OperationalStatisticsBalance {
+  from: string; to: string; days: { date: string }[]; missingDates: string[];
+  dateCoverageComplete: boolean; totalGallons: string; totalBasket: string;
 }

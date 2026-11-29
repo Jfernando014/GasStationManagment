@@ -38,6 +38,19 @@
       </table>
     </div>
   </div>
+  @if (status() === 'AVAILABLE' && data()?.products?.length) {
+    <div class="inv-table-wrapper">
+      <div class="stats-table-heading"><h2>Productos registrados del período</h2></div>
+      <div class="stats-table-scroll" role="region" tabindex="0" aria-label="Productos de canastilla">
+        <table class="inv-table"><thead><tr><th>PRODUCTO HISTÓRICO</th><th>CATEGORÍA</th><th class="right">UNIDADES</th><th class="right">VENTAS (COP)</th></tr></thead>
+          <tbody>@for (product of data()?.products ?? []; track product.productId) {
+            <tr><td>{{ product.recordedNames.join(' / ') }}</td><td>{{ product.category }}</td>
+              <td class="right tnum">{{ format(product.quantity) }}</td><td class="right tnum">{{ format(product.amount) }}</td></tr>
+          }</tbody>
+        </table>
+      </div>
+    </div>
+  }
   @if (status() === 'AVAILABLE' && data()?.workedShiftsAvailability !== 'AVAILABLE') { <p class="stats-note">Los importes son reales. Los turnos trabajados y sus promedios no están disponibles.</p> }
 </div>
 @if (selected(); as seller) {

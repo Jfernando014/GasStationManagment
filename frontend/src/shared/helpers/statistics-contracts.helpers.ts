@@ -1,5 +1,5 @@
 import { AbstractControl, ValidationErrors } from '@angular/forms';
-import { BasketGroup, BasketSeller, BasketStatisticsResponse } from '../models/dtos/basket-statistics.dto';
+import { BasketGroup, BasketSeller, BasketStatisticsResponse, ReportingCharts } from '../models/dtos/basket-statistics.dto';
 import { Worker } from '../models/dtos/worker.dto';
 import { Competitor, FuelComparison, PriceComparison, PriceDifference, PriceObservation, PriceSimulation, PriceSummary } from '../models/dtos/competition.dto';
 import { addExact, decimal, difference, divideExact, exactJson, participation, signedDecimal } from './sales-statistics.helpers';
@@ -44,6 +44,24 @@ export function parseSimulation(text: string): PriceSimulation {
     estimatedMargin: { grossCopPerGallon: signedDecimal(margin['grossCopPerGallon']), grossMarginPercentage: signedDecimal(margin['grossMarginPercentage']) },
     observations: (data['observations'] as unknown[]).map(observation) } as unknown as PriceSimulation;
 }
+/** Shared parser for real backend series; exact decimal strings never pass through Number. */
+export function parseReportingCharts(text: string): ReportingCharts {
+  const data = row(exactJson(text));
+  if (data['source'] !== 'REAL_HISTORICAL_SALES' ||
+      !['AVAILABLE', 'NO_DATA', 'UNAVAILABLE'].includes(String(data['availability'])) ||
+      !Array.isArray(data['series']) || typeof data['from'] !== 'string' || typeof data['to'] !== 'string')
+    throw new Error('Series históricas inválidas.');
+  if (data['availability'] !== 'AVAILABLE' && data['series'].length) throw new Error('Series sin cobertura confirmada.');
+  return { ...data, outputScale: count(data['outputScale']), series: data['series'].map(value => {
+    const series = row(value);
+    if (!['BAR', 'LINE'].includes(String(series['chartType'])) || !Array.isArray(series['points'])) throw new Error('Serie inválida.');
+    return { ...series, points: series['points'].filter(value => row(value)['value'] !== null).map(value => {
+      const point = row(value);
+      return { ...point, value: decimal(point['value']), observations: count(point['observations']),
+        change: signedDecimal(point['change']), changePercent: signedDecimal(point['changePercent']) };
+    }) };
+  }) } as unknown as ReportingCharts;
+}
 export function parseBasketStatistics(text: string): BasketStatisticsResponse {
   const data = row(exactJson(text)), charts = row(data['charts']);
   if (charts['source'] !== 'REAL_HISTORICAL_SALES' || !['AVAILABLE', 'NO_DATA', 'UNAVAILABLE'].includes(String(charts['availability'])) ||
@@ -52,6 +70,12 @@ export function parseBasketStatistics(text: string): BasketStatisticsResponse {
   if (!available && (data['summary'] !== null || data['groups'].length > 0)) throw new Error('Disponibilidad de canastilla inconsistente');
   const s = data['summary'] === null ? null : row(data['summary']);
   return { ...data, summary: s ? { amount: decimal(s['amount']), quantity: decimal(s['quantity']), saleLines: count(s['saleLines']), workedShifts: optionalCount(s['workedShifts']), averageAmountPerWorkedShift: optionalDecimal(s['averageAmountPerWorkedShift']) } : null,
+    products: Array.isArray(data['products']) ? data['products'].map(value => {
+      const product = row(value);
+      if (typeof product['productId'] !== 'string' || !/^[1-9]\d*$/.test(product['productId']) ||
+          !Array.isArray(product['recordedNames']) || !product['recordedNames'].every(name => typeof name === 'string')) throw new Error('Producto histórico inválido.');
+      return { ...product, amount: decimal(product['amount']), quantity: decimal(product['quantity']), saleLines: count(product['saleLines']) };
+    }) : [],
     groups: data['groups'].map(value => { const g = row(value); return { ...g, amount: decimal(g['amount']), quantity: decimal(g['quantity']),
       saleLines: count(g['saleLines']), workedShifts: optionalCount(g['workedShifts']), participationPercent: optionalDecimal(g['participationPercent']), averageAmountPerWorkedShift: optionalDecimal(g['averageAmountPerWorkedShift']) } as unknown as BasketGroup; }),
     charts: { ...charts, outputScale: count(charts['outputScale']), series: (charts['series'] as unknown[]).map(value => { const s = row(value); return { ...s,

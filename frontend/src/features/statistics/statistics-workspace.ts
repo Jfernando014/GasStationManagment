@@ -6,7 +6,7 @@ import { getErrorMessage, isApiError } from '../../shared/helpers/problem-detail
 import { dateRangeError, localDate } from '../../shared/helpers/sales-statistics.helpers';
 import { CompareStatisticsRequest, ExplicitStatisticsRequest, SalesObservation, SalesScenario, SalesStatisticsResponse } from '../../shared/models/dtos/sales-statistics.dto';
 import { SalesTargetCategory } from '../../shared/models/dtos/sales-target.dto';
-import { BasketStatisticsResponse } from '../../shared/models/dtos/basket-statistics.dto';
+import { BasketStatisticsResponse, ReportingCharts } from '../../shared/models/dtos/basket-statistics.dto';
 import { StatisticsChartSeries } from '../../shared/models/dtos/sales-statistics.dto';
 
 /** Page-scoped, ephemeral observations. Nothing is persisted or promoted to real sales. */
@@ -31,6 +31,7 @@ export class StatisticsWorkspace {
   readonly availabilityMessage = computed(() => {
     const reason = this.historyReason();
     if (reason === 'INCOMPLETE_HISTORY') return 'El período tiene fechas sin historial confirmado. Ajusta las fechas a las jornadas cerradas disponibles.';
+    if (reason === 'ADJUSTMENT_POLICY_REQUIRED') return 'Hay ajustes negativos pendientes de una política de tratamiento; no se calculan resultados.';
     if (reason === 'NO_CONFIRMED_HISTORY') return 'No existe historial confirmado para este período.';
     if (reason === 'WORKED_SHIFT_CLASSIFICATION_MISSING') return 'El catálogo de turnos no permite clasificar todos los códigos históricos como día o noche.';
     if (reason === 'NO_RECORDED_SELLER_SHIFTS') return 'Las jornadas están procesadas, sin turnos de vendedor registrados.';
@@ -39,7 +40,13 @@ export class StatisticsWorkspace {
   readonly rangeError = computed(() => dateRangeError(this.from(), this.to()));
   readonly averages = signal<SalesStatisticsResponse | null>(null);
   readonly comparison = signal<SalesStatisticsResponse | null>(null);
+  readonly trends = signal<ReportingCharts | null>(null);
+  readonly trendsError = signal('');
+  readonly loadingTrends = signal(false);
+  private readonly trends$ = new Subject<ExplicitStatisticsRequest>();
   readonly basket = signal<BasketStatisticsResponse | null>(null);
+  readonly competitionChartError = signal('');
+  readonly competitionChartLoading = signal(false);
   readonly competitionBars = signal<StatisticsChartSeries[]>([]);
   readonly competitionLines = signal<StatisticsChartSeries[]>([]);
   readonly loadingAverages = signal(false);
@@ -49,8 +56,14 @@ export class StatisticsWorkspace {
   readonly unit = computed(() => this.category() === 'BASKET' ? 'COP' : 'Gal');
 
   constructor() {
+    this.trends$.pipe(
+      tap(() => { this.trends.set(null); this.trendsError.set(''); this.loadingTrends.set(true); }),
+      switchMap(request => this.api.trends(request.from, request.to, request.category).pipe(
+        takeUntil(this.cancel$), catchError((error: unknown) => { this.trendsError.set(this.message(error)); return of(null); }))),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(result => { this.trends.set(result); this.loadingTrends.set(false); });
     this.averages$.pipe(
-      tap(() => { this.loadingAverages.set(true); this.averages.set(null); this.error.set(''); }),
+      tap(() => { this.loadingAverages.set(true); this.averages.set(null); this.historicalObservations.set([]); this.coverage.set([]); this.historyReason.set(null); this.error.set(''); }),
       switchMap(request => (this.source() === 'historical' ? this.api.historical(request).pipe(map(report => this.acceptHistory(report))) : this.api.averages(request)).pipe(takeUntil(this.cancel$), catchError((error: unknown) => {
         this.error.set(this.message(error)); return of(null);
       }))), takeUntilDestroyed(this.destroyRef)
@@ -74,7 +87,12 @@ export class StatisticsWorkspace {
   private acceptHistory(report: import('../../shared/models/dtos/sales-statistics.dto').HistoricalStatisticsReport): SalesStatisticsResponse | null {
     this.historyReason.set(report.reason); this.coverage.set(report.coverage); this.historicalObservations.set(report.observations); return report.analysis;
   }
-  consult(): void { if (!this.rangeError()) this.averages$.next(this.request()); }
+  consult(): void {
+    if (this.rangeError()) return;
+    const request = this.request();
+    this.averages$.next(request);
+    if (this.source() === 'historical') this.trends$.next(request);
+  }
   compare(first: SalesScenario, second: SalesScenario): void {
     if (!this.rangeError()) this.comparisons$.next({ sales: this.request(), first, second });
   }
@@ -87,6 +105,7 @@ export class StatisticsWorkspace {
   }
   private invalidate(): void {
     this.cancel$.next(); this.averages.set(null); this.comparison.set(null);
+    this.trends.set(null); this.trendsError.set(''); this.loadingTrends.set(false);
     this.historyReason.set(null); this.coverage.set([]); this.historicalObservations.set([]);
     this.loadingAverages.set(false); this.loadingComparison.set(false); this.error.set('');
   }

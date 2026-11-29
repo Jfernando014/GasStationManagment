@@ -34,7 +34,19 @@
       <button type="button" [class.active]="chartKind() === 'bars'" [attr.aria-pressed]="chartKind() === 'bars'" (click)="chartKind.set('bars')">Barras</button>
       <button type="button" [class.active]="chartKind() === 'lines'" [attr.aria-pressed]="chartKind() === 'lines'" (click)="chartKind.set('lines')">Líneas</button>
     </div>
-    <app-statistics-chart #chart [series]="chartSeries()" [kind]="chartKind()" [unit]="chartUnit()" [sourceLabel]="chartSource()" />
+    @if (tab() === 'promedios' && workspace.source() === 'historical') {
+      @if (workspace.loadingTrends()) { <p class="stats-note" role="status">Consultando series confirmadas…</p> }
+      @if (workspace.trendsError()) { <p class="stats-error" role="alert">{{ workspace.trendsError() }}</p> }
+      @if (workspace.trends() && workspace.trends()?.availability !== 'AVAILABLE') {
+        <p class="stats-note" role="status">Series no disponibles: {{ workspace.trends()?.reason ?? 'Sin registros confirmados' }}. No se sustituyen por ceros.</p>
+      }
+    }
+    @if (tab() === 'competencia') {
+      <p class="stats-note">Rango: {{ workspace.from() }} a {{ workspace.to() }}. Precios registrados; sin interpolación.</p>
+      @if (workspace.competitionChartLoading()) { <p class="stats-note" role="status">Consultando sondeos…</p> }
+      @if (workspace.competitionChartError()) { <p class="stats-error" role="alert">{{ workspace.competitionChartError() }}</p> }
+    }
+    <app-statistics-chart #chart [series]="chartSeries()" [kind]="chartKind()" [unit]="chartUnit()" [sourceLabel]="chartSource()" [showIndicators]="workspace.source() === 'explicit' && (tab() === 'promedios' || tab() === 'escenarios')" />
     <div class="stats-dialog-actions"><button type="button" appButton variant="secondary" size="sm" [disabled]="chartSeries().length === 0" (click)="chart.download()">Descargar Gráfica (PNG)</button>
       <button type="button" appButton variant="primary" size="sm" (click)="dialog.set(null)">Volver al reporte</button></div>
   </app-statistics-dialog>

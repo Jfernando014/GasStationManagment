@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ActionButtonDirective } from '../../../atomic-design/atoms/action-button/action-button.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, firstValueFrom, forkJoin, map, of } from 'rxjs';
-import { SalesStatisticsService } from '../../../core/services/sales-statistics.service';
+import { SalesStatisticsService, OperationalStatisticsBalance } from '../../../core/services/sales-statistics.service';
 import { addExact, formatStatistics, localDate, monthRange } from '../../../shared/helpers/sales-statistics.helpers';
 import { getErrorMessage } from '../../../shared/helpers/problem-details.helpers';
 import { StatisticsWorkspace } from '../statistics-workspace';
@@ -21,6 +21,9 @@ export class StatisticsBalanceComponent {
   private readonly destroyRef = inject(DestroyRef);
   readonly month = signal(localDate().slice(0, 7));
   readonly loading = signal(false);
+  readonly operationalData = signal<OperationalStatisticsBalance | null>(null);
+  readonly operationalError = signal('');
+  readonly operationalChecking = signal(false);
   readonly operationalLoading = signal(false);
   readonly error = signal('');
   readonly success = signal('');
@@ -58,6 +61,15 @@ export class StatisticsBalanceComponent {
     } catch (error) { this.error.set(getDownloadErrorMessage(error)); } finally { this.operationalLoading.set(false); }
   }
   constructor() {
+    effect(onCleanup => {
+      const dates = this.dates();
+      this.operationalData.set(null); this.operationalError.set(''); this.operationalChecking.set(true);
+      const subscription = this.api.balance(dates.from, dates.to).subscribe({
+        next: data => { this.operationalData.set(data); this.operationalChecking.set(false); },
+        error: (error: unknown) => { this.operationalError.set(getErrorMessage(error)); this.operationalChecking.set(false); }
+      });
+      onCleanup(() => subscription.unsubscribe());
+    });
     effect(onCleanup => {
       const dates = this.dates(), current = this.workspace.basket();
       this.basketWarning.set(''); this.periodBasket.set(null);

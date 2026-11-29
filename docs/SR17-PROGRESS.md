@@ -125,3 +125,77 @@ por tanto, la compilación final de las pruebas queda pendiente de confirmar.
 La ejecución de pruebas y la verificación dinámica de Modulith quedan para validación posterior.
 No se modificaron frontend, despliegue, seed ni migraciones en este incremento.
 Se conservaron los cambios pendientes de incrementos anteriores.
+
+## Frontend de Estadísticas — conexión con contratos actuales
+
+Los cinco bloques siguientes quedaron conectados. No se ejecutaron builds, pruebas,
+servicios ni compiladores; la integración no se declara validada en ejecución.
+En esta continuación solo se modificaron archivos del frontend de Estadísticas y este documento.
+
+1. **Promedios y escenarios.** Se conservaron las llamadas reales existentes a
+   `GET /api/v1/sales/averages` y `POST /api/v1/sales/scenarios/compare`, sus DTO y
+   aritmética decimal exacta. Se limpian observaciones y cobertura anteriores al
+   reconsultar promedios, y se identifica el motivo `ADJUSTMENT_POLICY_REQUIRED`.
+   Los selectores de escenarios ya no atribuyen horarios fijos a todas las jornadas:
+   usan la clasificación histórica del backend. Las gráficas históricas de escenarios
+   presentan sus promedios devueltos, sin reconstruir una serie temporal que el contrato
+   de escenarios no ofrece. Se conserva el modo explícito, identificado como datos del
+   cliente; no se promociona a histórico.
+
+2. **Lubricantes y canastilla.** Se amplió el DTO/parser de
+   `GET /api/v1/sales/statistics/basket` para consumir `products`: ID exacto como texto,
+   categoría, nombres históricos, cantidades e importes. Se añadió la tabla de productos
+   con los componentes y estilos existentes, junto a la vista por vendedor. Las gráficas
+   usan `charts.series` del servidor, sin recalcular barras agregadas desde vendedores.
+   Se conserva la distinción entre disponibilidad de importes y asistencia/promedios.
+
+3. **Gráficas de ventas.** `StatisticsWorkspace` consulta
+   `GET /api/v1/sales/statistics/trends?from&to&category&period=DAY&outputScale=2`
+   al consultar promedios históricos. El visor consume sus series BAR/LINE por período,
+   jornada, código trabajado y día de semana. Se conservan colores personalizados de
+   turnos, cancelación al cambiar filtros y estados de carga/error. Los puntos con
+   valor `null` se omiten, sin convertirlos a cero; los ceros registrados se conservan.
+   Se desactivaron los indicadores locales de promedio/máximo/mínimo del visor para
+   series reales, evitando mezclar totales y promedios de distintos alcances.
+
+4. **Competencia.** El visor usa `GET /api/v1/competition/charts?from&to&fuelType`
+   y ya no construye una línea histórica con un único sondeo de la comparación actual.
+   Se envían instantes de Bogotá para el rango de Promedios, con corte final limitado
+   al instante actual; se omite `fuelType` al seleccionar todos. Cambios de rango,
+   combustible o recarga cancelan la consulta anterior y limpian series obsoletas.
+   Se preservan matriz, registro de estaciones/sondeos, simulación y colores existentes.
+   Los precios ausentes quedan sin punto. El rango se muestra en el visor; puede
+   modificarse desde Promedios por turno. Los sondeos inactivos pueden aparecer en
+   el histórico conforme a la política del backend, sin alterar la matriz actual.
+
+5. **Balance.** Se añadió la lectura de `GET /api/v1/reports/balance/data` para
+   las mismas fechas de `downloadOperationalBalance`, que conserva el PPTX existente
+   de `GET /api/v1/reports/balance`. La vista muestra jornadas registradas, galones,
+   canastilla y fechas faltantes. Sin jornadas, los importes se muestran como ausentes;
+   con cobertura parcial se etiquetan como subtotales, sin presentar huecos como cero.
+   Se conserva la presentación estadística local existente, identificada por separado
+   del balance operativo; no se reemplazó el exportador ni se alteró el backend.
+
+### Archivos frontend modificados
+
+Bajo `frontend/src/`:
+
+- `core/services/sales-statistics.service.ts`, `core/services/competition.service.ts`.
+- `shared/models/dtos/basket-statistics.dto.ts`,
+  `shared/helpers/statistics-contracts.helpers.ts`.
+- `features/statistics/statistics-workspace.ts` y
+  `features/statistics/pages/statistics-page.component.{ts,html}`.
+- Componentes de `features/statistics/components/`: `scenarios.component.html`,
+  `basket-statistics.component.html`, `competition-statistics.component.ts` y
+  `statistics-balance.component.{ts,html}`.
+
+### Punto exacto de continuación del frontend
+
+No queda un endpoint de los cinco bloques pendiente de conectar. Queda validar la
+integración cuando se autorice: actualizar los mocks de servicios de las pruebas
+existentes para incluir `trends`, `charts` y `balance`, y cubrir puntos `null`, ceros
+confirmados, cambios rápidos de filtros y cobertura parcial del balance. Las pruebas
+no se modificaron ni ejecutaron en esta continuación. Revisar especialmente
+`core/services/statistics-http.spec.ts`, `features/statistics/statistics-components.spec.ts`
+y los helpers de contratos; después realizar compilación y comprobación visual responsive
+solo cuando se autoricen. No se tocaron Metas, Rendimiento, backend, seed ni despliegue.

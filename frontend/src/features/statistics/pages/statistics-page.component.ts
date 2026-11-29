@@ -3,7 +3,6 @@ import { ActionButtonDirective } from '../../../atomic-design/atoms/action-butto
 import { TabsComponent } from '../../../atomic-design/molecules/tabs/tabs.component';
 import { ColorThemeService } from '../../../core/services/color-theme.service';
 import { formatStatistics, weekday } from '../../../shared/helpers/sales-statistics.helpers';
-import { basketSellers } from '../../../shared/helpers/statistics-contracts.helpers';
 import { StatisticsChartSeries, StatisticsTab } from '../../../shared/models/dtos/sales-statistics.dto';
 import { StatisticsWorkspace } from '../statistics-workspace';
 import { ShiftAveragesComponent } from '../components/shift-averages.component';
@@ -37,21 +36,31 @@ export class StatisticsPageComponent {
   readonly night = computed(() => this.workspace.averages()?.series.find(s => s.journey === 'NIGHT')?.average ?? null);
   readonly analysis = computed(() => this.tab() === 'promedios' ? this.workspace.averages() : this.tab() === 'escenarios' ? this.workspace.comparison() : null);
   readonly chartTitle = computed(() => `Visor Analítico · ${this.tabs.find(tab => tab.id === this.tab())?.label ?? 'Estadísticas'}`);
+  private trendColor(id: string, index: number): string {
+    const parts = id.split('/');
+    const key = parts[0] === 'journey' ? (parts[1] === 'DAY' ? 'DIA' : 'NOCHE')
+      : parts[0] === 'worked-code' ? parts[1] : null;
+    return this.colorTheme?.theme().shifts.find(entry => entry.key === key && entry.customized)?.colorHex
+      ?? (index % 2 ? '#0B192C' : '#0284C7');
+  }
   readonly chartSeries = computed<StatisticsChartSeries[]>(() => {
     if (this.tab() === 'competencia') return this.chartKind() === 'bars' ? this.workspace.competitionBars() : this.workspace.competitionLines();
     if (this.tab() === 'canastas') {
       const data = this.workspace.basket(); if (!data || data.charts.availability !== 'AVAILABLE') return [];
-      return this.chartKind() === 'bars'
-        ? basketSellers(data).map((s, index) => ({
-            label: s.name,
-            color: this.colorTheme?.resolveWorkerColor({ workerId: s.workerId, document: s.document, name: s.name })?.background ?? (index % 2 ? '#0B192C' : '#0284C7'),
-            points: [{ label: s.name, value: s.amount }]
-          }))
-        : data.charts.series.filter(s => s.chartType === 'LINE' && s.metric === 'RECORDED_AMOUNT').map((s, index) => ({
-            label: s.label,
-            color: this.colorTheme?.resolveWorkerColor({ name: s.label })?.background ?? (index % 2 ? '#0B192C' : '#0284C7'),
-            points: s.points.map(p => ({ label: p.periodStart ?? p.key, value: p.value }))
-          }));
+      return data.charts.series.filter(s => s.chartType === (this.chartKind() === 'bars' ? 'BAR' : 'LINE') && s.metric === 'RECORDED_AMOUNT')
+        .map((s, index) => ({
+          label: s.label,
+          color: this.colorTheme?.resolveWorkerColor({ workerId: s.workerId, name: s.label })?.background ?? (index % 2 ? '#0B192C' : '#0284C7'),
+          points: s.points.map(p => ({ label: p.periodStart ?? p.key, value: p.value }))
+        }));
+    }
+    if (this.tab() === 'promedios' && this.workspace.source() === 'historical') {
+      const data = this.workspace.trends();
+      if (data?.availability !== 'AVAILABLE') return [];
+      return data.series.filter(s => s.chartType === (this.chartKind() === 'bars' ? 'BAR' : 'LINE'))
+        .map((s, index) => ({ label: s.label,
+          color: this.trendColor(s.id, index),
+          points: s.points.map(p => ({ label: p.periodStart ?? p.key, value: p.value })) }));
     }
     const analysis = this.analysis();
     if (!analysis) return [];
@@ -64,7 +73,7 @@ export class StatisticsPageComponent {
       return {
         label: row.label,
         color,
-        points: this.chartKind() === 'bars' ? [{ label: row.label, value: row.average! }]
+        points: this.chartKind() === 'bars' || this.workspace.source() === 'historical' ? [{ label: row.label, value: row.average! }]
           : this.workspace.selected().filter(point => point.journey === row.journey && (row.dayOfWeek === null || weekday(point.date) === row.dayOfWeek))
             .sort((a, b) => a.date.localeCompare(b.date)).map(point => ({ label: point.date, value: point.value }))
       };
