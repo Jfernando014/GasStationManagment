@@ -62,7 +62,7 @@ class SavingsContributionOnJournalClosedIntegrationTest {
 
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> POSTGRES = new com.edu.unicauca.gasstation.backend.statistics.IsolatedPostgresContainer("postgres:16-alpine");
 
     private static final String DESCRIPTION = "Aporte diario al cierre de la jornada";
 

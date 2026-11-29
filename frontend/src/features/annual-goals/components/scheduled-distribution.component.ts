@@ -18,10 +18,10 @@ import { DistributionProfileFormComponent } from './distribution-profile-form.co
 @Component({ selector: 'app-scheduled-distribution', standalone: true, imports: [FormsModule, JsonPipe, ActionButtonDirective, DistributionProfileFormComponent], styleUrl: '../pages/annual-goals-page.component.css', template: `
   <app-distribution-profile-form (saved)="loadProfiles()" />
   <form class="goals-period-toolbar" (ngSubmit)="consult()">
-    <label class="ps-campo">Categoría<select name="category" [ngModel]="category()" (ngModelChange)="category.set($event); resetPeriod()" [disabled]="saving()"><option value="FUEL_AGGREGATE">Combustibles · galones</option><option value="BASKET">Canastilla · COP</option></select></label>
-    <label class="ps-campo">Perfil<select name="profile" [(ngModel)]="profileId" (ngModelChange)="invalidate()" [disabled]="saving()"><option value="">Selecciona</option>@for (row of profiles(); track row.id) { <option [value]="row.id">{{ row.profile.name }}</option> }</select></label>
-    <label class="ps-campo">Asignaciones<select name="source" [(ngModel)]="source" (ngModelChange)="invalidate()" [disabled]="saving()"><option value="PLANNED">Malla planeada persistida</option><option value="EFFECTIVE">Personal efectivo registrado</option></select></label>
-    <label class="ps-campo">Período<select name="period" [(ngModel)]="period" (ngModelChange)="resetPeriod()" [disabled]="saving()"><option value="month">Mes</option><option value="day">Día</option><option value="week">Semana · rango explícito</option></select></label>
+    <label class="ps-campo">Categoría<select class="flat-select" name="category" [ngModel]="category()" (ngModelChange)="category.set($event); resetPeriod()" [disabled]="saving()"><option value="FUEL_AGGREGATE">Combustibles · galones</option><option value="BASKET">Canastilla · COP</option></select></label>
+    <label class="ps-campo">Perfil<select class="flat-select" name="profile" [(ngModel)]="profileId" (ngModelChange)="invalidate()" [disabled]="saving()"><option value="">Selecciona</option>@for (row of profiles(); track row.id) { <option [value]="row.id">{{ row.profile.name }}</option> }</select></label>
+    <label class="ps-campo">Asignaciones<select class="flat-select" name="source" [(ngModel)]="source" (ngModelChange)="invalidate()" [disabled]="saving()"><option value="PLANNED">Malla planeada persistida</option><option value="EFFECTIVE">Personal efectivo registrado</option></select></label>
+    <label class="ps-campo">Período<select class="flat-select" name="period" [(ngModel)]="period" (ngModelChange)="resetPeriod()" [disabled]="saving()"><option value="month">Mes</option><option value="day">Día</option><option value="week">Semana · rango explícito</option></select></label>
     <label class="ps-campo">Desde<input class="flat-input" type="date" name="from" [(ngModel)]="from" (ngModelChange)="dateChanged()" [disabled]="saving() || period === 'month'"></label>
     <label class="ps-campo">Hasta<input class="flat-input" type="date" name="to" [(ngModel)]="to" (ngModelChange)="invalidate()" [disabled]="saving() || period !== 'week'"></label>
     <label class="ps-campo">Código exacto de turno (opcional)<input class="flat-input" name="workedCode" [(ngModel)]="workedCode" (ngModelChange)="invalidate()" [disabled]="saving()"></label>
@@ -52,8 +52,9 @@ import { DistributionProfileFormComponent } from './distribution-profile-form.co
       <label><input type="checkbox" name="confirmed" [(ngModel)]="confirmed" [disabled]="saving()"> Apruebo explícitamente esta meta individual y su alcance.</label>
       <button appButton variant="primary" size="sm" [disabled]="saving() || blocked() || !confirmed || !reason.trim()">APROBAR META INDIVIDUAL</button>
     </form> }
-    <button type="button" appButton variant="secondary" size="sm" [disabled]="exporting()" (click)="export()">EXPORTAR REPARTO Y APROBACIONES (.xlsx)</button>
+    <button type="button" appButton variant="secondary" size="sm" [disabled]="exporting() || approvalLoading()" (click)="export()">EXPORTAR REPARTO Y APROBACIONES (.xlsx)</button>
   }
+  @if (approvalLoading()) { <p role="status">Consultando aprobaciones persistidas…</p> }
   @if (approvedTargets(); as data) { <details><summary>Metas aprobadas para el alcance consultado</summary><p>{{ data.state }} · {{ data.reason }}</p><div class="rs-tabla-wrap"><table class="ps-tabla"><thead><tr><th>Vendedor</th><th>Meta / unidad</th><th>Fuente</th></tr></thead><tbody>@for (row of data.targets; track row.workerId) { <tr><td>{{ workerName(row.workerId) }}</td><td>{{ format(row.amount) }} {{ row.unit }}</td><td>{{ row.source }}</td></tr> } @empty { <tr><td colspan="3">Sin metas aprobadas para este período y turno exactos.</td></tr> }</tbody></table></div></details> }
   @if (success()) { <p role="status">{{ success() }}</p> }
 ` })
@@ -66,6 +67,7 @@ export class ScheduledDistributionComponent {
   readonly category = signal<'FUEL_AGGREGATE' | 'BASKET'>('FUEL_AGGREGATE'); readonly target = computed(() => this.category() === 'BASKET' ? this.basket() : this.fuel());
   readonly view = signal<TargetProjection | null>(null); readonly approvedTargets = signal<ApprovedTargets | null>(null); readonly proposal = signal<string | null>(null);
   readonly loading = signal(false); readonly saving = signal(false); readonly exporting = signal(false); readonly error = signal(''); readonly success = signal('');
+  readonly approvalLoading = signal(false);
   readonly selectedProfile = computed(() => this.profiles().find(row => row.id === this.selectedProfileId()) ?? null); private readonly selectedProfileId = signal('');
   readonly workerRows = computed(() => Object.entries(this.view()?.byWorker ?? {}).map(([id, amount]) => ({ id, ...amount })));
   readonly dateRows = computed(() => Object.entries(this.view()?.byDate ?? {}).map(([date, amount]) => ({ date, ...amount })));
@@ -87,7 +89,7 @@ export class ScheduledDistributionComponent {
     else { this.from = ''; this.to = ''; }
   }
   dateChanged(): void { if (this.period === 'day') this.to = this.from; this.invalidate(); }
-  invalidate(): void { this.cancel$.next(); this.approvalCancel$.next(); this.view.set(null); this.approvedTargets.set(null); this.proposal.set(null); this.loading.set(false); this.error.set(''); this.success.set(''); this.confirmed = false; this.reason = ''; this.selectedProfileId.set(this.profileId); }
+  invalidate(): void { this.cancel$.next(); this.approvalCancel$.next(); this.view.set(null); this.approvedTargets.set(null); this.approvalLoading.set(false); this.proposal.set(null); this.loading.set(false); this.error.set(''); this.success.set(''); this.confirmed = false; this.reason = ''; this.selectedProfileId.set(this.profileId); }
   consult(): void {
     if (this.saving()) return;
     this.invalidate(); const target = this.target(); const to = this.period === 'day' ? this.from : this.to;
@@ -99,8 +101,8 @@ export class ScheduledDistributionComponent {
     });
   }
   private loadApproved(view: TargetProjection): void {
-    this.approvalCancel$.next(); this.approvedTargets.set(null);
-    this.api.approved(view.from, view.to, view.unit === 'COP' ? 'BASKET' : 'FUEL_AGGREGATE', view.workedCode ?? undefined).pipe(takeUntil(this.approvalCancel$), takeUntil(this.cancel$), takeUntilDestroyed(this.destroyRef)).subscribe({ next: data => this.approvedTargets.set(data), error: error => this.error.set('No se pudieron consultar aprobaciones: ' + getErrorMessage(error)) });
+    this.approvalCancel$.next(); this.approvedTargets.set(null); this.approvalLoading.set(true);
+    this.api.approved(view.from, view.to, view.unit === 'COP' ? 'BASKET' : 'FUEL_AGGREGATE', view.workedCode ?? undefined).pipe(takeUntil(this.approvalCancel$), takeUntil(this.cancel$), takeUntilDestroyed(this.destroyRef)).subscribe({ next: data => { this.approvedTargets.set(data); this.approvalLoading.set(false); }, error: error => { this.approvalLoading.set(false); this.error.set('No se pudieron consultar aprobaciones: ' + getErrorMessage(error)); } });
   }
   propose(id: string): void { if (this.view()?.state !== 'PROJECTION' || this.saving()) return; this.proposal.set(id); this.reason = ''; this.confirmed = false; }
   approve(): void {
@@ -118,5 +120,5 @@ export class ScheduledDistributionComponent {
       { name: 'Aprobadas', columns: ['ID', 'Desde', 'Hasta', 'Medida', 'Unidad', 'Meta', 'Código', 'Procedencia'], rows: (this.approvedTargets()?.targets ?? []).map(row => [row.workerId, row.from, row.to, row.measure, row.unit, row.amount, row.workedCode, row.source]) }
     ];
   }
-  async export(): Promise<void> { const view = this.view(); if (!view || this.exporting()) return; this.exporting.set(true); try { saveBlob(await dataWorkbook(this.sheets(view)), `reparto-${view.targetId}-${view.from}-${view.to}.xlsx`); } catch (error) { this.error.set(getErrorMessage(error)); } finally { this.exporting.set(false); } }
+  async export(): Promise<void> { const view = this.view(); if (!view || this.exporting() || this.approvalLoading()) return; this.exporting.set(true); try { saveBlob(await dataWorkbook(this.sheets(view)), `reparto-${view.targetId}-${view.from}-${view.to}.xlsx`); } catch (error) { this.error.set(getErrorMessage(error)); } finally { this.exporting.set(false); } }
 }

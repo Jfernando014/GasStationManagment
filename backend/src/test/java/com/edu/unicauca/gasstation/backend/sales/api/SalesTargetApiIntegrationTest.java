@@ -57,7 +57,7 @@ class SalesTargetApiIntegrationTest {
     static class Application { }
 
     @Container @ServiceConnection
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> POSTGRES = new com.edu.unicauca.gasstation.backend.statistics.IsolatedPostgresContainer("postgres:16-alpine");
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired JwtService jwt;
@@ -71,7 +71,7 @@ class SalesTargetApiIntegrationTest {
 
     @BeforeEach
     void setup() {
-        jdbc.execute("TRUNCATE TABLE sales_targets");
+        jdbc.execute("TRUNCATE TABLE sales_target_revision, sales_targets");
         jdbc.execute("TRUNCATE TABLE sales_distribution_profiles, sales_distribution_hour_weights, sales_distribution_day_baselines, sales_distribution_support_codes");
         var user = User.withUsername("admin-test").password("unused").authorities("ADMIN").build();
         when(users.loadUserByUsername("admin-test")).thenReturn(user);

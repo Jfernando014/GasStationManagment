@@ -15,9 +15,9 @@ import { goalError as getErrorMessage } from '../goal-errors';
         <p>Período seleccionado: {{ year() }}{{ period() === 'monthly' ? '-' + month().toString().padStart(2, '0') : ' · anual' }}.
           Cada categoría se registra por separado. No se prorratea el presupuesto anual.</p>
         <div class="goals-period-toolbar">
-          <label class="ps-campo">Período<select name="targetPeriod" [ngModel]="period()" (ngModelChange)="period.set($event); reset()" [disabled]="saving()">
+          <label class="ps-campo">Período<select class="flat-select" name="targetPeriod" [ngModel]="period()" (ngModelChange)="period.set($event); reset()" [disabled]="saving()">
             <option value="monthly">Mes seleccionado</option><option value="annual">Año seleccionado</option></select></label>
-          <label class="ps-campo">Categoría<select name="targetCategory" [ngModel]="category()" (ngModelChange)="category.set($event); reset()" [disabled]="saving()">
+          <label class="ps-campo">Categoría<select class="flat-select" name="targetCategory" [ngModel]="category()" (ngModelChange)="category.set($event); reset()" [disabled]="saving()">
             <option value="FUEL_AGGREGATE">Combustibles · galones</option><option value="BASKET">Canastilla · COP</option></select></label>
         </div>
         @if (existing(); as target) {

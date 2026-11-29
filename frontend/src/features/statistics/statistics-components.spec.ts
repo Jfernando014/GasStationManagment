@@ -20,8 +20,8 @@ import { StatisticsBalanceComponent } from './components/statistics-balance.comp
 
 function mocks() {
   return {
-    sales: { historical: vi.fn().mockReturnValue(of({ availability: 'UNAVAILABLE', reason: 'NO_CONFIRMED_HISTORY', coverage: [], observations: [], analysis: null })), basket: vi.fn().mockImplementation((from: string, to: string) => of({ ...basketFixture(), from, to })), averages: vi.fn().mockReturnValue(of(averagesFixture())), compare: vi.fn().mockReturnValue(of(averagesFixture())) },
-    competition: { list: vi.fn().mockReturnValue(of([{ id: '1', name: 'Estación de prueba', brand: 'Terpel', location: 'Ubicación de prueba', active: true }])), compare: vi.fn().mockReturnValue(of(comparisonFixture())), register: vi.fn(), observe: vi.fn(), simulate: vi.fn() },
+    sales: { trends: vi.fn().mockImplementation((from: string, to: string) => of({ ...basketFixture('NO_DATA').charts, from, to })), balance: vi.fn().mockImplementation((from: string, to: string) => of({ from, to, days: [], missingDates: [from], dateCoverageComplete: false, totalGallons: '0', totalBasket: '0' })), historical: vi.fn().mockReturnValue(of({ availability: 'UNAVAILABLE', reason: 'NO_CONFIRMED_HISTORY', coverage: [], observations: [], analysis: null })), basket: vi.fn().mockImplementation((from: string, to: string) => of({ ...basketFixture(), from, to })), averages: vi.fn().mockReturnValue(of(averagesFixture())), compare: vi.fn().mockReturnValue(of(averagesFixture())) },
+    competition: { charts: vi.fn().mockImplementation((from: string, to: string) => of({from,to,availability:'NO_DATA',source:'RECORDED_PRICE_OBSERVATIONS',series:[]})), list: vi.fn().mockReturnValue(of([{ id: '1', name: 'Estación de prueba', brand: 'Terpel', location: 'Ubicación de prueba', active: true }])), compare: vi.fn().mockReturnValue(of(comparisonFixture())), register: vi.fn(), observe: vi.fn(), simulate: vi.fn() },
     workers: { list: vi.fn().mockReturnValue(of([])) }
   };
 }
@@ -74,6 +74,13 @@ describe('SCRUM-84 navigation and dialogs', () => {
 });
 
 describe('SCRUM-84 workspace and explicit editor', () => {
+  it('cancels delayed server trends on period changes and clears series belonging to the old query', () => {
+    const mock = mocks(), delayed = new Subject<ReturnType<typeof basketFixture>['charts']>(); mock.sales.trends.mockReturnValueOnce(delayed);
+    TestBed.configureTestingModule({ providers: [StatisticsWorkspace, ...providers(mock)] });
+    const workspace = TestBed.inject(StatisticsWorkspace); workspace.setRange('2026-08-01', '2026-08-28'); workspace.consult();
+    expect(workspace.loadingTrends()).toBe(true); workspace.setRange('2026-07-01', '2026-07-31'); delayed.next(basketFixture('AVAILABLE').charts);
+    expect(workspace.trends()).toBeNull(); expect(workspace.loadingTrends()).toBe(false);
+  });
   it('uses confirmed history by default, exposes incomplete coverage and can return from explicit observations', () => {
     const mock = mocks(); TestBed.configureTestingModule({ providers: [StatisticsWorkspace, ...providers(mock)] });
     const workspace = TestBed.inject(StatisticsWorkspace); workspace.setRange('2026-08-01', '2026-08-31'); workspace.consult();

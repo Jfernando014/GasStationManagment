@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.*;
 class MvpFunctionalRealHttpIntegrationTest {
     private static final String DATABASE = "scrum_mvp_http", DATE = "2026-10-24", PERFORMANCE = "/api/v1/statistics/seller-performance";
     private static final Path OUTPUT = Path.of("target/mvp-real-browser");
-    @Container static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine").withDatabaseName(DATABASE).withReuse(false);
+    @Container static final PostgreSQLContainer<?> POSTGRES = new com.edu.unicauca.gasstation.backend.statistics.IsolatedPostgresContainer("postgres:16-alpine").withDatabaseName(DATABASE).withReuse(false);
     private final ObjectMapper json = new ObjectMapper().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     private final HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
     private final List<Map<String,Object>> evidence = new ArrayList<>();

@@ -16,6 +16,28 @@ describe('SCRUM-84 HTTP contracts', () => {
     http = TestBed.inject(HttpTestingController); sales = TestBed.inject(SalesStatisticsService); competition = TestBed.inject(CompetitionService);
   });
   afterEach(() => http.verify());
+  it('reads server trends with exact zero points while omitting unavailable null points', () => {
+    sales.trends('2026-08-01', '2026-08-02', 'FUEL_AGGREGATE').subscribe(data => {
+      expect(data.series[0].points).toHaveLength(1); expect(data.series[0].points[0].value).toBe('0');
+    });
+    const call = http.expectOne('http://localhost:8080/api/v1/sales/statistics/trends?from=2026-08-01&to=2026-08-02&category=FUEL_AGGREGATE&period=DAY&outputScale=2');
+    call.flush(JSON.stringify({ ...basketFixture('AVAILABLE').charts, from: '2026-08-01', to: '2026-08-02', series: [{ id: 'test', label: 'Test source', chartType: 'BAR', metric: 'FUEL_GALLONS', unit: 'GALLONS', workerId: null, category: null, points: [
+      { key: '2026-08-01', periodStart: '2026-08-01', value: null, observations: 0, change: null, changePercent: null },
+      { key: '2026-08-02', periodStart: '2026-08-02', value: 0, observations: 1, change: null, changePercent: null }
+    ] }] }));
+  });
+  it('uses Bogota instants for competition history and keeps missing prices distinct from zero', () => {
+    competition.charts('2026-08-01', '2026-08-02', 'MOTOR').subscribe(data => {
+      expect(data.series[0].points[0].value).toBeNull(); expect(data.series[0].points[1].value).toBe('0');
+    });
+    const call = http.expectOne(request => request.url.endsWith('/competition/charts'));
+    expect(call.request.params.get('from')).toBe('2026-08-01T05:00:00.000Z'); expect(call.request.params.get('to')).toBe('2026-08-03T04:59:59.999Z');
+    call.flush(JSON.stringify({ from: call.request.params.get('from'), to: call.request.params.get('to'), availability: 'AVAILABLE', source: 'RECORDED_COMPETITOR_OBSERVATIONS_AND_EFFECTIVE_STATION_PRICES', series: [{ id: 'test', label: 'Test', chartType: 'LINE', unit: 'COP_PER_GALLON', fuelType: 'MOTOR', competitorId: null, points: [{ key: 'missing', at: null, value: null }, { key: 'zero', at: null, value: 0 }] }] }));
+  });
+  it('exposes partial operational balance coverage without certifying missing dates as zero', () => {
+    sales.balance('2026-08-01', '2026-08-02').subscribe(data => { expect(data.dateCoverageComplete).toBe(false); expect(data.missingDates).toEqual(['2026-08-02']); expect(data.totalGallons).toBe('0'); });
+    http.expectOne('http://localhost:8080/api/v1/reports/balance/data?from=2026-08-01&to=2026-08-02').flush('{"from":"2026-08-01","to":"2026-08-02","days":[{"date":"2026-08-01"}],"missingDates":["2026-08-02"],"dateCoverageComplete":false,"totalGallons":0,"totalBasket":0}');
+  });
   it('posts exact observation amounts with JWT to the existing SCRUM-40 averages endpoint', () => {
     const request = { ...observationRequest, observations: [{ ...observationRequest.observations[0], value: '999999999999999999.123456789012' }] };
     sales.averages(request).subscribe(); const call = http.expectOne('http://localhost:8080/api/v1/sales/averages/explicit');

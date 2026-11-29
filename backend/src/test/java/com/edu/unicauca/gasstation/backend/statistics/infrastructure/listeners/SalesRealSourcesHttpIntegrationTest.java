@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.*;
 class SalesRealSourcesHttpIntegrationTest {
     private static final String DATABASE = "scrum_priority2_http";
     private static final String DATE = "2026-08-29";
-    @Container static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
+    @Container static final PostgreSQLContainer<?> POSTGRES = new com.edu.unicauca.gasstation.backend.statistics.IsolatedPostgresContainer("postgres:16-alpine")
             .withDatabaseName(DATABASE).withReuse(false);
     private final ObjectMapper json = new ObjectMapper().enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     private final HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();

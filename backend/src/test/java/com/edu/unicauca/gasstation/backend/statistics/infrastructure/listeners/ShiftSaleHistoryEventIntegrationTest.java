@@ -56,7 +56,7 @@ import static org.mockito.Mockito.*;
 @Testcontainers
 class ShiftSaleHistoryEventIntegrationTest {
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> POSTGRES = new com.edu.unicauca.gasstation.backend.statistics.IsolatedPostgresContainer("postgres:16-alpine");
     private static AnnotationConfigApplicationContext context;
     private static JdbcTemplate jdbc;
     private static TransactionTemplate transactions;

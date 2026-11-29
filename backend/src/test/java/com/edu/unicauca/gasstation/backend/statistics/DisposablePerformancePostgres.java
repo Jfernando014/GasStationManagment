@@ -26,7 +26,7 @@ public final class DisposablePerformancePostgres implements AutoCloseable {
     public void start() throws Exception {
         String local = System.getProperty("priority3.postgres.bin");
         if (local == null) {
-            container = new PostgreSQLContainer<>("postgres:16-alpine").withDatabaseName(database).withReuse(false);
+            container = new com.edu.unicauca.gasstation.backend.statistics.IsolatedPostgresContainer("postgres:16-alpine").withDatabaseName(database).withReuse(false);
             container.start();
             return;
         }

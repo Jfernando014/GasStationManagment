@@ -17,7 +17,7 @@ import { saveBlob } from '../../../shared/helpers/file-download.helpers';
     @if (status(); as data) {
       <p role="status">{{ statusText(data.state) }} · Total completo: {{ format(data.completeFuelTotal) }} gal · Agregado configurado: {{ format(data.configuredAggregate) }} gal.</p>
       <form class="goals-period-toolbar" (ngSubmit)="save()">
-        <label class="ps-campo">Combustible<select name="fuel" [ngModel]="fuel()" (ngModelChange)="fuel.set($event)" [disabled]="saving()">@for (item of fuels; track item) { <option [value]="item">{{ item }}</option> }</select></label>
+        <label class="ps-campo">Combustible<select class="flat-select" name="fuel" [ngModel]="fuel()" (ngModelChange)="fuel.set($event)" [disabled]="saving()">@for (item of fuels; track item) { <option [value]="item">{{ item }}</option> }</select></label>
         <label class="ps-campo">Galones<input class="flat-input" name="amount" [(ngModel)]="amount" (ngModelChange)="approved = false" inputmode="decimal" [disabled]="saving()"></label>
         <label class="ps-campo">Procedencia / motivo<input class="flat-input" name="source" [(ngModel)]="source" (ngModelChange)="approved = false" maxlength="500" [disabled]="saving()"></label>
         <label><input type="checkbox" name="approved" [(ngModel)]="approved" [disabled]="saving()"> Confirmo el presupuesto {{ current() ? '· revisión vigente ' + current()!.revision : 'inicial' }}</label>

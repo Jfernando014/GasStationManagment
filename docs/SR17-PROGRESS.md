@@ -1,11 +1,11 @@
 # SR-17 — Seguimiento de integración
 
-Última continuación: frontend de Rendimiento conectado a cumplimiento aprobado,
-escenarios, históricos e incentivos certificados. Los tres frentes de frontend
-(Estadísticas, Metas y Rendimiento) quedan implementados para validación integral.
-Implementación y pruebas actualizadas; validación en ejecución pendiente por instrucción
-expresa. Véase «Frontend de Rendimiento» al final. Los apartados anteriores conservan el
-historial de incrementos y sus validaciones.
+Última continuación: validación integral y estabilización del 29 de noviembre de 2026.
+Estadísticas, Metas y Rendimiento comprobados contra backend real y PostgreSQL aislado.
+Resultado consolidado: 2.065 pruebas backend, 651 Angular y 26 PWA/aislamiento aprobadas,
+sin fallos pendientes. Véase «Validación integral final» al final para las ejecuciones,
+correcciones, evidencias y el pendiente de Docker/PostgreSQL 16 e instalador real.
+Los apartados anteriores conservan el historial de incrementos y sus validaciones.
 
 ## Incremento 3: Rendimiento (histórico)
 
@@ -432,3 +432,130 @@ Bajo `frontend/src/`:
   la configuración real del backend; no se inventó una fecha inicial de acumulación.
 - Límites reales conservados: aprobación ALL_ROLES, sin denominador por rol,
   sin índice combinado de escenarios, sin prorrateo ni incentivos derivados del ranking.
+
+## Validación integral final — 2026-11-29
+
+### Resultado y reproducción
+
+Validación local con Java 21, Maven 3.9.11, Node 24.14, Chrome y PostgreSQL 18.3.
+Persistencia exclusivamente en clústeres nuevos, con marcador de propiedad, puertos
+aleatorios y escucha en loopback bajo `backend/target/`; ninguna base existente usada.
+Sin operaciones Git de escritura ni modificaciones de instalador, despliegue o seed.
+
+| Comprobación | Resultado final | Evidencia local |
+| --- | --- | --- |
+| Backend y fuentes de pruebas | Compilación correcta | `backend/target/sr17-test-compile.log` |
+| Empaquetado Spring Boot y recorrido final sobre el bundle definitivo | `BUILD SUCCESS`, HTTP real 1/1; 50 migraciones del JAR idénticas a fuentes, incluidas V49–V51 | `backend/target/sr17-package-browser-final.log` |
+| Suite backend completa: unitarias, integración, HTTP, arquitectura y Spring Modulith | 2.065 casos: 2.064 aprobados y 1 fallo de orden de conjunto; corregido y repetido: 1/1 aprobado. Consolidado: **2.065 aprobados, 0 fallos, 0 errores, 0 omitidos**, 246 suites | `backend/target/sr17-backend-final.log`, `sr17-coverage-retest.log`, XML en `surefire-reports/` |
+| Suite Angular completa después de las correcciones | **651/651**, 107 archivos, sin errores no controlados | `backend/target/sr17-frontend-final.log` |
+| Angular producción | Correcta; inicial 633,65 kB, transferencia estimada 143,75 kB | `backend/target/sr17-frontend-production-final.log` |
+| PWA y aislamiento de navegador | **26/26**, incluidos casos con Chrome real | `backend/target/sr17-deployment-final.log` |
+| Migraciones nuevas y actualización desde main | **2/2** incluidas en la suite backend | `Sr17MigrationCompatibilityTest`, XML de Surefire |
+| Navegador contra HTTP real, escritorio y 390 px | Estadísticas, Metas y Rendimiento; sin HTTP 500 ni errores JavaScript | `backend/target/sr17-real-browser/result.json`, capturas y descargas del mismo directorio |
+
+Comandos desde `backend`: `mvn -B -ntp -DskipTests test-compile` y
+`mvn -B -ntp "-Dpriority3.postgres.bin=C:\Program Files\PostgreSQL\18\bin" test`.
+Repetición del único caso inestable: `mvn -B -ntp -Dtest=EffectiveDistributionCoverageTest test`.
+Desde `frontend`: `node node_modules/@angular/cli/bin/ng.js test --watch=false`,
+`node node_modules/@angular/cli/bin/ng.js build --configuration production` y
+`node --test scripts/pwa.spec.mjs scripts/visual-isolation.spec.mjs scripts/visual-isolation.browser.spec.mjs`.
+El recorrido real es optativo mediante `-Dsr17.browser=true` y
+`-Dtest=SellerPerformanceRealHttpIntegrationTest`, con la misma propiedad de binarios
+PostgreSQL; necesita previamente el bundle de producción y Chrome.
+Sus fixtures se crean únicamente dentro del test. No ejecutarlo contra una aplicación externa.
+Última ejecución: los mismos argumentos con el objetivo `package`; 92 respuestas HTTP
+(82 × 200, 8 × 201, un 404 y un 409 esperados), ninguna respuesta 500 ni error JavaScript.
+Los clústeres con marcador creados por el adaptador quedaron detenidos al terminar.
+
+### Correcciones y archivos modificados
+
+- `frontend/src/core/services/competition.service.ts`: importación faltante de `FuelType`.
+  `frontend/src/test-setup.ts`: exportación iterable requerida por `providersFile` de Angular.
+- `frontend/src/features/statistics/statistics-components.spec.ts`: mocks reales de
+  `trends`, `charts` y `balance`, y cancelación de respuestas obsoletas.
+  `frontend/src/core/services/statistics-http.spec.ts`: contratos de tendencias,
+  zona horaria Bogotá, balance parcial y diferencia entre nulos y ceros confirmados.
+- `frontend/src/features/annual-goals/components/scheduled-distribution.component.ts`
+  y su `.spec.ts`: exportación bloqueada mientras se releen las aprobaciones persistidas;
+  se evita descargar una hoja de aprobadas vacía inmediatamente después de aprobar.
+  `target-registration.component.ts`, `monthly-fuel-budgets.component.ts` y el componente
+  de distribución reutilizan `flat-select` para conservar la presentación de main.
+  `frontend/src/features/performance/pages/performance-page.component.html`: identificadores
+  estables para los filtros accesibles del recorrido real.
+- Nuevos `frontend/scripts/sr17-real.visual.mjs` y `sr17-real.flow.mjs`: proxy hacia una
+  única aplicación efímera, bloqueo de red externa, navegación real y comprobación del
+  contenido de los XLSX descargados. Sin respuestas HTTP simuladas ni cambios de configuración.
+- Nuevos `backend/src/test/java/com/edu/unicauca/gasstation/backend/statistics/IsolatedPostgresContainer.java`
+  y `Sr17MigrationCompatibilityTest.java`. El adaptador mantiene Testcontainers por defecto;
+  solo la propiedad explícita habilita binarios locales y siempre crea un clúster propio.
+  Las pruebas de persistencia de competition, inventory, sales, shifts, statistics y workers
+  sustituyen únicamente el constructor del contenedor por este adaptador, conservando sus casos.
+  Incluye `DisposablePerformancePostgres` y el reinicio persistente de
+  `ShiftSaleHistoryHttpIntegrationTest`; la ruta Docker original sigue disponible.
+- Fixtures backend actualizadas: `SalesTargetApiIntegrationTest` y
+  `SalesTargetRepositoryTest` limpian también revisiones para respetar la FK de V51;
+  `ReportControllerTest` usa el serializador ISO/ProblemDetail de Spring;
+  `ShiftSaleHistoryRealSourcesIntegrationTest` comprueba resolución exacta de documento
+  registrado, documento realmente desconocido y rechazo superior al límite actual de 64;
+  `SellerPerformanceRealHttpIntegrationTest` distingue aprobados sin cierres de ventas cero
+  y añade el recorrido optativo; `EffectiveDistributionCoverageTest` compara el conjunto
+  exacto de horas sin imponer orden a `Set.copyOf`.
+- `docs/SR17-PROGRESS.md`: resultados y pendientes. Inventario de archivos rastreados
+  modificados en `backend/target/sr17-modified-files.txt`; los cuatro archivos nuevos de
+  prueba/recorrido se enumeran arriba. No se modificaron fuentes productivas backend.
+
+Se conservaron los fallos iniciales en los logs: configuración Angular inválida, mocks de
+Estadísticas incompletos, fixtures backend antiguas y tres migraciones compiladas obsoletas
+de otra numeración. Se retiraron exclusivamente esos archivos generados de `target/classes`
+sin equivalente en fuentes (V40/V41/V42 antiguos); ninguna migración fuente fue eliminada.
+La última ejecución completa encontró únicamente la aserción de orden, repetida tras su
+corrección; no se borraron pruebas ni se alteraron reglas para obtener resultados verdes.
+
+### Criterios de aceptación comprobados
+
+Se consultó `docs/references/Historias Usuario Estacion.xlsx`; extracción de referencia en
+`backend/target/sr17-acceptance-reference.json`. Se contrastó con el alcance actual de SR-17:
+
+- **HU-14 / Metas:** alta anual y mensual por categoría, revisiones optimistas e historial,
+  conflicto 409, cuatro presupuestos por combustible y advertencia de suma incompatible;
+  perfil persistido con ponderaciones explícitas, reparto titular/apoyo 70/30 en el perfil
+  de prueba, malla completa, proyección y aprobación individual explícita persistida.
+  El criterio antiguo de bloqueo absoluto de edición se interpreta según el alcance actual
+  autorizado de revisiones auditadas; no se certifica una inmutabilidad que el contrato no ofrece.
+- **HU-15 / Cumplimiento:** ranking y porcentajes del servidor con metas aprobadas del
+  período exacto, alimentación por cierres confirmados, día/semana/mes/rango, ausencia de
+  meta o de cierres y ceros reales; proyección separada de aprobación.
+- **HU-18 / Rendimiento:** comparaciones equivalentes, multiplicadores y procedencia de
+  parámetros aprobados, normalización e históricos filtrados por vendedor/período/turno/rol.
+  Turnos personalizados y cambios de filtros cubiertos por pruebas; incompatibilidad de rol
+  comprobada también en navegador (`APPROVAL_ROLE_SCOPE_MISMATCH`). No se crea denominador por rol.
+- **HU-21 / Estadísticas y exportación:** promedios de cierres reales, tendencias del
+  servidor y gráficas, escenarios equivalentes, canastilla incompleta, competencia y balance;
+  PNG, PPTX y XLSX reales con sus períodos, unidades, revisiones y filtros.
+- **Incentivos:** consulta mensual y acumulada con estados certificados/incompletos del
+  servidor; ningún incentivo se calcula desde el ranking. Pruebas de ausencia de reglas,
+  datos incompletos, errores de fuente y separación de nulos frente a ceros.
+- **Integración y presentación:** sin fixtures importadas por componentes/servicios productivos,
+  sin HTTP 500 en el recorrido real; errores esperados de recurso ausente y revisión obsoleta
+  quedan visibles. Escritorio/móvil sin desbordamiento horizontal, colores y componentes
+  existentes conservados; XLSX abiertos y comprobados automáticamente.
+
+### Migraciones, despliegue y pendientes reales
+
+- V1–V48 idénticas a `main` local `235b8e0`; el diff de migraciones contiene solamente
+  V49, V50 y V51. Flyway validó instalación vacía, actualización incremental desde V48,
+  checksums anteriores, preservación de importes/productos/aprobaciones, revisión inicial,
+  presupuesto cero, rechazo de negativo y segunda ejecución sin migraciones pendientes.
+- Dockerfiles/configuración existentes revisados sin cambios: Java 21, bundle en
+  `dist/frontend-tmp/browser`, configuración runtime/PWA y separación de red compatibles
+  con los artefactos locales. Advertencias conservadas: presupuesto inicial de aviso de
+  500 kB (por debajo del error de 1 MB), CSS y dependencias CommonJS de exportación.
+- **Pendiente manual real:** Docker Desktop no expone su motor (`dockerDesktopLinuxEngine`
+  inexistente). No se arrancó para evitar reinicios automáticos de contenedores existentes.
+  Por ello falta repetir migraciones con la imagen exacta PostgreSQL 16 y el smoke test de
+  imágenes/instalador en un host desechable. Las pruebas locales usaron PostgreSQL 18.3;
+  Flyway advierte que es posterior a su versión soportada, aunque todas las migraciones
+  y comprobaciones finalizaron correctamente. No se declara validación Docker ni instalación real.
+- No quedan fallos automatizados pendientes; no se usaron bases, volúmenes, respaldos,
+  credenciales ni seed de producción. Los artefactos locales bajo `target` son evidencia
+  generada y no deben incluirse en un commit.

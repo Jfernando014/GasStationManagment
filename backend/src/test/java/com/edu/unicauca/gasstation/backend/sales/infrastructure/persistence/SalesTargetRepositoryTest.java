@@ -35,12 +35,12 @@ import static org.assertj.core.api.Assertions.*;
 class SalesTargetRepositoryTest {
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> POSTGRES = new com.edu.unicauca.gasstation.backend.statistics.IsolatedPostgresContainer("postgres:16-alpine");
     @Autowired SalesTargetService service;
     @Autowired JdbcTemplate jdbc;
 
     @BeforeEach
-    void emptyTargets() { jdbc.execute("TRUNCATE TABLE sales_targets"); }
+    void emptyTargets() { jdbc.execute("TRUNCATE TABLE sales_target_revision, sales_targets"); }
 
     @Test
     void registersAndQueriesAnnualAndMonthlyWithDatabaseMetadata() {

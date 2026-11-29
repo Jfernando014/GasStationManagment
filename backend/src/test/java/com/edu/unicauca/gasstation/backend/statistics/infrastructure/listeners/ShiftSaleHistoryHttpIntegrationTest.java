@@ -48,7 +48,7 @@ class ShiftSaleHistoryHttpIntegrationTest {
     private static final String ADMIN = "scrum107_test_admin";
     private static final String PASSWORD = "Disposable-only-107!";
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
+    static final PostgreSQLContainer<?> POSTGRES = new com.edu.unicauca.gasstation.backend.statistics.IsolatedPostgresContainer("postgres:16-alpine")
             .withDatabaseName(DATABASE).withReuse(false);
     private final ObjectMapper json = new ObjectMapper();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
@@ -166,6 +166,9 @@ class ShiftSaleHistoryHttpIntegrationTest {
             app.close();
             // Restart this exact disposable PostgreSQL container too, preserving its data.
             assertDisposableDatabase();
+            if (System.getProperty("priority3.postgres.bin") != null) {
+                POSTGRES.stop(); POSTGRES.start(); jdbcUrl = POSTGRES.getJdbcUrl();
+            } else {
             var docker = org.testcontainers.DockerClientFactory.instance().client();
             docker.restartContainerCmd(POSTGRES.getContainerId()).exec();
             // Docker Desktop may assign a different ephemeral host port on restart. Inspect only our container;
@@ -175,6 +178,7 @@ class ShiftSaleHistoryHttpIntegrationTest {
                     .get(com.github.dockerjava.api.model.ExposedPort.tcp(5432));
             assertThat(bindings).isNotEmpty();
             jdbcUrl = "jdbc:postgresql://" + POSTGRES.getHost() + ":" + bindings[0].getHostPortSpec() + "/" + DATABASE;
+            }
             datasource.setUrl(jdbcUrl);
             org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(30)).ignoreExceptions()
                     .until(() -> jdbc.queryForObject("SELECT 1", Integer.class) == 1);

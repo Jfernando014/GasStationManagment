@@ -84,7 +84,7 @@ class ShiftSaleHistoryRealSourcesIntegrationTest {
     private static final String DOCUMENT_B = "002002";
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
+    static final PostgreSQLContainer<?> POSTGRES = new com.edu.unicauca.gasstation.backend.statistics.IsolatedPostgresContainer("postgres:16-alpine")
             .withDatabaseName(DATABASE).withReuse(false);
 
     private static AnnotationConfigApplicationContext context;
@@ -208,12 +208,12 @@ class ShiftSaleHistoryRealSourcesIntegrationTest {
     }
 
     @Test
-    @DisplayName("DEPENDENCY BLOCK: a real legacy close remains pending despite a matching Worker document")
-    void realLegacyDocumentIsNotGuessedIntoAWorkerAndRecoveryDoesNotFabricateHistory() {
+    @DisplayName("DEPENDENCY BLOCK: an unknown legacy document remains pending without a registered identity")
+    void unknownLegacyDocumentIsNotGuessedIntoAWorkerAndRecoveryDoesNotFabricateHistory() {
         AssignedVendor assigned = assigned(WORKER_A);
-        closes.registerVendorCloses(DATE, new VendorShiftCloseBatchRequestDto(DATE, List.of(item(DOCUMENT_A, assigned))));
+        closes.registerVendorCloses(DATE, new VendorShiftCloseBatchRequestDto(DATE, List.of(item("UNKNOWN-LEGACY", assigned))));
         assertThat(sales.findVendorClosesByDate(DATE)).singleElement().satisfies(close -> {
-            assertThat(close.vendorDocument()).isEqualTo(DOCUMENT_A);
+            assertThat(close.vendorDocument()).isEqualTo("UNKNOWN-LEGACY");
             assertThat(close.gallonsMotor()).isEqualByComparingTo("12.345");
         });
 
@@ -224,8 +224,21 @@ class ShiftSaleHistoryRealSourcesIntegrationTest {
         recovery.recoverPending();
         assertThat(assertPending("INVALID_VENDOR_IDENTIFIER", 2).journal()).isEqualTo(first.journal());
         assertThat(sales.findVendorClosesByDate(DATE)).singleElement()
-                .extracting(SellerCloseQuery.VendorCloseSummary::vendorDocument).isEqualTo(DOCUMENT_A);
+                .extracting(SellerCloseQuery.VendorCloseSummary::vendorDocument).isEqualTo("UNKNOWN-LEGACY");
         assertThat(incompletePublications()).isEqualTo(1);
+    }
+
+    @Test
+    void aRegisteredDocumentResolvesThroughThePublicWorkerDirectoryWithoutRewritingSourceIdentity() {
+        var assigned = assigned(WORKER_A);
+        closes.registerVendorCloses(DATE, new VendorShiftCloseBatchRequestDto(DATE, List.of(item(DOCUMENT_A, assigned))));
+        journals.closeJournal(journalId);
+        assertThat(history.findProcessing(DATE).orElseThrow().status()).isEqualTo(PROCESSED);
+        assertThat(history.findByDate(DATE)).singleElement().satisfies(row -> {
+            assertThat(row.workerId()).isEqualTo(WORKER_A);
+            assertThat(row.identity().vendorDocument()).isEqualTo(DOCUMENT_A);
+        });
+        assertThat(incompletePublications()).isZero();
     }
 
     @Test
@@ -271,7 +284,7 @@ class ShiftSaleHistoryRealSourcesIntegrationTest {
         // A genuine database failure after an earlier valid UUID row; no schema alteration or source mock.
         Throwable failure = catchThrowable(() -> closes.registerVendorCloses(DATE,
                 new VendorShiftCloseBatchRequestDto(DATE, List.of(item(assigned.document(), assigned),
-                        item("x".repeat(37), assigned(WORKER_B))))));
+                        item("x".repeat(65), assigned(WORKER_B))))));
         assertThat(failure).isInstanceOf(DataIntegrityViolationException.class);
         assertThat(sales.findVendorClosesByDate(DATE)).isEmpty();
 

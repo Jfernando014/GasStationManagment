@@ -73,13 +73,19 @@ class SellerPerformanceRealHttpIntegrationTest {
                     for(String id:workers)register("targets",target(id,dates.getFirst(),dates.getLast(),measure,"1000"),201);
                     for(String period:List.of("DAY","NIGHT"))register("multipliers",Map.of("from",dates.getFirst(),"to",dates.getLast(),"measure",measure,"period",period,"unit","DIMENSIONLESS","multiplier",new BigDecimal(period.equals("DAY")?"1.25":"1.5"),"source","TEST ONLY: explicit approved multiplication fixture"),201);
                     var response=report(dates.getFirst(),dates.getLast(),measure);
-                    for(String section:List.of("compliance","normalization"))assertThat(response.path(section).path("availability").asText()).as(section+dates).isEqualTo("AVAILABLE");
+                    assertThat(response.path("normalization").path("availability").asText()).isEqualTo("AVAILABLE");
+                    boolean missingClose=false;for(var row:response.path("compliance").path("sellers"))if(row.path("sales").isNull())missingClose=true;
+                    assertThat(response.path("compliance").path("availability").asText()).as("compliance"+dates).isEqualTo(missingClose?"PARTIAL":"AVAILABLE");
                     assertThat(response.path("comparison").path("availability").asText()).isIn("AVAILABLE","PARTIAL");
                     for(var row:response.path("comparison").path("sellers"))if(row.path("availability").asText().equals("UNAVAILABLE")){
                         assertThat(row.path("reason").asText()).isEqualTo("ZERO_BASELINE");assertThat(row.path("stationSales").decimalValue()).isZero();assertThat(row.path("relativePercent").isNull()).isTrue();
                     }
                     for(var row:response.path("compliance").path("sellers")){
                         assertThat(row.path("target").decimalValue()).isEqualByComparingTo("1000");
+                        if(row.path("sales").isNull()) {
+                            assertThat(row.path("recordedName").isNull()).isTrue();assertThat(row.path("reason").asText()).isEqualTo("NO_CONFIRMED_SELLER_CLOSES");
+                            assertThat(row.path("ratio").isNull()).isTrue();assertThat(row.path("percent").isNull()).isTrue();continue;
+                        }
                         var expected=row.path("sales").decimalValue().multiply(new BigDecimal("100")).divide(new BigDecimal("1000"),2,java.math.RoundingMode.HALF_EVEN);
                         assertThat(row.path("percent").decimalValue()).isEqualByComparingTo(expected);
                     }
@@ -101,7 +107,15 @@ class SellerPerformanceRealHttpIntegrationTest {
             String adminToken=token;
             token=null;request("GET",BASE+"/parameters?from=2026-08-01&to=2026-08-31",null,403);token=adminToken;
             assertThat(fingerprint()).isEqualTo(fingerprint);
-            if(Boolean.getBoolean("priority3.browser"))runFrontend();
+            if(Boolean.getBoolean("sr17.browser")) {
+                request("POST","/api/v1/sales/distribution-profiles",com.edu.unicauca.gasstation.backend.sales.SalesTargetDistributionTestData.workbook(),201);
+                int titular=0;
+                for(var person:request("GET","/api/workers",null,200)) {
+                    String code=person.path("roleName").asText().equals("APOYO")?"6-9am":titular++==0?"DIA":"NOCHE";
+                    request("PUT","/api/shifts/schedule/assignments/range",Map.of("workerId",person.path("id").asText(),"from","2027-08-01","to","2027-08-31","shiftCode",code,"leaveSundaysAsRest",false),200);
+                }
+                runFrontend();
+            } else if(Boolean.getBoolean("priority3.browser"))runFrontend();
             app.close();start();login();assertThat(app.getBean(Flyway.class).migrate().migrationsExecuted).isZero();
             assertThat(report("2026-08-01","2026-08-31","FUEL_GALLONS").path("normalization").path("availability").asText()).isEqualTo("AVAILABLE");
             assertThat(fingerprint()).isEqualTo(fingerprint);
@@ -128,9 +142,10 @@ class SellerPerformanceRealHttpIntegrationTest {
     }
     private String fingerprint(){return jdbc.queryForObject("SELECT md5(string_agg(row_to_json(t)::text,'' ORDER BY row_to_json(t)::text)) FROM (SELECT * FROM statistics_shift_sale) t",String.class);}
     private void runFrontend()throws Exception{
-        Path log=Path.of("target/priority3-real-browser/process.log");Files.createDirectories(log.getParent());
-        var process=new ProcessBuilder("node",Path.of("../frontend/scripts/priority3-real.visual.mjs").toAbsolutePath().normalize().toString(),origin).redirectErrorStream(true).redirectOutput(log.toFile());
+        boolean sr17=Boolean.getBoolean("sr17.browser");
+        Path log=Path.of(sr17?"target/sr17-real-browser/process.log":"target/priority3-real-browser/process.log");Files.createDirectories(log.getParent());
+        var process=new ProcessBuilder("node",Path.of(sr17?"../frontend/scripts/sr17-real.visual.mjs":"../frontend/scripts/priority3-real.visual.mjs").toAbsolutePath().normalize().toString(),origin).redirectErrorStream(true).redirectOutput(log.toFile());
         process.environment().put("PRIORITY3_DISPOSABLE_DATABASE",DATABASE);process.environment().put("PRIORITY3_TEST_TOKEN",token);
-        var child=process.start();boolean done=child.waitFor(150,java.util.concurrent.TimeUnit.SECONDS);if(!done){child.descendants().forEach(ProcessHandle::destroyForcibly);child.destroyForcibly();}assertThat(done).isTrue();assertThat(child.exitValue()).as(Files.readString(log)).isZero();
+        var child=process.start();boolean done=child.waitFor(sr17?300:150,java.util.concurrent.TimeUnit.SECONDS);if(!done){child.descendants().forEach(ProcessHandle::destroyForcibly);child.destroyForcibly();}assertThat(done).isTrue();assertThat(child.exitValue()).as(Files.readString(log)).isZero();
     }
 }

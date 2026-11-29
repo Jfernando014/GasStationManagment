@@ -39,4 +39,11 @@ describe('SR-17 projection and explicit approval', () => {
   it('preserves a complete projection when only the approval source fails', () => {
     const { page, api } = setup(); api.approved.mockReturnValueOnce(throwError(() => new Error('HTTP 502'))); page.consult(); expect(page.view()?.state).toBe('PROJECTION'); expect(page.approvedTargets()).toBeNull(); expect(page.error()).toContain('502');
   });
+  it('waits for refreshed persisted approvals before enabling the combined export', () => {
+    const { page, api, fixture } = setup(); const refreshed = new Subject<{state: string; reason: null; targets: never[]}>();
+    api.approved.mockReturnValueOnce(refreshed); page.propose('worker-id'); page.reason = 'TEST approved'; page.confirmed = true; page.approve(); fixture.detectChanges();
+    expect(page.approvalLoading()).toBe(true); expect(page.approvedTargets()).toBeNull();
+    const button = [...fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>].find(row => row.textContent?.includes('EXPORTAR REPARTO'))!;
+    expect(button.disabled).toBe(true); refreshed.next({state:'APPROVED',reason:null,targets:[]}); fixture.detectChanges(); expect(page.approvalLoading()).toBe(false); expect(button.disabled).toBe(false);
+  });
 });

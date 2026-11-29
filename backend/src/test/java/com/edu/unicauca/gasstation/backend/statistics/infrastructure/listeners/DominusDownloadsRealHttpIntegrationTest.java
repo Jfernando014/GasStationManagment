@@ -32,7 +32,7 @@ class DominusDownloadsRealHttpIntegrationTest {
     private static final String DATABASE = "scrum_priority4a_http";
     private static final String ENDPOINT = "/api/v1/sales/dominus/cash-complement";
     private static final Path OUTPUT = Path.of("target/priority4a-real-browser");
-    @Container static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
+    @Container static final PostgreSQLContainer<?> POSTGRES = new com.edu.unicauca.gasstation.backend.statistics.IsolatedPostgresContainer("postgres:16-alpine")
             .withDatabaseName(DATABASE).withReuse(false);
     private final HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
     private final ObjectMapper json = new ObjectMapper();

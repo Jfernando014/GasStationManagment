@@ -71,6 +71,10 @@ class ReportControllerTest {
         mvc = MockMvcBuilders.standaloneSetup(new ReportController(variationService, dominusService,
                         balanceService, variationExporter, dominusExporter, balanceExporter))
                 .setControllerAdvice(new ReportExceptionHandler())
+                .setMessageConverters(new org.springframework.http.converter.ByteArrayHttpMessageConverter(),
+                        new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter(
+                                org.springframework.http.converter.json.Jackson2ObjectMapperBuilder.json()
+                                        .featuresToDisable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).build()))
                 .build();
     }
 

@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { map, Observable } from 'rxjs';
-import { Competitor, CompetitorRequest, PriceComparison, PriceObservation, PriceObservationRequest, PriceSimulation, PriceSimulationRequest } from '../../shared/models/dtos/competition.dto';
+import { Competitor, CompetitorRequest, FuelType, PriceComparison, PriceObservation, PriceObservationRequest, PriceSimulation, PriceSimulationRequest } from '../../shared/models/dtos/competition.dto';
 import { parseComparison, parseCompetitor, parseCompetitors, parsePriceObservation, parseSimulation } from '../../shared/helpers/statistics-contracts.helpers';
 import { decimalText } from '../../shared/helpers/sales-target.helpers';
 import { decimal, exactJson, dateRangeError } from '../../shared/helpers/sales-statistics.helpers';
