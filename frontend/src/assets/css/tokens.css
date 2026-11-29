@@ -1,4 +1,6 @@
 /* css/tokens.css · extraído de styles.css (paso 5, sin modificaciones) */
+/* Breakpoints (max-width): teléfono ≤ 640px, tablet ≤ 1024px, escritorio > 1024px.
+   Las media queries no aceptan variables CSS, por eso se escriben los valores literales. */
     /* ==========================================================================
        ATOMIC DESIGN SYSTEM · EDS BELLAVISTA (COLOMBIA)
        Sentido de pertenencia: Naranja Energía + Deep Petroleum Navy + Blanco Cerámico
@@ -54,7 +56,15 @@
       --semantic-green-strong: #047857;
       --semantic-amber-strong: #B45309;
       --semantic-red-strong: #B91C1C;
+      --semantic-red-strong-hover: #9D0F1B;  /* hover y active del botón destructivo sólido */
       --semantic-blue-strong: #1D4ED8;
+      --semantic-sky: #0EA5E9;           /* Punto de los recargos de horas extra */
+
+      /* Variación de combustible: faltante y sobrante, texto y barra */
+      --shortage: #BE123C;
+      --shortage-bar: #E11D48;
+      --surplus: #0369A1;
+      --surplus-bar: #0284C7;
 
       /* Jornada: tipos de celda de la rejilla de captura */
       --jr-cell-border: #CBD5E1;         /* Campo que se digita */
@@ -89,9 +99,37 @@
       --duration-normal: 320ms;
     }
 
-    /* Turnos: color del apoyo en la malla y en el personal del día (azul cielo, distinto del azul rey de caja) */
+    /* Turnos: tokens dedicados por familia (editables desde Configuración › Parámetros › Colores sin afectar botones ni alertas) */
     :root {
       --shift-support-subtle: #E0F2FE;
       --shift-support-strong: #0369A1;
       --shift-support: #0284C7;
+
+      --shift-dia: #FF6B00;
+      --shift-dia-subtle: #FFF2E8;
+      --shift-dia-strong: #C2410C;
+      --shift-dia-border: #FED7AA;
+
+      --shift-dia6: #F59E0B;
+      --shift-dia6-subtle: #FFFBEB;
+      --shift-dia6-strong: #B45309;
+      --shift-dia6-border: #FDE68A;
+
+      --shift-nueve-seis: #FF6B00;
+      --shift-nueve-seis-subtle: #FFFFFF;
+      --shift-nueve-seis-strong: #C2410C;
+      --shift-nueve-seis-border: #FF6B00;
+
+      --shift-noche: #0B192C;
+      --shift-noche-text: #F8FAFC;
+
+      --shift-apoyo: #0284C7;
+      --shift-apoyo-subtle: #E0F2FE;
+      --shift-apoyo-strong: #0369A1;
+      --shift-apoyo-border: #BAE6FD;
+
+      --shift-descanso: #64748B;
+      --shift-descanso-subtle: #F1F5F9;
+      --shift-descanso-strong: #64748B;
+      --shift-descanso-border: #E2E8F0;
     }

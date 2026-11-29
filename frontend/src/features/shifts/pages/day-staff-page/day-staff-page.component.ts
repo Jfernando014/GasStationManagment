@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { catchError, distinctUntilChanged, filter, of, switchMap, tap } from 'rxjs';
+import { Observable, catchError, distinctUntilChanged, filter, map, of, switchMap, tap } from 'rxjs';
 
 import { ActionButtonDirective } from '../../../../atomic-design/atoms/action-button/action-button.directive';
 import { AvatarComponent } from '../../../../atomic-design/atoms/avatar/avatar.component';
@@ -10,6 +10,8 @@ import { EmptyStateComponent } from '../../../../atomic-design/molecules/empty-s
 import { SidePanelComponent } from '../../../../atomic-design/organisms/side-panel/side-panel.component';
 import { DayStaffService } from '../../../../core/services/day-staff.service';
 import { JournalService } from '../../../../core/services/journal.service';
+import { JournalStepChangesService, StepDirtyHandler } from '../../../../core/services/journal-step-changes.service';
+import { ShiftHoursService } from '../../../../core/services/shift-hours.service';
 import { ShiftsScheduleService } from '../../../../core/services/shifts-schedule.service';
 import { getErrorMessage } from '../../../../shared/helpers/problem-details.helpers';
 import {
@@ -19,7 +21,8 @@ import {
   segmentOnOperationalDay,
   segmentsLabel
 } from '../../../../shared/helpers/shift-display.helpers';
-import { ShiftCode } from '../../../../shared/models/dtos/shift-catalog.dto';
+import { isCustomShiftCode } from '../../../../shared/helpers/support-hours.helpers';
+import { ShiftCode, ShiftScheduleSegment } from '../../../../shared/models/dtos/shift-catalog.dto';
 import {
   DayStaffNovelty,
   DayStaffStepResponse,
@@ -58,6 +61,8 @@ interface DayPerson {
   code: string;
   gridCode: string;
   changed: boolean;
+  /** Horas del turno que trabaja; no vienen para quien no trabaja. */
+  segments?: ShiftScheduleSegment[];
   hours: string;
   totalHours: number;
   roleLabel: string;
@@ -94,8 +99,15 @@ export class DayStaffPageComponent {
   private readonly dayStaffService = inject(DayStaffService);
   private readonly journalService = inject(JournalService);
   private readonly scheduleService = inject(ShiftsScheduleService);
+  private readonly shiftHours = inject(ShiftHoursService);
+  private readonly stepChangesService = inject(JournalStepChangesService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly noveltyForm = viewChild(NoveltyFormComponent);
+  private readonly dirtyHandler: StepDirtyHandler = {
+    hasUnsavedChanges: () => this.hasUnsavedChanges(),
+    saveBeforeExit: () => this.saveBeforeExit()
+  };
 
   /** La fecha sale de la jornada que abrió el backend; nunca se recalcula aquí. */
   readonly journal = toSignal(this.journalService.currentJournal$, { initialValue: null });
@@ -165,6 +177,7 @@ export class DayStaffPageComponent {
       code: m.workedCode,
       gridCode: m.gridCode,
       changed: m.workedCode !== m.gridCode,
+      segments: m.segments,
       hours: segmentsLabel(m.segments),
       totalHours: m.totalHours,
       roleLabel: m.dayRole === 'APOYO' ? 'Apoyo' : 'Titular',
@@ -172,7 +185,7 @@ export class DayStaffPageComponent {
       support: m.support,
       bars: m.segments.map((seg, i) => ({
         ...segmentOnOperationalDay(seg),
-        label: i === 0 ? `${m.workedCode} · ${segmentsLabel([seg])}` : segmentsLabel([seg])
+        label: i === 0 && !isCustomShiftCode(m.workedCode) ? `${m.workedCode} · ${segmentsLabel([seg])}` : segmentsLabel([seg])
       })),
       novelty: m.noveltyType === 'NONE' ? '' : NOVELTY_LABELS[m.noveltyType],
       noveltyReason: m.noveltyReason,
@@ -257,10 +270,56 @@ export class DayStaffPageComponent {
       .pipe(takeUntilDestroyed())
       .subscribe({ next: codes => this.catalog.set(codes), error: () => this.catalog.set([]) });
 
+    this.stepChangesService?.register(this.dirtyHandler);
     this.destroyRef.onDestroy(() => {
+      this.stepChangesService?.unregister(this.dirtyHandler);
       clearTimeout(this.toastTimer);
       clearTimeout(this.flashTimer);
     });
+  }
+
+  hasUnsavedChanges(): boolean {
+    if (!this.editable() || !this.panelOpen()) return false;
+    return Boolean(this.noveltyForm()?.form.dirty);
+  }
+
+  private saveBeforeExit(): Observable<boolean> {
+    const formComp = this.noveltyForm();
+    const date = this.date();
+    if (!this.panelOpen() || !formComp || !date) return of(true);
+    if (formComp.form.invalid) {
+      formComp.submit();
+      this.submitMessage.set('Completa los campos de la novedad o cierra el panel antes de salir.');
+      return of(false);
+    }
+    const raw = formComp.form.getRawValue();
+    const type = raw.type ?? 'REPLACEMENT';
+    const request: RegisterNoveltyRequest = {
+      type,
+      workerId: raw.workerId ?? '',
+      counterpartWorkerId: type === 'REPLACEMENT' || type === 'SWAP' ? raw.counterpartWorkerId : null,
+      shiftCode: type === 'SHIFT_CHANGE' || type === 'REPLACEMENT' ? raw.shiftCode : null,
+      exceptionalCoverage: raw.exceptionalCoverage,
+      reason: raw.reason.trim()
+    };
+    this.saving.set(true);
+    this.submitError.set(null);
+    this.submitMessage.set(null);
+    return this.dayStaffService.registerNovelty(date, request).pipe(
+      map(step => {
+        this.saving.set(false);
+        this.step.set(step);
+        this.closePanel();
+        this.showToast(`${NOVELTY_LABELS[request.type]} registrado`);
+        return true;
+      }),
+      catchError((error: unknown) => {
+        this.saving.set(false);
+        this.submitError.set(error);
+        this.submitMessage.set(getErrorMessage(error));
+        return of(false);
+      })
+    );
   }
 
   retry(): void {
@@ -392,6 +451,15 @@ export class DayStaffPageComponent {
       switchMap(() => of(true)),
       catchError(() => of(false))
     );
+  }
+
+  shiftText(code: string): string {
+    return this.shiftHours.text(code);
+  }
+
+  /** Un aviso o error del servidor, con las horas en lugar de los códigos de horarios personalizados. */
+  withHours(message: string): string {
+    return this.shiftHours.inText(message);
   }
 
   noveltyLabel(type: NoveltyType | 'NONE'): string {

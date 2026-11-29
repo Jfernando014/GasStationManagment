@@ -1,3 +1,4 @@
+import { ActionButtonDirective } from '../../../atomic-design/atoms/action-button/action-button.directive';
 import { Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -16,7 +17,7 @@ import { JsonPipe } from '@angular/common';
 import { PerformanceParametersComponent } from '../../performance/components/performance-parameters.component';
 
 /** Read-only projection of explicit stored parameters and planned assignments. Does not register individual goals. */
-@Component({ selector: 'app-scheduled-distribution', standalone: true, imports: [FormsModule, DistributionProfileFormComponent, StatisticsChartComponent, JsonPipe, PerformanceParametersComponent],
+@Component({ selector: 'app-scheduled-distribution', standalone: true, imports: [ActionButtonDirective, FormsModule, DistributionProfileFormComponent, StatisticsChartComponent, JsonPipe, PerformanceParametersComponent],
   template: `
     <app-distribution-profile-form (saved)="loadProfiles()" />
     <div class="goals-period-toolbar">
@@ -26,11 +27,11 @@ import { PerformanceParametersComponent } from '../../performance/components/per
           @for (profile of profiles(); track profile.id) { <option [value]="profile.id">{{ profile.profile.name }}</option> }
         </select>
       </label>
-      <button type="button" class="jr-btn jr-btn--sec" (click)="consult()" [disabled]="loading() || !profileId() || (!fuel() && !basket())">CALCULAR REPARTO</button>
+      <button type="button" appButton variant="secondary" size="sm" (click)="consult()" [disabled]="loading() || !profileId() || (!fuel() && !basket())">CALCULAR REPARTO</button>
     </div>
     @if (selectedProfile(); as profile) { <details><summary>Consultar parámetros persistidos del perfil seleccionado</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">{{ profile.profile | json }}</pre></details> }
     @if (error()) { <p class="goals-notice goals-error" role="alert">{{ error() }}</p> }
-    @if (profilesError()) { <p class="goals-notice goals-error" role="alert">No se pudieron consultar los perfiles: {{ profilesError() }}</p><button type="button" class="jr-btn jr-btn--sec" (click)="loadProfiles()">Reintentar perfiles</button> }
+    @if (profilesError()) { <p class="goals-notice goals-error" role="alert">No se pudieron consultar los perfiles: {{ profilesError() }}</p><button type="button" appButton variant="secondary" size="sm" (click)="loadProfiles()">Reintentar perfiles</button> }
     @if (!profilesLoading() && !profiles().length && !profilesError()) { <p class="goals-notice" role="status">Falta configuración: no hay perfiles de reparto registrados. No se aplican porcentajes predeterminados.</p> }
     @if (!fuel() || !basket()) { <p class="ps-nota">Presupuesto mensual: {{ !fuel() ? 'falta meta de combustible. ' : '' }}{{ !basket() ? 'falta meta de canastilla.' : '' }} La meta anual no se convierte automáticamente en mensual.</p> }
     @if (loading()) { <p role="status">Calculando con asignaciones persistidas…</p> }
@@ -38,12 +39,12 @@ import { PerformanceParametersComponent } from '../../performance/components/per
       <p class="ps-nota">Fuente de parámetros: {{ (fuelResult() ?? basketResult())?.parameterSource }}. Asignaciones: malla persistida, fechas de la hoja mensual.</p>
       @if (uncovered()) { <p class="goals-notice" role="status">Cobertura parcial: {{ uncovered() }} horas sin asignación. Revisa la malla antes de aprobar el reparto.</p> }
     }
-    <div class="rs-tabla-wrap"><table class="ps-tabla" aria-label="Cálculo de metas distribuidas">
+    <div class="rs-tabla-wrap"><table class="ps-tabla table-sticky-first table-cards" aria-label="Cálculo de metas distribuidas">
       <thead><tr><th>Vendedor</th><th class="num">% combustible</th><th class="num">Meta galones mes</th><th class="num">Meta canastilla mes (COP)</th><th>Aprobación individual mensual</th></tr></thead>
       <tbody>@for (row of rows(); track row.id) {
-        <tr><td>{{ row.name }}</td><td class="num">{{ format(row.share) }}{{ row.share === null ? '' : '%' }}</td><td class="num">{{ format(row.fuel) }}</td><td class="num">{{ format(row.basket) }}</td><td>
-          @if (row.fuel !== null) { <button type="button" class="jr-btn jr-btn--ghost" [disabled]="!!uncovered()" (click)="propose(row.id, row.fuel, 'FUEL_GALLONS')">Revisar meta de combustible</button> }
-          @if (row.basket !== null) { <button type="button" class="jr-btn jr-btn--ghost" [disabled]="!!uncovered()" (click)="propose(row.id, row.basket, 'BASKET_COP')">Revisar meta de canastilla</button> }
+        <tr><td class="tc-title">{{ row.name }}</td><td class="num" data-label="Participación combustible">{{ format(row.share) }}{{ row.share === null ? '' : '%' }}</td><td class="num" data-label="Meta combustible">{{ format(row.fuel) }}</td><td class="num" data-label="Meta canastilla">{{ format(row.basket) }}</td><td>
+          @if (row.fuel !== null) { <button type="button" appButton variant="ghost" size="sm" [disabled]="!!uncovered()" (click)="propose(row.id, row.fuel, 'FUEL_GALLONS')">Revisar meta de combustible</button> }
+          @if (row.basket !== null) { <button type="button" appButton variant="ghost" size="sm" [disabled]="!!uncovered()" (click)="propose(row.id, row.basket, 'BASKET_COP')">Revisar meta de canastilla</button> }
         </td></tr>
       } @empty { <tr><td colspan="5">Selecciona un perfil y calcula el reparto con las metas mensuales disponibles.</td></tr> }</tbody>
       <tfoot><tr><td>Estación</td><td>—</td><td class="num">{{ format(fuelResult()?.monthlyTotal?.official ?? null) }}</td><td class="num">{{ format(basketResult()?.monthlyTotal?.official ?? null) }}</td><td></td></tr></tfoot>
@@ -54,7 +55,7 @@ import { PerformanceParametersComponent } from '../../performance/components/per
       <app-performance-parameters [from]="window.from" [to]="window.to" [measure]="proposed.measure" [proposedTarget]="proposed" />
     } }
     @if (fuelResult() || basketResult()) {
-      <button type="button" class="jr-btn jr-btn--sec" [disabled]="exporting()" (click)="export()">EXPORTAR REPARTO (.xlsx)</button>
+      <button type="button" appButton variant="secondary" size="sm" [disabled]="exporting()" (click)="export()">EXPORTAR REPARTO (.xlsx)</button>
       <label class="ps-campo">Gráfica de reparto<select name="distributionChartMeasure" [ngModel]="chartMeasure()" (ngModelChange)="chartMeasure.set($event)"><option value="fuel">Combustibles · galones</option><option value="basket">Canastilla · COP</option></select></label>
       <app-statistics-chart [series]="chartSeries()" kind="bars" [unit]="chartMeasure() === 'fuel' ? 'gal' : 'COP'" sourceLabel="Proyección · perfil aprobado y malla persistida" [showIndicators]="false" description="Reparto mensual por vendedor; no acredita asistencia" />
     }

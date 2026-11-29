@@ -7,7 +7,7 @@ import java.util.List;
  * Internal integration port for verified, versioned performance parameters. Implementations must use
  * public producer contracts, preserve provenance and operational dates, and never infer past periods
  * from today's catalog. Empty lists mean unavailable parameters, not zero targets or identity factors.
- * Production uses explicitly registered revisions; no commercial parameters are installed by default.
+ * Approved revisions and calculated public-contract values retain distinct provenance.
  */
 @FunctionalInterface
 public interface SellerPerformanceParameterSource {

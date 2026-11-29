@@ -94,7 +94,7 @@ export class DailyDownloadsComponent implements OnChanges {
       case 'variacion':
         return this.atrService.downloadVariation(this.atrDate);
       case 'complemento':
-        return this.atrService.downloadComplementSpreadsheet(this.atrDate);
+        return this.atrService.downloadDominusComplement(this.atrDate);
       default:
         return null;
     }

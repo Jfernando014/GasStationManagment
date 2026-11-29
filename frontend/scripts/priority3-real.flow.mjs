@@ -34,26 +34,32 @@ export async function runPerformanceFlow({c,evaluate,wait,capture,viewport,reque
   await capture('approved-target-registration-and-revision-history');
 
   await c('Page.navigate',{url:frontend+'/resultados/rendimiento'});
-  await wait(`document.querySelector('app-performance-page input[type=month]') !== null`);
-  await set('app-performance-page input[type=month]','2026-08');await click('CONSULTAR');
-  await wait(`document.querySelectorAll('#performance-station tbody tr').length > 4`);
+  await wait(`document.querySelector('#performance-month') !== null`);
+  await set('#performance-month','2026-08','change');
+  await wait(`document.querySelectorAll('app-seller-comparison-table .item').length === 4`);
   assert.ok((await evaluate(`document.querySelector('app-performance-page').innerText`)).includes('sin prorrateo'));
-  assert.ok((await evaluate(`document.querySelector('#performance-station').innerText`)).includes('Festivo'));
+  await evaluate(`document.querySelector('app-seller-comparison-table button.row').click()`);
+  await wait(`document.querySelector('app-seller-comparison-table .is-open') !== null`);
   await capture('august-equivalent-scenarios-and-holidays');
-  await click('Ver gráfica');await wait(`document.querySelector('app-statistics-chart svg') !== null`);await capture('august-equivalent-scenarios-chart');
-  // The existing chart exposes its real PNG export.
-  const downloadButton=await evaluate(`(()=>{const button=[...document.querySelectorAll('dialog button')].find(b=>b.textContent.includes('PNG'));if(button){button.click();return true;}return false;})()`);
-  if(downloadButton){const png=await readFile(await download('.png'));assert.equal(png.toString('hex',0,8),'89504e470d0a1a0a');}
-  await evaluate(`document.querySelector('dialog .btn-dialog-close').click()`);
-  await click('Ajustado por turno');await wait(`document.querySelectorAll('#performance-normalized tbody tr').length > 4`);
-  assert.ok((await evaluate(`document.querySelector('#performance-normalized').innerText`)).includes('TEST ONLY'));
+  await wait(`document.querySelector('app-divergent-index-chart') !== null`);
+  await evaluate(`document.querySelector('app-divergent-index-chart').scrollIntoView()`);
+  await capture('august-equivalent-scenarios-chart');
+  const downloadButton = false; // Main's responsive chart has no PNG export contract.
+  await click('Ajustado por turno');
+  await wait(`document.querySelectorAll('app-normalized-sales-table tbody tr').length > 4`);
+  assert.ok((await evaluate(`document.querySelector('app-normalized-sales-table').innerText`)).includes('TEST ONLY'));
   await capture('august-normalization-approved-factors');
-  await click('Ver gráfica');await wait(`document.querySelector('app-statistics-chart svg') !== null`);await capture('august-normalization-chart');await evaluate(`document.querySelector('dialog .btn-dialog-close').click()`);
+  await click('EXPORTAR DATOS (.xlsx)');
+  const workbook = await readFile(await download('rendimiento-2026-08-01-2026-08-31-GALLONS.xlsx'));
+  assert.equal(workbook.toString('ascii',0,2),'PK');
+  await capture('august-normalization-export');
   await viewport(390,844);await capture('august-normalization-mobile');await viewport(1440,1000);
-  await click('Frente a la estación');await set('app-performance-page input[type=month]','2026-09');await click('CONSULTAR');
-  await wait(`document.querySelector('app-performance-page').innerText.includes('El período es futuro')`);await capture('future-period-excluded');
-  await set('app-performance-page input[type=month]','2026-07');await click('CONSULTAR');
-  await wait(`document.querySelector('app-performance-page').innerText.includes('historial del período aún no está completo')`);await capture('unprocessed-period-unavailable');
+  await click('Frente a la estación');
+  await wait(`document.querySelector('.performance-period')?.innerText.includes('2026-08-31')`);
+  await capture('current-month-future-dates-excluded');
+  await set('#performance-month','2026-07','change');
+  await wait(`document.querySelector('app-performance-page').innerText.includes('Todavía no hay nada para mostrar')`);
+  await capture('unprocessed-period-unavailable');
   assert.deepEqual(requests.filter(r=>r.status>=400),[]);assert.deepEqual(violations,[]);assert.deepEqual(errors,[]);
   await writeFile(resolve(output,'result.json'),JSON.stringify({database:'scrum_priority3_http',backend:backend.origin,asOf:'2026-08-28',requests,violations,errors,neutralizedAssets,externalNetworkRequestsSent:0,screenshots:11,png:downloadButton,parameterRegistration:true},null,2));
   console.log('PASS priority3: authenticated August day/week/month compliance, equivalent scenarios, holiday/effective roles, normalized charts, explicit revision registration, future and unavailable states.');

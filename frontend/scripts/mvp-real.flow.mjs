@@ -58,14 +58,14 @@ export async function runMvpFlow({ c, evaluate, wait, capture, viewport, request
   await wait(`document.querySelector('app-scheduled-distribution app-performance-parameters')?.innerText.includes('Revisión aprobada registrada')`);
   await capture('goals-persisted-distribution');
   await click('Cumplimiento'); await click('Día');
-  await fill('#panel-cumplimiento input[type=date]', '2026-10-24'); await click('CONSULTAR',`document.querySelector('#panel-cumplimiento')`);
+  await fill('#goals-panel-cumplimiento input[type=date]', '2026-10-24'); await click('CONSULTAR',`document.querySelector('#goals-panel-cumplimiento')`);
   await wait(`document.querySelectorAll('.compliance-seller').length === 2`);
   await click('EXPORTAR CUMPLIMIENTO (.xlsx)'); await save('cumplimiento-2026-10-24-2026-10-24-GALLONS.xlsx','browser-compliance.xlsx');
   await capture('compliance-day-real');
 
   await c('Page.navigate', { url: frontend+'/resultados/rendimiento?date=2026-10-24' });
   await wait(`document.querySelector('app-performance-page .performance-period') !== null`);
-  assert.ok((await evaluate(`document.querySelector('app-performance-page').innerText`)).includes('12,345'));
+  assert.ok((await evaluate(`document.querySelector('app-performance-page').innerText`)).includes('12,35'));
   await click('EXPORTAR DATOS (.xlsx)'); await save('rendimiento-2026-10-24-2026-10-24-GALLONS.xlsx','browser-performance.xlsx');
   await click('Ver descuadres y productos registrados del día');
   await wait(`document.querySelector('app-daily-recorded-closes')?.innerText.includes('TEST ONLY recorded additive')`);
@@ -75,7 +75,7 @@ export async function runMvpFlow({ c, evaluate, wait, capture, viewport, request
   await click('Consultar incentivos reales de aditivos');
   await wait(`document.querySelector('app-monthly-earned-incentives app-vendor-incentives-table') !== null`);
   assert.ok((await evaluate(`document.querySelector('app-monthly-earned-incentives').innerText`)).includes('2.000'));
-  await evaluate(`(()=>{const select=document.querySelector('.performance-selection select');select.value=select.options[1].value;select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await evaluate(`(()=>{const select=document.querySelector('select[name=historyWorker]');select.value=select.options[1].value;select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await click('Ver turnos, promedios y venta máxima históricos');
   await wait(`document.querySelector('app-worker-profile-performance-table') !== null`);
   await capture('performance-recorded-day-and-incentives');

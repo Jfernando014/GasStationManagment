@@ -1,19 +1,14 @@
 <div class="inv-subview active home-page">
-  <div class="subview-breadcrumb">INVENTARIO <span class="bc-sep">/</span> PANEL DE INVENTARIO</div>
-
-  <header class="inv-header-bar">
-    <div class="inv-header-left">
-      <span class="inv-header-title">
-        Panel de inventario
-        <span class="inv-header-badge">HU-7 · HU-29</span>
-      </span>
-      <span class="inv-header-sub">Existencias por combustible y tanque desde la última medición registrada.</span>
+  <header class="cf-cabecera">
+    <div class="jr-paso-cabecera">
+      <h1>Panel principal</h1>
+      <p>Existencias por combustible y tanque desde la última medición registrada.</p>
     </div>
-    <div class="inv-header-actions">
-      <button class="btn-flat-secondary" type="button" [disabled]="loading()" (click)="loadHome()">
+    <div class="cf-acciones">
+      <button appButton variant="secondary" size="sm" type="button" [disabled]="loading()" (click)="loadHome()">
         {{ loading() ? 'Actualizando…' : 'Actualizar' }}
       </button>
-      <a class="btn-solid-primary" routerLink="/alertas">
+      <a appButton variant="primary" size="sm" routerLink="/alertas">
         Bandeja de alertas
         @if (pendingAlerts() > 0) {
           <span class="alert-counter-badge">{{ pendingAlerts() > 99 ? '99+' : pendingAlerts() }}</span>
@@ -47,9 +42,9 @@
             </div>
           </div>
         </div>
-        <a class="btn-solid-primary" routerLink="/alertas">Ver bandeja</a>
+        <a appButton variant="primary" size="sm" routerLink="/alertas">Ver bandeja</a>
       </div>
-    } @else {
+    } @else if (!optimalBannerDismissed()) {
       <div class="optimal-alert-banner">
         <div class="alert-card-left">
           <span class="optimal-icon-square-box" aria-hidden="true">
@@ -62,7 +57,15 @@
             <div class="alert-description-text">Ningún combustible está por debajo de los umbrales de autonomía.</div>
           </div>
         </div>
-        <a class="btn-flat-secondary" routerLink="/alertas">Ver bandeja</a>
+        <div class="optimal-banner-actions">
+          <a appButton variant="secondary" size="sm" routerLink="/alertas">Ver bandeja</a>
+          <button
+            type="button"
+            class="optimal-banner-close"
+            aria-label="Ocultar aviso de operación estable"
+            title="Ocultar aviso"
+            (click)="dismissOptimalBanner()">✕</button>
+        </div>
       </div>
     }
 
@@ -86,7 +89,7 @@
       <div class="kpi-tile-box">
         <div class="kpi-tile-top">
           <span class="kpi-tile-name">Alertas pendientes</span>
-          <span class="state-pill-tag critical">Campana</span>
+          <app-tag variant="red">Campana</app-tag>
         </div>
         <div class="kpi-figure-lead tnum">{{ pendingAlerts() }}</div>
         <div class="kpi-figure-foot">Activas o leídas sin atender</div>
@@ -101,19 +104,9 @@
       </div>
     </div>
 
-    <div class="jr-tabs" role="tablist" aria-label="Vistas del inventario">
-      <button type="button" class="jr-tab" role="tab" [attr.aria-selected]="tab() === 'resumen'"
-        [class.is-activa]="tab() === 'resumen'" (click)="changeTab('resumen')">
-        <span class="jr-tab-punto jr-tab-punto--ok"></span>
-        Resumen
-      </button>
-      <button type="button" class="jr-tab" role="tab" [attr.aria-selected]="tab() === 'control'"
-        [class.is-activa]="tab() === 'control'" (click)="changeTab('control')">
-        <span class="jr-tab-punto jr-tab-punto--aviso"></span>
-        Control del día
-      </button>
-    </div>
+    <app-tabs idPrefix="home" label="Vistas del inventario" [tabs]="tabs" [active]="tab()" (activeChange)="changeTab($any($event))" />
 
+    <div role="tabpanel" id="home-panel-resumen" aria-labelledby="home-tab-resumen" [hidden]="tab() !== 'resumen'">
     @if (tab() === 'resumen') {
       <section class="home-section">
         <div class="section-headline-bar">
@@ -128,7 +121,7 @@
                   <span class="home-fuel-dot" [style.background]="fuelColors[fuel.fuelType]"></span>
                   {{ fuelLabels[fuel.fuelType] }}
                 </span>
-                <span [class]="'state-pill-tag ' + levelTone(fuel.alertLevel)">{{ levelLabel(fuel.alertLevel) }}</span>
+                <app-tag [variant]="levelTone(fuel.alertLevel)">{{ levelLabel(fuel.alertLevel) }}</app-tag>
               </div>
               <div class="home-fuel-figures">
                 <span class="tnum">{{ formatGallons(fuel.currentGallons) }}</span>
@@ -140,9 +133,9 @@
               </div>
               <div class="home-fuel-foot">
                 <span>{{ formatPercent(fuel.percentage) }} de la capacidad</span>
-                <span [class]="'state-pill-tag ' + (fuel.complete ? 'optimal' : 'warning')">
+                <app-tag [variant]="(fuel.complete ? 'green' : 'amber')">
                   {{ fuel.complete ? 'Medición completa' : 'Medición incompleta' }}
-                </span>
+                </app-tag>
               </div>
             </article>
           } @empty {
@@ -158,34 +151,112 @@
       </section>
 
       <section class="home-section">
-        <div class="section-headline-bar">
-          <span class="headline-main-txt">Tanques</span>
-          <span class="headline-sub-txt">{{ measuredTanks() }} de {{ totalTanks() }} con medición.</span>
+        <div class="section-headline-bar home-tanks-headline">
+          <div>
+            <span class="headline-main-txt">Infraestructura de Almacenamiento ({{ totalTanks() }} Tanques Subterráneos)</span>
+            <p class="headline-sub-txt">Último estado registrado por medición con vara y tabla de aforo ({{ measuredTanks() }} de {{ totalTanks() }} medidos).</p>
+          </div>
+          <div class="home-tanks-header-actions">
+            <a appButton variant="secondary" size="sm" routerLink="/configuracion/tanques" class="home-tanks-config-btn">
+              Gestionar tanques
+            </a>
+            @if (data.tanks.length > 0) {
+              <button type="button" appButton variant="secondary" size="sm" (click)="openReceptionModal()">
+                + Nueva Consignación
+              </button>
+            }
+          </div>
         </div>
-        <div class="home-grid">
+        <div class="tanks-battery-grid">
           @for (tank of data.tanks; track tank.tankId) {
-            <article class="inv-card home-tank-card">
-              <div class="inv-card-title">
-                <span>{{ tank.tankCode }} <small class="home-muted">{{ fuelLabels[tank.fuelType] }}</small></span>
-                <span [class]="'state-pill-tag ' + levelTone(tank.alertLevel)">{{ levelLabel(tank.alertLevel) }}</span>
-              </div>
-              @if (tank.gallons === null) {
-                <p class="home-muted">Sin medición registrada.</p>
-              } @else {
-                <div class="home-tank-figures">
-                  <div><span class="home-label">Altura</span><b class="tnum">{{ tank.heightCm }} cm</b></div>
-                  <div><span class="home-label">Galones</span><b class="tnum">{{ formatGallons(tank.gallons) }}</b></div>
-                  <div><span class="home-label">Capacidad</span><b class="tnum">{{ formatGallons(tank.capacityGallons) }}</b></div>
-                  <div><span class="home-label">Medido</span><b>{{ tank.measuredOn ? formatShortDate(tank.measuredOn) : '—' }}</b></div>
+            <article class="tank-monitoring-card"
+              [class.tank-card-critical]="tank.alertLevel === 'CRITICAL'"
+              [class.tank-card-warning]="tank.alertLevel === 'WARNING'">
+              @if (tank.alertLevel === 'CRITICAL' || tank.alertLevel === 'WARNING') {
+                <div class="tank-alert-badge-pill" [class.critical]="tank.alertLevel === 'CRITICAL'"
+                  [class.warning]="tank.alertLevel === 'WARNING'">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
+                  </svg>
+                  <span>
+                    {{ tank.alertLevel === 'CRITICAL' ? 'RESERVA CRÍTICA:' : 'NIVEL EN ADVERTENCIA:' }}
+                    {{ tank.gallons !== null ? formatGallons(tank.gallons) + ' Gal (' + formatPercent(tank.percentage) + ')' : 'Revisar inventario' }}
+                  </span>
                 </div>
-                <div class="alert-bar-track">
-                  <div class="alert-bar-fill" [style.width.%]="tank.percentage ?? 0"
-                    [style.background]="fuelColors[tank.fuelType]"></div>
-                </div>
-                @if (tank.measuredAt) {
-                  <span class="home-muted">Registrado el {{ formatDateTime(tank.measuredAt) }}</span>
-                }
               }
+
+              <div class="tank-card-header">
+                <div>
+                  <div class="tank-id-title">{{ tankDisplayTitle(tank) }}</div>
+                  <div class="tank-type-sub" [style.color]="fuelColors[tank.fuelType]">{{ fuelLabels[tank.fuelType] }}</div>
+                </div>
+                <app-tag [variant]="levelTone(tank.alertLevel)">{{ tankStatusLabel(tank.alertLevel) }}</app-tag>
+              </div>
+
+              <div class="gauge-module-row">
+                <button
+                  type="button"
+                  class="vertical-tank-cylinder tank-cylinder-trigger"
+                  [attr.aria-label]="'Medir regla en ' + tank.tankCode"
+                  title="Registrar medición con vara"
+                  (click)="openMeasureModal(tank)">
+                  <div class="tank-volume-fill" [ngClass]="tankFillClass(tank)"
+                    [style.height.%]="clampedPercent(tank.percentage)"></div>
+                </button>
+
+                <div class="tank-data-stack">
+                  @if (tank.gallons === null) {
+                    <div class="data-row-line">
+                      <span class="data-row-lbl">Actual Neto:</span>
+                      <span class="data-row-amt home-muted">Sin medición</span>
+                    </div>
+                    <div class="data-row-line">
+                      <span class="data-row-lbl">Capacidad:</span>
+                      <span class="data-row-amt tnum">{{ formatGallons(tank.capacityGallons) }} Gal</span>
+                    </div>
+                  } @else {
+                    <div class="data-row-line">
+                      <span class="data-row-lbl">Actual Neto:</span>
+                      <span class="data-row-amt tnum" [class.home-negative]="tank.alertLevel === 'CRITICAL'">
+                        {{ formatGallons(tank.gallons) }} Gal
+                        <span class="kpi-calc-badge">{{ tank.heightCm }} cm</span>
+                      </span>
+                    </div>
+                    <div class="data-row-line">
+                      <span class="data-row-lbl">Capacidad:</span>
+                      <span class="data-row-amt tnum">{{ formatGallons(tank.capacityGallons) }} Gal</span>
+                    </div>
+                    <div class="data-row-line">
+                      <span class="data-row-lbl">Cupo / Ullage:</span>
+                      <span class="data-row-amt tnum tank-ullage-amt">{{ formatGallons(tankUllage(tank)) }} Gal</span>
+                    </div>
+                    <div class="data-row-line">
+                      <span class="data-row-lbl">Medido:</span>
+                      <span class="data-row-amt home-muted">{{ tank.measuredOn ? formatShortDate(tank.measuredOn) : '—' }}</span>
+                    </div>
+                  }
+                </div>
+              </div>
+
+              <div class="tank-card-bottom">
+                <span class="availability-label">
+                  Nivel:
+                  <strong class="tnum" [style.color]="tank.alertLevel === 'CRITICAL' ? 'var(--semantic-red)' : fuelColors[tank.fuelType]">
+                    {{ formatPercent(tank.percentage) }}
+                  </strong>
+                </span>
+                <div class="tank-card-actions">
+                  @if (tank.alertLevel === 'CRITICAL' || tank.alertLevel === 'WARNING') {
+                    <button type="button" appButton variant="primary" size="sm" class="btn-tank-action" (click)="openReceptionModal(tank)">
+                      Reabastecer
+                    </button>
+                  }
+                  <button type="button" appButton variant="secondary" size="sm" class="btn-tank-action"
+                    (click)="openMeasureModal(tank)">
+                    Medir Regla
+                  </button>
+                </div>
+              </div>
             </article>
           } @empty {
             <app-empty-state heading="Sin tanques"
@@ -199,18 +270,21 @@
           }
         </div>
       </section>
-    } @else {
+    }
+    </div>
+    <div role="tabpanel" id="home-panel-control" aria-labelledby="home-tab-control" [hidden]="tab() !== 'control'">
+    @if (tab() === 'control') {
       <section class="inv-filter-toolbar">
         <div class="filter-item-group">
           <label class="filter-item-label" for="control-date">Fecha del diario</label>
           <input id="control-date" class="flat-input" type="date" [value]="controlDate()"
             (change)="onControlDateChange($event)" />
         </div>
-        <button class="btn-action-primary" type="button" [disabled]="controlLoading()" (click)="loadControl()">
+        <button appButton variant="primary" size="sm" type="button" [disabled]="controlLoading()" (click)="loadControl()">
           {{ controlLoading() ? 'Consultando…' : 'Consultar' }}
         </button>
         @if (control(); as controlData) {
-          <span class="state-pill-tag optimal">{{ formatShortDate(controlData.journalDate) }}</span>
+          <app-tag variant="green">{{ formatShortDate(controlData.journalDate) }}</app-tag>
         }
       </section>
 
@@ -224,8 +298,8 @@
             <span class="headline-main-txt">Combustibles</span>
             <span class="headline-sub-txt">Variación y autonomía del {{ formatShortDate(controlData.journalDate) }}.</span>
           </div>
-          <div class="inv-table-wrapper">
-            <table class="inv-table">
+          <div class="inv-table-wrapper table-scroll-x">
+            <table class="inv-table table-sticky-first">
               <thead>
                 <tr>
                   <th>Combustible</th>
@@ -257,9 +331,9 @@
                     </td>
                     <td class="right tnum">{{ formatDays(fuel.autonomy.autonomyDays) }}</td>
                     <td>
-                      <span [class]="'state-pill-tag ' + levelTone(fuel.autonomy.level)">
+                      <app-tag [variant]="levelTone(fuel.autonomy.level)">
                         {{ autonomyLabel(fuel.autonomy.status, fuel.autonomy.level) }}
-                      </span>
+                      </app-tag>
                     </td>
                     <td>{{ fuel.estimatedDepletionDate ? formatShortDate(fuel.estimatedDepletionDate) : '—' }}</td>
                   </tr>
@@ -276,8 +350,8 @@
             <span class="headline-main-txt">Lubricantes y aditivos</span>
             <span class="headline-sub-txt">Unidades vendidas y existencia de cierre.</span>
           </div>
-          <div class="inv-table-wrapper">
-            <table class="inv-table">
+          <div class="inv-table-wrapper table-scroll-x">
+            <table class="inv-table table-sticky-first">
               <thead>
                 <tr>
                   <th>Código</th>
@@ -299,9 +373,9 @@
                     <td class="right tnum">{{ product.officeStock }}</td>
                     <td class="right tnum">{{ product.counterStock }}</td>
                     <td>
-                      <span [class]="'state-pill-tag ' + productStatusTone(product)">
+                      <app-tag [variant]="productStatusTone(product)">
                         {{ productStatusLabel(product) }}
-                      </span>
+                      </app-tag>
                     </td>
                   </tr>
                 } @empty {
@@ -313,5 +387,152 @@
         </section>
       }
     }
+    </div>
+  }
+
+  <div class="apple-toast-banner" [class.visible]="toastVisible()" role="status" aria-live="polite">
+    <span class="toast-check">✓</span> {{ toastText() }}
+  </div>
+
+  @if (measureTarget(); as target) {
+    <div
+      class="home-modal-backdrop"
+      role="presentation"
+      tabindex="-1"
+      (click)="closeMeasureModal()"
+      (keydown.escape)="closeMeasureModal()">
+      <div
+        class="home-modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="measureModalTitle"
+        tabindex="-1"
+        (click)="$event.stopPropagation()"
+        (keydown)="$event.stopPropagation()">
+        <div class="home-modal-header">
+          <div>
+            <h2 id="measureModalTitle">Medir regla · {{ tankDisplayTitle(target) }}</h2>
+            <p>{{ fuelLabels[target.fuelType] }} · Capacidad {{ formatGallons(target.capacityGallons) }} Gal</p>
+          </div>
+          <button type="button" appButton variant="ghost" size="sm" [icon]="true" aria-label="Cerrar" (click)="closeMeasureModal()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg></button>
+        </div>
+
+        @if (measureError(); as err) {
+          <div class="alert-box-danger" role="alert">{{ err }}</div>
+        }
+
+        <div class="home-modal-body">
+          <label class="home-modal-field">
+            <span>Fecha de medición</span>
+            <input type="date" class="flat-input" [ngModel]="measureDate()" (ngModelChange)="measureDate.set($event)" />
+          </label>
+          <label class="home-modal-field">
+            <span>Altura medida con vara (cm)</span>
+            <input
+              type="number"
+              step="0.1"
+              min="0"
+              class="flat-input tnum"
+              [ngModel]="measureHeightText()"
+              (ngModelChange)="onMeasureHeightInput($event)"
+              placeholder="Ej. 116.5" />
+          </label>
+
+          @if (measurePreviewGallons() !== null) {
+            <div class="measure-preview-pill">
+              <span>Equivalente por tabla de aforo:</span>
+              <strong class="tnum">{{ formatGallons(measurePreviewGallons()) }} Gal</strong>
+            </div>
+          }
+        </div>
+
+        <div class="home-modal-actions">
+          <button type="button" appButton variant="secondary" size="sm" [disabled]="savingMeasure()" (click)="closeMeasureModal()">Cancelar</button>
+          <button type="button" appButton variant="primary" size="sm" [disabled]="savingMeasure()" (click)="saveQuickMeasurement()">
+            {{ savingMeasure() ? 'Guardando…' : 'Guardar medición' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (receptionModalOpen()) {
+    <div
+      class="home-modal-backdrop"
+      role="presentation"
+      tabindex="-1"
+      (click)="closeReceptionModal()"
+      (keydown.escape)="closeReceptionModal()">
+      <div
+        class="home-modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="receptionModalTitle"
+        tabindex="-1"
+        (click)="$event.stopPropagation()"
+        (keydown)="$event.stopPropagation()">
+        <div class="home-modal-header">
+          <div>
+            <h2 id="receptionModalTitle">Registrar consignación de combustible</h2>
+            <p>Ingreso directo por cisterna al compartimiento seleccionado.</p>
+          </div>
+          <button type="button" appButton variant="ghost" size="sm" [icon]="true" aria-label="Cerrar" (click)="closeReceptionModal()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg></button>
+        </div>
+
+        @if (receptionError(); as err) {
+          <div class="alert-box-danger" role="alert">{{ err }}</div>
+        }
+
+        <div class="home-modal-body">
+          <label class="home-modal-field">
+            <span>Tanque destino</span>
+            <select class="flat-select" [ngModel]="receptionTankId()" (ngModelChange)="receptionTankId.set(+$event)">
+              @for (tank of home()?.tanks ?? []; track tank.tankId) {
+                <option [value]="tank.tankId">{{ tankDisplayTitle(tank) }} · {{ fuelLabels[tank.fuelType] }}</option>
+              }
+            </select>
+          </label>
+          @if (selectedReceptionTank(); as sel) {
+            @if (tankUllage(sel) !== null) {
+              <div class="measure-preview-pill">
+                <span>Cupo disponible estimado:</span>
+                <strong class="tnum">{{ formatGallons(tankUllage(sel)) }} Gal</strong>
+              </div>
+            }
+          }
+          <label class="home-modal-field">
+            <span>Fecha de descargue</span>
+            <input type="date" class="flat-input" [ngModel]="receptionDate()" (ngModelChange)="receptionDate.set($event)" />
+          </label>
+          <label class="home-modal-field">
+            <span>Galones recibidos</span>
+            <input
+              type="number"
+              step="0.01"
+              min="0.01"
+              class="flat-input tnum"
+              [ngModel]="receptionGallonsText()"
+              (ngModelChange)="onReceptionGallonsInput($event)"
+              placeholder="Ej. 1500" />
+          </label>
+          <label class="home-modal-field">
+            <span>Proveedor</span>
+            <input
+              type="text"
+              class="flat-input"
+              [ngModel]="receptionSupplier()"
+              (ngModelChange)="receptionSupplier.set($event)"
+              placeholder="Ej. Terpel S.A." />
+          </label>
+        </div>
+
+        <div class="home-modal-actions">
+          <button type="button" appButton variant="secondary" size="sm" [disabled]="savingReception()" (click)="closeReceptionModal()">Cancelar</button>
+          <button type="button" appButton variant="primary" size="sm" [disabled]="savingReception()" (click)="submitReception()">
+            {{ savingReception() ? 'Registrando…' : 'Registrar consignación' }}
+          </button>
+        </div>
+      </div>
+    </div>
   }
 </div>

@@ -1,8 +1,7 @@
 <div class="receptions-page">
   <header class="receptions-header">
     <div>
-      <div class="receptions-breadcrumb">Configuración <span>/</span> Recepciones</div>
-      <h1>Recepciones de combustible</h1>
+      <h1>Recepciones</h1>
       <p>Combustible que llega a cada tanque, con su proveedor y su fecha.</p>
     </div>
   </header>
@@ -91,7 +90,7 @@
     }
 
     <div class="receptions-actions">
-      <button class="jr-btn jr-btn--pri" type="button" [disabled]="saving()" (click)="save()">
+      <button appButton variant="primary" size="sm" type="button" [disabled]="saving()" (click)="save()">
         {{ saving() ? 'Guardando…' : 'Registrar recepción' }}
       </button>
     </div>
@@ -136,13 +135,13 @@
         <input type="date" [ngModel]="filters().to ?? ''" (ngModelChange)="onDateFilter('to', $event)">
       </label>
 
-      <button class="jr-btn jr-btn--sec jr-btn--sm" type="button" (click)="clearFilters()">Limpiar filtros</button>
+      <button appButton variant="secondary" size="sm" type="button" (click)="clearFilters()">Limpiar filtros</button>
     </div>
 
     @if (loadError(); as message) {
       <div class="receptions-alert" role="alert">
         <span>{{ message }}</span>
-        <button class="jr-btn jr-btn--sec jr-btn--sm" type="button" (click)="load()">Reintentar</button>
+        <button appButton variant="secondary" size="sm" type="button" (click)="load()">Reintentar</button>
       </div>
     } @else if (loading()) {
       <p class="receptions-empty" aria-live="polite">Cargando recepciones…</p>
@@ -156,7 +155,7 @@
       </p>
     } @else {
       <div class="receptions-table-scroll">
-        <table class="receptions-table">
+        <table class="receptions-table table-sticky-first table-cards">
           <thead>
             <tr>
               <th>Fecha</th>
@@ -169,11 +168,11 @@
           <tbody>
             @for (reception of receptions(); track reception.id) {
               <tr>
-                <td class="tnum">{{ reception.receptionDate }}</td>
-                <td>{{ tankName(reception.tankId) }}</td>
-                <td>{{ reception.supplier }}</td>
-                <td class="num tnum"><b>{{ formatGallons(reception.gallons) }}</b></td>
-                <td class="tnum">{{ reception.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+                <td class="tnum" data-label="Fecha">{{ reception.receptionDate }}</td>
+                <td class="tc-title"><strong>{{ tankName(reception.tankId) }}</strong></td>
+                <td data-label="Proveedor">{{ reception.supplier }}</td>
+                <td class="num tnum" data-label="Galones"><b>{{ formatGallons(reception.gallons) }}</b></td>
+                <td class="tnum" data-label="Registrada">{{ reception.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
               </tr>
             }
           </tbody>

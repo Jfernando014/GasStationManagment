@@ -12,14 +12,14 @@ import { DownloadedFile } from '../../../shared/models/daily-download.model';
 describe('DailyDownloadsComponent', () => {
   const objFile: DownloadedFile = { fileName: 'planilla-ventas-2026-10-24.xlsx', content: new Blob(['x']) };
   let atrFixture: ComponentFixture<DailyDownloadsComponent>;
-  let atrService: { downloadSalesSheet: ReturnType<typeof vi.fn>; downloadLubricantsAndMisc: ReturnType<typeof vi.fn>; downloadVariation: ReturnType<typeof vi.fn>; downloadComplementSpreadsheet: ReturnType<typeof vi.fn> };
+  let atrService: { downloadSalesSheet: ReturnType<typeof vi.fn>; downloadLubricantsAndMisc: ReturnType<typeof vi.fn>; downloadVariation: ReturnType<typeof vi.fn>; downloadDominusComplement: ReturnType<typeof vi.fn> };
 
   const rows = (): HTMLElement[] => Array.from(atrFixture.nativeElement.querySelectorAll('.jr-p6-descarga'));
   const button = (prmIndex: number): HTMLButtonElement => rows()[prmIndex].querySelector('button') as HTMLButtonElement;
   const text = (): string => atrFixture.nativeElement.textContent as string;
 
   beforeEach(async () => {
-    atrService = { downloadSalesSheet: vi.fn(), downloadLubricantsAndMisc: vi.fn(), downloadVariation: vi.fn(), downloadComplementSpreadsheet: vi.fn() };
+    atrService = { downloadSalesSheet: vi.fn(), downloadLubricantsAndMisc: vi.fn(), downloadVariation: vi.fn(), downloadDominusComplement: vi.fn() };
     URL.createObjectURL = vi.fn(() => 'blob:test');
     URL.revokeObjectURL = vi.fn();
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
@@ -75,6 +75,28 @@ describe('DailyDownloadsComponent', () => {
     expect(text()).toContain('LUBRICANTES Y VARIOS descargado');
   });
 
+  it('downloads VARIACIÓN from the reports module', () => {
+    atrService.downloadVariation.mockReturnValue(of(objFile));
+
+    button(3).click();
+    atrFixture.detectChanges();
+
+    expect(atrService.downloadVariation).toHaveBeenCalledWith('2026-10-24');
+    expect(atrService.downloadSalesSheet).not.toHaveBeenCalled();
+    expect(text()).toContain('VARIACIÓN descargado');
+  });
+
+  it('downloads COMPLEMENTO DOMINUS from the reports module', () => {
+    atrService.downloadDominusComplement.mockReturnValue(of(objFile));
+
+    button(4).click();
+    atrFixture.detectChanges();
+
+    expect(atrService.downloadDominusComplement).toHaveBeenCalledWith('2026-10-24');
+    expect(atrService.downloadSalesSheet).not.toHaveBeenCalled();
+    expect(text()).toContain('COMPLEMENTO DOMINUS descargado');
+  });
+
   it('shows the generating state while the file is being built', () => {
     const objPending = new Subject<DownloadedFile>();
     atrService.downloadSalesSheet.mockReturnValue(objPending);
@@ -93,14 +115,14 @@ describe('DailyDownloadsComponent', () => {
     expect(button(1).disabled).toBe(false);
   });
 
-  it('explains that the journal has no closing data (404)', () => {
+  it('explains that the journal has no data for the file (404)', () => {
     atrService.downloadSalesSheet.mockReturnValue(throwError(() => new ApiError(404, { detail: 'x' })));
 
     button(1).click();
     atrFixture.detectChanges();
 
     const objAlert = atrFixture.nativeElement.querySelector('[role="alert"]') as HTMLElement;
-    expect(objAlert.textContent).toContain('aún no tiene cierres');
+    expect(objAlert.textContent).toContain('no tiene datos suficientes');
     expect(button(1).disabled).toBe(false);
   });
 
@@ -108,12 +130,14 @@ describe('DailyDownloadsComponent', () => {
     button(0).click();
     expect(atrService.downloadSalesSheet).not.toHaveBeenCalled();
     expect(atrService.downloadLubricantsAndMisc).not.toHaveBeenCalled();
+    expect(atrService.downloadVariation).not.toHaveBeenCalled();
+    expect(atrService.downloadDominusComplement).not.toHaveBeenCalled();
   });
 
   it('downloads the existing variation and complement Excel reports', () => {
-    atrService.downloadVariation.mockReturnValue(of(objFile));atrService.downloadComplementSpreadsheet.mockReturnValue(of(objFile));
+    atrService.downloadVariation.mockReturnValue(of(objFile));atrService.downloadDominusComplement.mockReturnValue(of(objFile));
     button(3).click();button(4).click();atrFixture.detectChanges();
-    expect(atrService.downloadVariation).toHaveBeenCalledWith('2026-10-24');expect(atrService.downloadComplementSpreadsheet).toHaveBeenCalledWith('2026-10-24');
+    expect(atrService.downloadVariation).toHaveBeenCalledWith('2026-10-24');expect(atrService.downloadDominusComplement).toHaveBeenCalledWith('2026-10-24');
   });
   it('explains missing report sources without confusing them with missing seller closes',()=>{
     atrService.downloadVariation.mockReturnValue(throwError(()=>new ApiError(404,{})));button(3).click();atrFixture.detectChanges();expect(text()).toContain('No hay información suficiente');

@@ -5,11 +5,15 @@
   #panel
   class="side-panel"
   [class.side-panel--open]="open()"
+  [class.side-panel--sheet]="sheet()"
   [style.width.px]="width()"
   role="dialog"
   aria-modal="false"
   [attr.aria-label]="heading()"
   [attr.inert]="open() ? null : ''">
+  @if (sheet()) {
+    <span class="side-panel-grabber" aria-hidden="true"></span>
+  }
   <header class="side-panel-header">
     <div class="side-panel-titles">
       <h2>{{ heading() }}</h2>
@@ -17,7 +21,7 @@
         <p>{{ description() }}</p>
       }
     </div>
-    <button type="button" class="jr-btn jr-btn--ghost jr-btn--sm side-panel-close" (click)="close()" aria-label="Cerrar panel">
+    <button type="button" appButton variant="ghost" size="sm" [icon]="true" class="side-panel-close" (click)="close()" aria-label="Cerrar panel">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
         <path d="M18 6 6 18M6 6l12 12" />
       </svg>

@@ -15,7 +15,10 @@ import com.edu.unicauca.gasstation.backend.sales.domain.services.VendorCloseCalc
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -75,6 +78,19 @@ public class SellerCloseQueryServiceImpl implements SellerCloseQuery {
             return Optional.empty();
         }
         return Optional.of(calculationEngine.aggregateDaySummary(journalDate, closes));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<DaySummary> findDaySummaries(LocalDate from, LocalDate to) {
+        if (from == null || to == null) {
+            return List.of();
+        }
+        return vendorShiftCloseRepository.findByJournalDateBetween(from, to).stream()
+                .collect(Collectors.groupingBy(VendorShiftClose::journalDate, TreeMap::new, Collectors.toList()))
+                .entrySet().stream()
+                .map(day -> calculationEngine.aggregateDaySummary(day.getKey(), day.getValue()))
+                .toList();
     }
 
     @Override
@@ -139,12 +155,45 @@ public class SellerCloseQueryServiceImpl implements SellerCloseQuery {
         return vendorShiftCloseRepository.saveAll(evaluated);
     }
 
+    /**
+     * Deletes all vendor shift closes for an open operational date and returns step 2 to PENDING.
+     */
+    @Transactional
+    public void resetVendorCloses(LocalDate journalDate) {
+        if (journalDate == null) {
+            return;
+        }
+        if (journalRepository != null) {
+            Journal journal = journalRepository.findByDate(journalDate).orElse(null);
+            if (journal != null) {
+                if (isClosed(journal)) {
+                    throw new IllegalStateException(
+                            "La jornada del " + journalDate + " ya está cerrada y no permite modificaciones.");
+                }
+                if (journal.getSteps() != null) {
+                    journal.getSteps().stream()
+                            .filter(s -> s.getStepNumber() != null && s.getStepNumber() == 2)
+                            .forEach(s -> {
+                                s.setStatus(StepStatus.PENDING);
+                                s.setCompletedAt(null);
+                            });
+                    journalRepository.save(journal);
+                }
+            }
+        }
+        vendorShiftCloseRepository.deleteByJournalDate(journalDate);
+    }
+
     public List<DayStaffReadPort.AssignedVendor> getAssignedStaffForDate(LocalDate date) {
         return dayStaffReadPort.findStaffForDate(date);
     }
 
     public Optional<BigDecimal> getEffectiveFuelPrice(String fuelType, LocalDate date) {
         return fuelPriceReadPort.findEffectivePrice(fuelType, date);
+    }
+
+    public Map<String, BigDecimal> getEffectiveFuelPrices(LocalDate date) {
+        return fuelPriceReadPort.findEffectivePrices(date);
     }
 
     private boolean isClosed(Journal journal) {

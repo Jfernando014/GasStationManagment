@@ -377,10 +377,11 @@ class ShiftSaleHistoryEventIntegrationTest {
     }
 
     @Test
-    void theAdditiveMigrationAllowsAFullUuidSellerClose() {
-        assertThat(jdbc.update("INSERT INTO vendor_shift_closes "
-                + "(journal_date, vendor_document, vendor_name, shift_name, result_status) VALUES (?, ?, ?, ?, ?)",
-                DATE, WORKER_A.toString(), "Seller", "DIA", "CUADRA")).isEqualTo(1);
+    void widenedVendorDocumentAcceptsARealUuidSellerClose() {
+        int inserted = jdbc.update("INSERT INTO vendor_shift_closes "
+                        + "(journal_date, vendor_document, vendor_name, shift_name, result_status) VALUES (?, ?, ?, ?, ?)",
+                DATE, WORKER_A.toString(), "Seller", "DIA", "CUADRA");
+        assertThat(inserted).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT vendor_document FROM vendor_shift_closes", String.class))
                 .isEqualTo(WORKER_A.toString());
     }

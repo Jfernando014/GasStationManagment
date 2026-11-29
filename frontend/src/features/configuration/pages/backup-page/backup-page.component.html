@@ -1,8 +1,7 @@
 <div class="backup-page">
   <header class="backup-header">
     <div>
-      <div class="backup-breadcrumb">Configuración <span>/</span> Respaldos</div>
-      <h1>Respaldos de la base de datos</h1>
+      <h1>Respaldos</h1>
       <p>Descarga una copia comprimida o restaura la información desde un archivo generado por el sistema.</p>
     </div>
   </header>
@@ -27,7 +26,7 @@
         El archivo se comprime en el servidor. Guárdalo en un lugar seguro; contiene la información de la estación.
       </div>
 
-      <button class="jr-btn jr-btn--pri backup-action" type="button" [disabled]="exporting()" (click)="exportBackup()">
+      <button appButton variant="primary" size="sm" [block]="true" class="backup-action" type="button" [disabled]="exporting()" (click)="exportBackup()">
         @if (exporting()) {
           <span class="backup-spinner" aria-hidden="true"></span>
           Generando respaldo...
@@ -99,7 +98,7 @@
           (ngModelChange)="confirmation.set($event)">
       </label>
 
-      <button class="jr-btn jr-btn--pri backup-action backup-action--restore" type="button"
+      <button appButton variant="destructive" size="sm" [block]="true" class="backup-action" type="button"
         [disabled]="!isRestoreReady()" (click)="restore()">
         @if (restoring()) {
           <span class="backup-spinner" aria-hidden="true"></span>
@@ -143,7 +142,7 @@
         <h2 id="backup-audit-title">Historial reciente</h2>
         <p>Últimas exportaciones y restauraciones registradas en el sistema.</p>
       </div>
-      <button class="jr-btn jr-btn--ghost jr-btn--sm" type="button" [disabled]="auditLoading()" (click)="loadAudit()">Actualizar</button>
+      <button appButton variant="ghost" size="sm" type="button" [disabled]="auditLoading()" (click)="loadAudit()">Actualizar</button>
     </div>
 
     @if (auditLoading()) {
@@ -154,7 +153,7 @@
       <p class="backup-empty">Todavía no hay operaciones de respaldo registradas.</p>
     } @else {
       <div class="backup-table-scroll">
-        <table class="backup-table">
+        <table class="backup-table table-sticky-first table-cards">
           <thead>
             <tr>
               <th scope="col">Fecha</th>
@@ -168,12 +167,12 @@
           <tbody>
             @for (entry of audit(); track entry.id) {
               <tr>
-                <td>{{ formatDate(entry.startedAt) }}</td>
-                <td>{{ actionLabel(entry.action) }}</td>
-                <td class="backup-file-cell" [attr.title]="entry.fileName ?? 'Sin archivo'">{{ entry.fileName ?? '—' }}</td>
-                <td>{{ formatSize(entry.sizeBytes) }}</td>
-                <td>{{ entry.username }}</td>
-                <td>
+                <td data-label="Fecha">{{ formatDate(entry.startedAt) }}</td>
+                <td class="tc-title"><strong>{{ actionLabel(entry.action) }}</strong></td>
+                <td class="backup-file-cell" data-label="Archivo" [attr.title]="entry.fileName ?? 'Sin archivo'">{{ entry.fileName ?? '—' }}</td>
+                <td data-label="Tamaño">{{ formatSize(entry.sizeBytes) }}</td>
+                <td data-label="Usuario">{{ entry.username }}</td>
+                <td data-label="Estado">
                   <span class="backup-status"
                     [class.backup-status--succeeded]="entry.status === 'SUCCEEDED'"
                     [class.backup-status--failed]="entry.status === 'FAILED'"

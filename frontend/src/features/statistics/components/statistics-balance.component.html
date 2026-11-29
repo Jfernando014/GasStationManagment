@@ -4,8 +4,8 @@
       @for (period of periods(); track period) { <option [value]="period">{{ label(period) }}{{ period === month() ? available() ? ' (Datos disponibles)' : ' (Periodo Sin Información)' : '' }}</option> }
     </select>
   </label>
-  <button type="button" class="btn-action-primary" [disabled]="!available() || loading()" (click)="export()">{{ loading() ? 'GENERANDO PRESENTACIÓN…' : '↓ EXPORTAR A ARCHIVO DE PRESENTACIÓN (.pptx)' }}</button>
-  <button type="button" class="jr-btn jr-btn--sec" [disabled]="operationalLoading()" (click)="exportOperational()">{{ operationalLoading() ? 'DESCARGANDO…' : 'DESCARGAR BALANCE OPERATIVO (.pptx)' }}</button>
+  <button type="button" appButton variant="primary" size="sm" [disabled]="!available() || loading()" (click)="export()">{{ loading() ? 'GENERANDO PRESENTACIÓN…' : '↓ EXPORTAR A ARCHIVO DE PRESENTACIÓN (.pptx)' }}</button>
+  <button type="button" appButton variant="secondary" size="sm" [disabled]="operationalLoading()" (click)="exportOperational()">{{ operationalLoading() ? 'DESCARGANDO…' : 'DESCARGAR BALANCE OPERATIVO (.pptx)' }}</button>
 </div>
 <p class="stats-note">El balance operativo se solicita al servidor para estas fechas con los cierres e inventarios registrados. El análisis de cuatro diapositivas usa las fuentes de Estadísticas; son informes distintos.</p>
 <p class="stats-note">Fechas incluidas: {{ dates().from }} a {{ dates().to }} · {{ workspace.sourceLabel() }}</p>

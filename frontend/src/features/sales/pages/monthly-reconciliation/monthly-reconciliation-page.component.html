@@ -1,8 +1,7 @@
 <main class="inv-subview rs-vista monthly-reconciliation-page" aria-labelledby="monthly-reconciliation-title">
   <header class="rs-cabecera">
     <div class="jr-paso-cabecera">
-      <p class="monthly-eyebrow">RESULTADOS <span aria-hidden="true">/</span> VENTAS</p>
-      <h1 id="monthly-reconciliation-title">Conciliaciones del mes</h1>
+      <h1 id="monthly-reconciliation-title">Conciliaciones</h1>
       <p>Resumen mensual de Credibanco, QR y Puntos Colombia con su comisión.</p>
     </div>
     @if (data(); as result) {
@@ -33,7 +32,7 @@
         <path d="m9 18 6-6-6-6" />
       </svg>
     </button>
-    <button type="button" class="btn-action-primary monthly-consult" (click)="consult()"
+    <button type="button" appButton variant="primary" size="sm" class="monthly-consult" (click)="consult()"
       [disabled]="loading() || !month()">
       @if (loading()) {
         <span class="monthly-spinner" aria-hidden="true"></span>
@@ -58,7 +57,7 @@
         <strong>No se pudieron cargar las conciliaciones</strong>
         <p>{{ message }}</p>
       </div>
-      <button type="button" class="jr-btn jr-btn--sec" (click)="consult()" [disabled]="loading()">Reintentar</button>
+      <button type="button" appButton variant="secondary" size="sm" (click)="consult()" [disabled]="loading()">Reintentar</button>
     </div>
   }
 

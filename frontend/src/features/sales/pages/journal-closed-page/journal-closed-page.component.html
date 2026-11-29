@@ -4,7 +4,7 @@
     <div class="jr-paso-construccion">
       <p>La jornada de este día todavía no está cerrada.</p>
       <div class="jr-paso-bloqueado-acciones">
-        <a routerLink="/jornada/cierre" class="jr-btn jr-btn--pri">Ir al cierre de jornada</a>
+        <a routerLink="/jornada/cierre" appButton variant="primary" size="sm">Ir al cierre de jornada</a>
       </div>
     </div>
   }
@@ -59,24 +59,38 @@
           <small>{{ inventorySummaryText() }}</small>
         </button>
 
-        <button type="button" class="jr-cerrada-opcion" id="btn-opcion-jornada-completa" (click)="openFullJournalReadOnly()">
+        <button
+          type="button"
+          class="jr-cerrada-opcion"
+          id="btn-opcion-jornada-completa"
+          [disabled]="isDownloadingWorkbook || (!journal && !summary)"
+          (click)="downloadFullJournal()">
           <span class="jr-cerrada-icono" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-              <path d="M14 2v6h6M8 13h8M8 17h8"></path>
+              <path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3"></path>
             </svg>
           </span>
           <b>Ver la jornada completa</b>
-          <span>Los 6 pasos en solo lectura, con sus tablas y el PDF de Dominus con el saldo en caja.</span>
-          <small>Nada se puede editar después del cierre</small>
+          <span>Descarga un archivo Excel (.xlsx) con los 6 pasos: personal, cierres por vendedor, medios electrónicos, saldo en caja e inventario.</span>
+          <small>{{ isDownloadingWorkbook ? 'Generando archivo Excel...' : 'Descarga directa en Excel (.xlsx) · Solo lectura' }}</small>
         </button>
       </div>
+
+      @if (downloadFeedback) {
+        <p
+          class="jr-cerrada-descarga-msg"
+          [class.jr-cerrada-descarga-msg--error]="downloadFeedback.isError"
+          [attr.role]="downloadFeedback.isError ? 'alert' : 'status'">
+          {{ downloadFeedback.text }}
+        </p>
+      }
     }
 
     <!-- Subvista: Rendimiento de los vendedores del día -->
     @if (viewMode === 'rendimiento') {
       <div class="jr-cerrada-detalle-cab">
-        <button type="button" class="jr-btn jr-btn--ghost jr-btn--sm" (click)="setViewMode('inicio')">
+        <button type="button" appButton variant="ghost" size="sm" (click)="setViewMode('inicio')">
           ← Volver
         </button>
         <div>
@@ -85,7 +99,7 @@
         </div>
       </div>
 
-      <div class="jr-cerrada-tabla-wrap">
+      <div class="jr-cerrada-tabla-wrap table-scroll-x">
         <table class="jr-cerrada-tabla">
           <thead>
             <tr>
@@ -103,7 +117,7 @@
                 <td class="jr-cerrada-pos">{{ idx + 1 }}</td>
                 <td>
                   <b>{{ v.vendorName }}</b>
-                  <small>{{ v.shiftName }} · Surtidor {{ v.pumpNumber || '-' }}</small>
+                  <small>{{ shiftText(v.shiftName) }} · Surtidor {{ v.pumpNumber || '-' }}</small>
                 </td>
                 <td class="num"><b>{{ formatNumber(totalVendorGallons(v), 1) }}</b></td>
                 <td class="num">{{ formatCurrency(v.basketDominusAmount) }}</td>
@@ -131,7 +145,7 @@
     <!-- Subvista: Control de inventario del día -->
     @if (viewMode === 'inventario') {
       <div class="jr-cerrada-detalle-cab">
-        <button type="button" class="jr-btn jr-btn--ghost jr-btn--sm" (click)="setViewMode('inicio')">
+        <button type="button" appButton variant="ghost" size="sm" (click)="setViewMode('inicio')">
           ← Volver
         </button>
         <div>
@@ -141,8 +155,8 @@
       </div>
 
       <div class="jr-cerrada-inv">
-        <div class="jr-cerrada-tabla-wrap">
-          <table class="jr-cerrada-tabla">
+        <div class="jr-cerrada-tabla-wrap table-scroll-x">
+          <table class="jr-cerrada-tabla table-sticky-first">
             <thead>
               <tr>
                 <th>Combustible</th>
@@ -177,8 +191,8 @@
           </table>
         </div>
 
-        <div class="jr-cerrada-tabla-wrap">
-          <table class="jr-cerrada-tabla">
+        <div class="jr-cerrada-tabla-wrap table-scroll-x">
+          <table class="jr-cerrada-tabla table-sticky-first">
             <thead>
               <tr>
                 <th>Tanque</th>
@@ -190,14 +204,14 @@
             <tbody>
               @for (a of autonomyAlerts(); track a.tankId + '-' + a.fuelName) {
                 <tr>
-                  <td><b>{{ a.tankId }}</b></td>
+                  <td><b>{{ a.tankId || '—' }}</b></td>
                   <td>{{ a.fuelName }}</td>
                   <td class="num">
                     <span class="jr-chip" [ngClass]="a.severity === 'CRITICAL' ? 'jr-chip--falta' : 'jr-chip--aviso'">
                       {{ formatNumber(a.autonomyDays, 1) }} d
                     </span>
                   </td>
-                  <td>{{ a.reachesUntilDate }}</td>
+                  <td>{{ a.reachesUntilDate || '—' }}</td>
                 </tr>
               }
               @if (autonomyAlerts().length === 0) {
@@ -216,7 +230,7 @@
   }
 
   <footer class="jr-jornada-pie jr-cerrada-pie">
-    <a routerLink="/" class="jr-btn jr-btn--ghost">Volver al inicio</a>
-    <a routerLink="/historial" class="jr-btn jr-btn--sec">Historial de jornadas</a>
+    <a routerLink="/" appButton variant="ghost" size="sm">Volver al inicio</a>
+    <a routerLink="/historial" appButton variant="secondary" size="sm">Historial de jornadas</a>
   </footer>
 </div>

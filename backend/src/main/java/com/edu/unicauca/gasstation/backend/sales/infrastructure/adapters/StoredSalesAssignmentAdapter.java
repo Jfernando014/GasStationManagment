@@ -13,6 +13,6 @@ public class StoredSalesAssignmentAdapter implements SalesAssignmentReadPort {
     public StoredSalesAssignmentAdapter(ScheduleAssignmentQuery schedule) { this.schedule = schedule; }
     @Override public List<Assignment> findAssignments(YearMonth month) {
         return schedule.read(month.atDay(1), month.atEndOfMonth()).stream()
-                .map(row -> new Assignment(row.date(), row.workerId(), row.shiftCode())).toList();
+                .map(row -> new Assignment(row.date(), row.workerId(), row.shiftCode(), row.support())).toList();
     }
 }

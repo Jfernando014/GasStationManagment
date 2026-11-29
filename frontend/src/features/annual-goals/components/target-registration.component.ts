@@ -1,3 +1,4 @@
+import { ActionButtonDirective } from '../../../atomic-design/atoms/action-button/action-button.directive';
 import { Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -6,7 +7,7 @@ import { SalesTargetCategory, SalesTargetResponse } from '../../../shared/models
 import { decimalText, formatDecimal } from '../../../shared/helpers/sales-target.helpers';
 import { getErrorMessage } from '../../../shared/helpers/problem-details.helpers';
 
-@Component({ selector: 'app-target-registration', standalone: true, imports: [FormsModule],
+@Component({ selector: 'app-target-registration', standalone: true, imports: [ActionButtonDirective, FormsModule],
   styleUrl: '../pages/annual-goals-page.component.css',
   template: `
     <details class="jr-plegable"><summary>Registrar metas mensuales y presupuesto anual de canastilla</summary>
@@ -25,7 +26,7 @@ import { getErrorMessage } from '../../../shared/helpers/problem-details.helpers
           <label class="ps-campo">Meta ({{ effectiveCategory() === 'BASKET' ? 'COP' : 'galones' }})<input class="flat-input" name="targetValue" [(ngModel)]="value" inputmode="decimal" required [disabled]="saving()"></label>
           <label class="ps-campo">Venta máxima {{ period() === 'monthly' ? '(opcional)' : '(obligatoria)' }}<input class="flat-input" name="targetMaximum" [(ngModel)]="maximum" inputmode="decimal" [disabled]="saving()"></label>
           <label><input type="checkbox" name="targetApproval" [(ngModel)]="approved" [disabled]="saving()"> Confirmo los valores aprobados. El registro quedará bloqueado para este período y categoría.</label>
-          <button class="jr-btn jr-btn--sec" type="submit" [disabled]="saving() || !approved || !valid()">{{ saving() ? 'GUARDANDO…' : 'REGISTRAR META' }}</button>
+          <button appButton variant="secondary" size="sm" type="submit" [disabled]="saving() || !approved || !valid()">{{ saving() ? 'GUARDANDO…' : 'REGISTRAR META' }}</button>
         }
         @if (error()) { <p class="goals-error" role="alert">{{ error() }}</p> }
         @if (success()) { <p role="status">{{ success() }}</p> }

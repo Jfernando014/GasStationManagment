@@ -40,18 +40,18 @@ class SellerPerformanceRealHttpIntegrationTest {
     @Test void approvedPersistentInputsEnableAugustDayWeekMonthAndSurviveRestartWithoutChangingHistory() throws Exception {
         var datasource=new DriverManagerDataSource(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());jdbc=new JdbcTemplate(datasource);
         assertThat(jdbc.queryForObject("SELECT current_database()",String.class)).isEqualTo(DATABASE);
-        Flyway.configure().dataSource(datasource).target("41").load().migrate();
+        Flyway.configure().dataSource(datasource).target("49").load().migrate();
         try(var connection=datasource.getConnection()){ScriptUtils.executeSqlScript(connection,new EncodedResource(new ClassPathResource("db/seed/R__seed_august_2026_operational_data.sql"),StandardCharsets.UTF_8));}
         assertThat(jdbc.queryForObject("SELECT count(*) FROM statistics_shift_sale",Integer.class)).isEqualTo(78);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM journals",Integer.class)).isEqualTo(28);
         String fingerprint=fingerprint();var checksums=jdbc.queryForList("SELECT version,checksum FROM flyway_schema_history ORDER BY installed_rank");
         try {
             start();login();
-            assertThat(jdbc.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE version::int <= 41 ORDER BY installed_rank")).isEqualTo(checksums);
+            assertThat(jdbc.queryForList("SELECT version,checksum FROM flyway_schema_history WHERE version::int <= 49 ORDER BY installed_rank")).isEqualTo(checksums);
             var initial=report("2026-08-01","2026-08-31","FUEL_GALLONS");
             assertThat(initial.path("compliance").path("sellers").size()).isEqualTo(4);
             assertThat(initial.path("compliance").path("reason").asText()).isEqualTo("INCOMPLETE_CALCULATIONS");
-            assertThat(initial.path("comparison").path("reason").asText()).isEqualTo("SHIFT_CLASSIFICATION_NOT_PROVIDED");
+            assertThat(initial.path("comparison").path("sellers").isEmpty()).isFalse();
             assertThat(initial.path("compliance").path("coverage").get(30).path("status").asText()).isEqualTo("FUTURE");
             assertThat(request("GET",BASE+"/parameters?from=2026-08-01&to=2026-08-31",null,200).path("targets").isEmpty()).isTrue();
             var workers=jdbc.queryForList("SELECT DISTINCT worker_id::text FROM statistics_shift_sale ORDER BY worker_id::text",String.class);

@@ -6,14 +6,28 @@
         <h1>Cierre por vendedor</h1>
         @if (!isStep1Complete) {
           <span class="jr-p2-aviso-paso1" title="El paso 1 no está completo: las columnas salen de la malla del día.">
-            Paso 1 sin completar · <a routerLink="/jornada/personal">Revisar</a>
+            Paso 1 sin completar &middot; <a routerLink="/jornada/personal">Revisar</a>
           </span>
         }
       </div>
       <div class="jr-p2-sub">
-        <span class="jr-leyenda-item"><i class="jr-dot jr-dot--cuadra"></i> Cuadra (&le; {{ tolerance }} COP)</span>
-        <span class="jr-leyenda-item"><i class="jr-dot jr-dot--sobra"></i> Sobra (&gt; {{ tolerance }} COP)</span>
-        <span class="jr-leyenda-item"><i class="jr-dot jr-dot--falta"></i> Falta (&lt; -{{ tolerance }} COP)</span>
+        <span class="jr-leyenda-grupo">
+          <span class="jr-leyenda-item"><i class="jr-muestra jr-muestra--planilla"></i> Digitar planilla</span>
+          <span class="jr-leyenda-item"><i class="jr-muestra jr-muestra--dominus"></i> Pegar de Dominus</span>
+          <span class="jr-leyenda-item"><i class="jr-muestra jr-muestra--calc"></i> Calculado</span>
+        </span>
+        <span class="jr-leyenda-sep" aria-hidden="true"></span>
+        <span class="jr-leyenda-grupo">
+          <span class="jr-leyenda-item"><i class="jr-dot jr-dot--cuadra"></i> Cuadra (&le; {{ tolerance }} COP)</span>
+          <span class="jr-leyenda-item"><i class="jr-dot jr-dot--sobra"></i> Sobra</span>
+          <span class="jr-leyenda-item"><i class="jr-dot jr-dot--falta"></i> Falta</span>
+        </span>
+        <span class="jr-leyenda-sep" aria-hidden="true"></span>
+        <span class="jr-leyenda-grupo">
+          <span class="jr-leyenda-item" title="Haz clic en la esquina superior derecha de cualquier celda o clic derecho para agregar una nota">
+            <i class="jr-muestra jr-muestra--nota"></i> Nota en celda (clic esquina o clic derecho)
+          </span>
+        </span>
       </div>
     </div>
 
@@ -35,21 +49,39 @@
       </div>
 
       <!-- Botón Drawer Dominus -->
-      <button type="button" class="btn-secondary" id="btn-valores-dominus" (click)="openDominusDrawer()">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <button type="button" appButton variant="secondary" size="sm" id="btn-valores-dominus" (click)="openDominusDrawer()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="9" y="9" width="13" height="13" rx="2"></rect>
           <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
         </svg>
         Valores para Dominus
       </button>
 
-      <!-- Botón Cargar Datos Demo Hoja 05 -->
-      <button type="button" class="btn-ghost" id="btn-cargar-hoja05" [disabled]="isReadOnly" (click)="loadDemoHoja05()">
-        Cargar hoja 05
+      <!-- Botón Restablecer campos y cierres -->
+      <button
+        type="button"
+        appButton variant="secondary" size="sm" class="jr-p2-btn-reset"
+        id="btn-restablecer-cierres"
+        [disabled]="isReadOnly || isSaving || isResetting"
+        (click)="requestReset()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+          <path d="M3 3v5h5"></path>
+        </svg>
+        @if (isResetting) {
+          <span>Restableciendo...</span>
+        } @else {
+          <span>Restablecer</span>
+        }
       </button>
 
       <!-- Botón Guardar Cierres -->
-      <button type="button" class="btn-primary" id="btn-guardar-cierres" [disabled]="isSaving || isReadOnly" (click)="saveCloses()">
+      <button
+        type="button"
+        appButton variant="primary" size="sm"
+        id="btn-guardar-cierres"
+        [disabled]="isSaving || isResetting || isReadOnly"
+        (click)="saveCloses()">
         @if (isSaving) {
           <span>Guardando...</span>
         } @else {
@@ -59,475 +91,898 @@
     </div>
   </div>
 
+  <!-- Confirmación en línea para restablecer cierres -->
+  @if (showResetConfirm) {
+    <div class="jr-p2-confirm" role="alertdialog" aria-label="Confirmar restablecimiento de cierres">
+      <div class="jr-p2-confirm-texto">
+        <strong>¿Restablecer los campos de esta jornada?</strong>
+        <span>Se dejarán en cero todos los campos en pantalla y se limpiarán los cierres guardados para {{ journalDate }}.</span>
+      </div>
+      <div class="jr-p2-confirm-acciones">
+        <button type="button" appButton variant="secondary" size="sm" (click)="cancelReset()">Cancelar</button>
+        <button type="button" appButton variant="destructive" size="sm" id="btn-confirmar-restablecer" (click)="confirmReset()">
+          Sí, restablecer
+        </button>
+      </div>
+    </div>
+  }
+
   <!-- Alertas de estado -->
   @if (saveSuccessMessage) {
-    <div class="alert-success">
+    <div class="alert-success" role="status">
       {{ saveSuccessMessage }}
     </div>
   }
   @if (errorMessage) {
-    <div class="alert-error">
+    <div class="alert-error" role="alert">
       {{ errorMessage }}
     </div>
   }
 
-  <!-- Rejilla compacta de conciliación -->
-  <fieldset class="jr-p2-fieldset" [disabled]="isReadOnly">
-  <div class="jr-p2-rejilla-wrapper">
-    <div class="jr-grid-wrap">
-      <table class="jr-grid" id="jr-p2-rejilla">
-        <colgroup>
-          <col class="jr-grid-col-concepto">
-          @for (vendor of assignedVendors; track vendor.document) {
-            <col>
-          }
-          <col class="jr-grid-col-total">
-        </colgroup>
-
-        <thead>
-          <tr>
-            <th class="jr-grid-concepto">
-              Concepto
-              <small class="jr-p2-ayuda" title="Enter baja en la columna · Tab pasa al siguiente vendedor · Ctrl+V pega serie hacia abajo">
-                Enter &darr; &middot; Tab &rarr; &middot; Ctrl+V pega
-              </small>
-            </th>
+  <!-- Rejilla de conciliación -->
+  <fieldset class="jr-p2-fieldset" [disabled]="isReadOnly || isResetting">
+    <div class="jr-p2-rejilla-wrapper">
+      <div class="jr-grid-wrap">
+        <table class="jr-grid" id="jr-p2-rejilla">
+          <colgroup>
+            <col class="jr-grid-col-concepto">
             @for (vendor of assignedVendors; track vendor.document) {
-              <th>
-                <div class="th-vendor-title">{{ vendor.name }}</div>
-                <small>{{ vendor.role }} &middot; Surtidor {{ vendor.pumpNumber || '-' }} &middot; {{ vendor.shiftName }}</small>
-              </th>
+              <col class="jr-grid-col-vendor">
             }
-            <th class="jr-grid-total">
-              <div class="th-vendor-title">Total del día</div>
-              <small>{{ assignedVendors.length }} vendedores</small>
-            </th>
-          </tr>
+            <col class="jr-grid-col-total">
+          </colgroup>
 
-          <!-- Fila de Descuadre Real Fija en Cabecera -->
-          <tr class="jr-grid-fila--resultado">
-            <td class="jr-grid-concepto">
-              <strong>Descuadre real</strong>
-              <small>entregado &minus; Dominus</small>
-            </td>
-            @for (vendor of assignedVendors; track vendor.document) {
-              <td>
-                @if (captures[vendor.document]?.estadoResultado === 'vacio') {
-                  <span class="jr-chip jr-chip--pendiente">Sin datos</span>
-                }
-                @if (captures[vendor.document]?.estadoResultado === 'cuadra') {
+          <thead>
+            <tr>
+              <th class="jr-grid-concepto">
+                <span class="th-concepto-title">Concepto</span>
+                <small class="jr-p2-ayuda" title="Enter baja en la columna · Tab pasa al siguiente vendedor · Ctrl+V pega serie hacia abajo">
+                  Enter &darr; &middot; Tab &rarr; &middot; Ctrl+V pega
+                </small>
+              </th>
+              @for (vendor of assignedVendors; track vendor.document) {
+                @let accent = vendorColor(vendor);
+                <th class="jr-grid-vendor-col" [class.has-vendor-color]="!!accent" [style.border-top-color]="accent">
+                  <div class="th-vendor-title">
+                    @if (accent) {
+                      <span class="th-vendor-dot" [style.background]="accent" aria-hidden="true"></span>
+                    }
+                    <span>{{ vendor.name }}</span>
+                  </div>
+                  <small>{{ vendor.role }} &middot; Surtidor {{ vendor.pumpNumber || '-' }} &middot; {{ shiftText(vendor.shiftName) }}</small>
+                </th>
+              }
+              <th class="jr-grid-total">
+                <div class="th-vendor-title">Total del día</div>
+                <small>{{ assignedVendors.length }} {{ assignedVendors.length === 1 ? 'vendedor' : 'vendedores' }}</small>
+              </th>
+            </tr>
+
+            <!-- Fila de Descuadre Real Fija en Cabecera -->
+            <tr class="jr-grid-fila--resultado" [class.jr-row-note-highlight]="highlightedNoteFieldKey === 'descuadre'">
+              <td class="jr-grid-concepto">
+                <strong>Descuadre real</strong>
+                <small>Entregado &minus; Dominus</small>
+              </td>
+              @for (vendor of assignedVendors; track vendor.document) {
+                <td
+                  class="jr-grid-vendor-col jr-cell-notable"
+                  [attr.data-note-cell]="vendor.document + '::descuadre'"
+                  [class.jr-cell-notable--has-note]="hasCellNote(vendor.document, 'descuadre')"
+                  [class.jr-cell-note-highlight]="isHighlightedNoteCell(vendor.document, 'descuadre')"
+                  [attr.title]="getCellTooltip(vendor.document, 'descuadre')"
+                  (contextmenu)="onCellContextMenu($event, vendor, 'descuadre')">
+                  @if (isReadOnly && hasCellNote(vendor.document, 'descuadre')) {
+                    <span
+                      role="button"
+                      tabindex="0"
+                      class="jr-cell-note-btn is-active"
+                      [attr.aria-label]="'Ver nota en Descuadre real para ' + vendor.name"
+                      (click)="openCellNote(vendor, 'descuadre', $event)"
+                      (keydown.enter)="openCellNote(vendor, 'descuadre', $event)"
+                      (keydown.space)="openCellNote(vendor, 'descuadre', $event)"></span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="jr-cell-note-btn"
+                      [class.is-active]="hasCellNote(vendor.document, 'descuadre')"
+                      tabindex="-1"
+                      [attr.aria-label]="(hasCellNote(vendor.document, 'descuadre') ? 'Editar nota en ' : 'Agregar nota en ') + 'Descuadre real para ' + vendor.name"
+                      (click)="openCellNote(vendor, 'descuadre', $event)"></button>
+                  }
+                  @if (captures[vendor.document]?.estadoResultado === 'vacio') {
+                    <span class="jr-chip jr-chip--pendiente">Sin datos</span>
+                  }
+                  @if (captures[vendor.document]?.estadoResultado === 'cuadra') {
+                    <span class="jr-chip jr-chip--cuadra">
+                      <span class="jr-chip-punto"></span>Cuadra
+                    </span>
+                  }
+                  @if (captures[vendor.document]?.estadoResultado === 'sobra') {
+                    <span class="jr-chip jr-chip--sobra">
+                      <span class="jr-chip-punto"></span>Sobra {{ formatCurrency(captures[vendor.document].descuadre) }}
+                    </span>
+                  }
+                  @if (captures[vendor.document]?.estadoResultado === 'falta') {
+                    <span class="jr-chip jr-chip--falta">
+                      <span class="jr-chip-punto"></span>Falta {{ formatCurrency(-captures[vendor.document].descuadre) }}
+                    </span>
+                  }
+                </td>
+              }
+              <td class="jr-grid-total">
+                @if (!hasDiscrepancies() && totalDelivered() > 0) {
                   <span class="jr-chip jr-chip--cuadra">
                     <span class="jr-chip-punto"></span>Cuadra
                   </span>
                 }
-                @if (captures[vendor.document]?.estadoResultado === 'sobra') {
+                @if (totalDiscrepancy() > tolerance) {
                   <span class="jr-chip jr-chip--sobra">
-                    <span class="jr-chip-punto"></span>Sobra {{ formatCurrency(captures[vendor.document].descuadre) }}
+                    <span class="jr-chip-punto"></span>Sobra {{ formatCurrency(totalDiscrepancy()) }}
                   </span>
                 }
-                @if (captures[vendor.document]?.estadoResultado === 'falta') {
+                @if (totalDiscrepancy() < -tolerance) {
                   <span class="jr-chip jr-chip--falta">
-                    <span class="jr-chip-punto"></span>Falta {{ formatCurrency(-captures[vendor.document].descuadre) }}
+                    <span class="jr-chip-punto"></span>Falta {{ formatCurrency(-totalDiscrepancy()) }}
                   </span>
                 }
-              </td>
-            }
-            <td class="jr-grid-total">
-              @if (!hasDiscrepancies() && totalDelivered() > 0) {
-                <span class="jr-chip jr-chip--cuadra">
-                  <span class="jr-chip-punto"></span>Cuadra
-                </span>
-              }
-              @if (totalDiscrepancy() > tolerance) {
-                <span class="jr-chip jr-chip--sobra">
-                  <span class="jr-chip-punto"></span>Sobra {{ formatCurrency(totalDiscrepancy()) }}
-                </span>
-              }
-              @if (totalDiscrepancy() < -tolerance) {
-                <span class="jr-chip jr-chip--falta">
-                  <span class="jr-chip-punto"></span>Falta {{ formatCurrency(-totalDiscrepancy()) }}
-                </span>
-              }
-              @if (totalDelivered() === 0) {
-                <span class="jr-chip jr-chip--pendiente">Sin datos</span>
-              }
-            </td>
-          </tr>
-        </thead>
-
-        <tbody>
-          <!-- BLOQUE 1: PLANILLA FÍSICA -->
-          <tr class="jr-grid-bloque" data-bloque="planilla">
-            <td [attr.colspan]="assignedVendors.length + 2">
-              <span class="jr-grid-bloque-titulo">Planilla física</span>
-            </td>
-          </tr>
-
-          <tr class="jr-grid-fila">
-            <td class="jr-grid-concepto">Parciales (sobres de $200.000)</td>
-            @for (vendor of assignedVendors; track vendor.document) {
-              <td>
-                <input class="jr-input" type="number" min="0" step="1"
-                       data-fila="parciales" [attr.data-col]="vendor.document"
-                       [(ngModel)]="captures[vendor.document].parciales"
-                       (input)="onFieldChange(vendor.document)"
-                       (keydown)="onKeyDown($event, 'parciales', vendor.document)"
-                       (paste)="onPaste($event, 'parciales', vendor.document)">
-              </td>
-            }
-            <td class="jr-grid-total">
-              {{ totalParciales() }} sobres &middot; {{ formatCurrency(totalParciales() * packetValue) }}
-            </td>
-          </tr>
-
-          <tr class="jr-grid-fila">
-            <td class="jr-grid-concepto">Pico</td>
-            @for (vendor of assignedVendors; track vendor.document) {
-              <td>
-                <input class="jr-input" type="number" min="0" step="1000"
-                       data-fila="pico" [attr.data-col]="vendor.document"
-                       [(ngModel)]="captures[vendor.document].pico"
-                       (input)="onFieldChange(vendor.document)"
-                       (keydown)="onKeyDown($event, 'pico', vendor.document)"
-                       (paste)="onPaste($event, 'pico', vendor.document)">
-              </td>
-            }
-            <td class="jr-grid-total">
-              {{ formatCurrency(totalPico()) }}
-            </td>
-          </tr>
-
-          <tr class="jr-grid-fila jr-grid-fila--destacada">
-            <td class="jr-grid-concepto">Total efectivo</td>
-            @for (vendor of assignedVendors; track vendor.document) {
-              <td>
-                <span class="jr-cell--calc">{{ formatCurrency(captures[vendor.document]?.efectivo || 0) }}</span>
-              </td>
-            }
-            <td class="jr-grid-total">
-              <span class="jr-cell--total">{{ formatCurrency(totalCash()) }}</span>
-            </td>
-          </tr>
-
-          <!-- BLOQUE 2: OTROS MEDIOS -->
-          <tr class="jr-grid-bloque" data-bloque="otros">
-            <td [attr.colspan]="assignedVendors.length + 2">
-              <span class="jr-grid-bloque-titulo">Otros medios</span>
-            </td>
-          </tr>
-
-          <tr class="jr-grid-fila">
-            <td class="jr-grid-concepto">G.A. (gastos administrativos)</td>
-            @for (vendor of assignedVendors; track vendor.document) {
-              <td>
-                <input class="jr-input" type="number" min="0" step="1000"
-                       data-fila="ga" [attr.data-col]="vendor.document"
-                       [(ngModel)]="captures[vendor.document].ga"
-                       (input)="onFieldChange(vendor.document)"
-                       (keydown)="onKeyDown($event, 'ga', vendor.document)"
-                       (paste)="onPaste($event, 'ga', vendor.document)">
-              </td>
-            }
-            <td class="jr-grid-total">{{ formatCurrency(totalGa()) }}</td>
-          </tr>
-
-          <tr class="jr-grid-fila">
-            <td class="jr-grid-concepto">Credibanco</td>
-            @for (vendor of assignedVendors; track vendor.document) {
-              <td>
-                <input class="jr-input" type="number" min="0" step="100"
-                       data-fila="credibanco" [attr.data-col]="vendor.document"
-                       [(ngModel)]="captures[vendor.document].credibanco"
-                       (input)="onFieldChange(vendor.document)"
-                       (keydown)="onKeyDown($event, 'credibanco', vendor.document)"
-                       (paste)="onPaste($event, 'credibanco', vendor.document)">
-              </td>
-            }
-            <td class="jr-grid-total">{{ formatCurrency(totalCredibanco()) }}</td>
-          </tr>
-
-          <tr class="jr-grid-fila">
-            <td class="jr-grid-concepto">QR</td>
-            @for (vendor of assignedVendors; track vendor.document) {
-              <td>
-                <input class="jr-input" type="number" min="0" step="100"
-                       data-fila="qr" [attr.data-col]="vendor.document"
-                       [(ngModel)]="captures[vendor.document].qr"
-                       (input)="onFieldChange(vendor.document)"
-                       (keydown)="onKeyDown($event, 'qr', vendor.document)"
-                       (paste)="onPaste($event, 'qr', vendor.document)">
-              </td>
-            }
-            <td class="jr-grid-total">{{ formatCurrency(totalQr()) }}</td>
-          </tr>
-
-          <tr class="jr-grid-fila">
-            <td class="jr-grid-concepto">Redenciones Puntos Colombia</td>
-            @for (vendor of assignedVendors; track vendor.document) {
-              <td>
-                <input class="jr-input" type="number" min="0" step="100"
-                       data-fila="redenciones" [attr.data-col]="vendor.document"
-                       [(ngModel)]="captures[vendor.document].redenciones"
-                       (input)="onFieldChange(vendor.document)"
-                       (keydown)="onKeyDown($event, 'redenciones', vendor.document)"
-                       (paste)="onPaste($event, 'redenciones', vendor.document)">
-              </td>
-            }
-            <td class="jr-grid-total">{{ formatCurrency(totalRedenciones()) }}</td>
-          </tr>
-
-          <tr class="jr-grid-fila jr-grid-fila--destacada">
-            <td class="jr-grid-concepto">Total entregado</td>
-            @for (vendor of assignedVendors; track vendor.document) {
-              <td>
-                <span class="jr-cell--calc">{{ formatCurrency(captures[vendor.document]?.totalEntregado || 0) }}</span>
-              </td>
-            }
-            <td class="jr-grid-total">
-              <span class="jr-cell--total">{{ formatCurrency(totalDelivered()) }}</span>
-            </td>
-          </tr>
-
-          <!-- BLOQUE 3: SEGÚN DOMINUS -->
-          <tr class="jr-grid-bloque" data-bloque="dominus">
-            <td [attr.colspan]="assignedVendors.length + 2">
-              <span class="jr-grid-bloque-titulo">Según Dominus</span>
-              <span class="jr-grid-bloque-nota">Pega la columna completa con Ctrl+V</span>
-            </td>
-          </tr>
-
-          <tr class="jr-grid-fila">
-            <td class="jr-grid-concepto">
-              <i class="jr-grid-color" style="background: #22c55e;"></i>
-              Galones Motor (corriente)
-            </td>
-            @for (vendor of assignedVendors; track vendor.document) {
-              <td>
-                <div class="jr-cell jr-cell--dominus">
-                  <input class="jr-input" type="number" step="0.001" min="0"
-                         data-fila="galMotor" [attr.data-col]="vendor.document"
-                         [(ngModel)]="captures[vendor.document].galMotor"
-                         (input)="onFieldChange(vendor.document)"
-                         (keydown)="onKeyDown($event, 'galMotor', vendor.document)"
-                         (paste)="onPaste($event, 'galMotor', vendor.document)">
-                </div>
-              </td>
-            }
-            <td class="jr-grid-total">{{ formatNumber(totalGalMotor(), 3) }}</td>
-          </tr>
-
-          <tr class="jr-grid-fila">
-            <td class="jr-grid-concepto">
-              <i class="jr-grid-color" style="background: #3b82f6;"></i>
-              Galones Diésel
-            </td>
-            @for (vendor of assignedVendors; track vendor.document) {
-              <td>
-                <div class="jr-cell jr-cell--dominus">
-                  <input class="jr-input" type="number" step="0.001" min="0"
-                         data-fila="galDiesel" [attr.data-col]="vendor.document"
-                         [(ngModel)]="captures[vendor.document].galDiesel"
-                         (input)="onFieldChange(vendor.document)"
-                         (keydown)="onKeyDown($event, 'galDiesel', vendor.document)"
-                         (paste)="onPaste($event, 'galDiesel', vendor.document)">
-                </div>
-              </td>
-            }
-            <td class="jr-grid-total">{{ formatNumber(totalGalDiesel(), 3) }}</td>
-          </tr>
-
-          <tr class="jr-grid-fila">
-            <td class="jr-grid-concepto">
-              <i class="jr-grid-color" style="background: #f59e0b;"></i>
-              Galones Extra
-            </td>
-            @for (vendor of assignedVendors; track vendor.document) {
-              <td>
-                <div class="jr-cell jr-cell--dominus">
-                  <input class="jr-input" type="number" step="0.001" min="0"
-                         data-fila="galExtra" [attr.data-col]="vendor.document"
-                         [(ngModel)]="captures[vendor.document].galExtra"
-                         (input)="onFieldChange(vendor.document)"
-                         (keydown)="onKeyDown($event, 'galExtra', vendor.document)"
-                         (paste)="onPaste($event, 'galExtra', vendor.document)">
-                </div>
-              </td>
-            }
-            <td class="jr-grid-total">{{ formatNumber(totalGalExtra(), 3) }}</td>
-          </tr>
-
-          <tr class="jr-grid-fila">
-            <td class="jr-grid-concepto">
-              <i class="jr-grid-color" style="background: #8b5cf6;"></i>
-              Galones Max Pro
-            </td>
-            @for (vendor of assignedVendors; track vendor.document) {
-              <td>
-                <div class="jr-cell jr-cell--dominus">
-                  <input class="jr-input" type="number" step="0.001" min="0"
-                         data-fila="galMaxpro" [attr.data-col]="vendor.document"
-                         [(ngModel)]="captures[vendor.document].galMaxpro"
-                         (input)="onFieldChange(vendor.document)"
-                         (keydown)="onKeyDown($event, 'galMaxpro', vendor.document)"
-                         (paste)="onPaste($event, 'galMaxpro', vendor.document)">
-                </div>
-              </td>
-            }
-            <td class="jr-grid-total">{{ formatNumber(totalGalMaxpro(), 3) }}</td>
-          </tr>
-
-          <tr class="jr-grid-fila">
-            <td class="jr-grid-concepto">Canastilla</td>
-            @for (vendor of assignedVendors; track vendor.document) {
-              <td>
-                <div class="jr-cell jr-cell--dominus">
-                  <input class="jr-input" type="number" step="100" min="0"
-                         data-fila="canastilla" [attr.data-col]="vendor.document"
-                         [(ngModel)]="captures[vendor.document].canastilla"
-                         (input)="onFieldChange(vendor.document)"
-                         (keydown)="onKeyDown($event, 'canastilla', vendor.document)"
-                         (paste)="onPaste($event, 'canastilla', vendor.document)">
-                </div>
-              </td>
-            }
-            <td class="jr-grid-total">{{ formatCurrency(totalCanastilla()) }}</td>
-          </tr>
-
-          <tr class="jr-grid-fila jr-grid-fila--destacada">
-            <td class="jr-grid-concepto">Total (tirilla)</td>
-            @for (vendor of assignedVendors; track vendor.document) {
-              <td>
-                <div class="jr-cell jr-cell--dominus" [class.jr-cell--aviso]="captures[vendor.document]?.avisoTirilla"
-                     [attr.title]="captures[vendor.document]?.avisoTirilla">
-                  <input class="jr-input" type="number" step="0.01" min="0"
-                         data-fila="tirilla" [attr.data-col]="vendor.document"
-                         [(ngModel)]="captures[vendor.document].tirilla"
-                         (input)="onFieldChange(vendor.document)"
-                         (keydown)="onKeyDown($event, 'tirilla', vendor.document)"
-                         (paste)="onPaste($event, 'tirilla', vendor.document)">
-                </div>
-              </td>
-            }
-            <td class="jr-grid-total">
-              <span class="jr-cell--total">{{ formatCurrency(totalDominusTirilla()) }}</span>
-            </td>
-          </tr>
-
-          <!-- BLOQUE 4: ARQUEO POR DENOMINACIÓN (PLEGABLE) -->
-          <tr class="jr-grid-bloque" [class.is-plegado]="folded.arqueo" data-bloque="arqueo">
-            <td [attr.colspan]="assignedVendors.length + 2">
-              <button type="button" class="jr-grid-toggle" (click)="toggleFold('arqueo')">
-                <svg class="jr-chevron" [class.is-rotated]="!folded.arqueo" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="m9 18 6-6-6-6"></path>
-                </svg>
-                Arqueo por denominación
-              </button>
-              @if (folded.arqueo) {
-                <span class="jr-grid-bloque-nota">Plegado (clic para desplegar billetes)</span>
-              }
-            </td>
-          </tr>
-
-          @if (!folded.arqueo) {
-            @for (d of denominations; track d[0]) {
-              <tr class="jr-grid-fila">
-                <td class="jr-grid-concepto">Billetes de {{ formatCurrency(d[1]) }} <small>cantidad</small></td>
-                @for (vendor of assignedVendors; track vendor.document) {
-                  <td>
-                    <input class="jr-input" type="number" min="0" step="1"
-                           [attr.data-fila]="d[0]" [attr.data-col]="vendor.document"
-                           [(ngModel)]="captures[vendor.document].denominaciones[d[0]]"
-                           (input)="onFieldChange(vendor.document)"
-                           (keydown)="onKeyDown($event, d[0], vendor.document)">
-                  </td>
+                @if (totalDelivered() === 0) {
+                  <span class="jr-chip jr-chip--pendiente">Sin datos</span>
                 }
-                <td class="jr-grid-total">
-                  {{ totalDenomination(d[0]) }} uds &middot; {{ formatCurrency(totalDenomination(d[0]) * d[1]) }}
-                </td>
-              </tr>
-            }
-          }
+              </td>
+            </tr>
+          </thead>
 
-          <tr class="jr-grid-fila jr-grid-fila--destacada">
-            <td class="jr-grid-concepto">Total arqueo</td>
-            @for (vendor of assignedVendors; track vendor.document) {
-              <td>
-                <span class="jr-cell--calc" [class.jr-cell--aviso]="captures[vendor.document]?.avisoArqueo"
-                      [attr.title]="captures[vendor.document]?.avisoArqueo ? 'No coincide con efectivo reportado: ' + formatCurrency(captures[vendor.document].efectivo) : ''">
-                  @if (captures[vendor.document]?.avisoArqueo) {
-                    <span class="jr-p2-esperado">&ne; {{ formatCurrency(captures[vendor.document].efectivo) }}</span>
+          <tbody>
+            <!-- BLOQUE 1: PLANILLA FÍSICA -->
+            <tr class="jr-grid-bloque jr-grid-bloque--planilla" data-bloque="planilla">
+              <td [attr.colspan]="assignedVendors.length + 2">
+                <span class="jr-grid-bloque-titulo">Planilla física</span>
+              </td>
+            </tr>
+
+            <tr class="jr-grid-fila" [class.jr-row-note-highlight]="highlightedNoteFieldKey === 'parciales'">
+              <td class="jr-grid-concepto">Parciales <small>sobres de $200.000</small></td>
+              @for (vendor of assignedVendors; track vendor.document) {
+                <td
+                  class="jr-grid-vendor-col jr-cell-notable"
+                  [attr.data-note-cell]="vendor.document + '::parciales'"
+                  [class.jr-cell-notable--has-note]="hasCellNote(vendor.document, 'parciales')"
+                  [class.jr-cell-note-highlight]="isHighlightedNoteCell(vendor.document, 'parciales')"
+                  [attr.title]="getCellTooltip(vendor.document, 'parciales')"
+                  (contextmenu)="onCellContextMenu($event, vendor, 'parciales')">
+                  @if (isReadOnly && hasCellNote(vendor.document, 'parciales')) {
+                    <span role="button" tabindex="0" class="jr-cell-note-btn is-active"
+                          [attr.aria-label]="'Ver nota en Parciales para ' + vendor.name"
+                          (click)="openCellNote(vendor, 'parciales', $event)"
+                          (keydown.enter)="openCellNote(vendor, 'parciales', $event)"
+                          (keydown.space)="openCellNote(vendor, 'parciales', $event)"></span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="jr-cell-note-btn"
+                      [class.is-active]="hasCellNote(vendor.document, 'parciales')"
+                      tabindex="-1"
+                      [attr.aria-label]="(hasCellNote(vendor.document, 'parciales') ? 'Editar nota en ' : 'Agregar nota en ') + 'Parciales para ' + vendor.name"
+                      (click)="openCellNote(vendor, 'parciales', $event)"></button>
                   }
-                  {{ formatCurrency(captures[vendor.document]?.totalArqueo || 0) }}
-                </span>
-              </td>
-            }
-            <td class="jr-grid-total">
-              <span class="jr-cell--total">{{ formatCurrency(totalArqueo()) }}</span>
-            </td>
-          </tr>
-
-          <!-- BLOQUE 5: PRODUCTOS VENDIDOS (PLEGABLE) -->
-          <tr class="jr-grid-bloque" [class.is-plegado]="folded.productos" data-bloque="productos">
-            <td [attr.colspan]="assignedVendors.length + 2">
-              <button type="button" class="jr-grid-toggle" (click)="toggleFold('productos')">
-                <svg class="jr-chevron" [class.is-rotated]="!folded.productos" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="m9 18 6-6-6-6"></path>
-                </svg>
-                Productos vendidos (unidades)
-              </button>
-              <input type="text" class="jr-p2-buscar" list="jr-p2-lista-productos" placeholder="Agregar producto por SKU o nombre..."
-                     [(ngModel)]="productSearchInput" (change)="addProductFromSearch()" (keydown.enter)="addProductFromSearch()">
-              <datalist id="jr-p2-lista-productos">
-                @for (prod of catalogProducts; track prod.sku) {
-                  <option [value]="prod.name + ' · ' + prod.sku"></option>
-                }
-              </datalist>
-            </td>
-          </tr>
-
-          @if (!folded.productos) {
-            @for (sku of visibleProductSkus; track sku) {
-              <tr class="jr-grid-fila">
-                <td class="jr-grid-concepto" [attr.title]="getProductName(sku)">
-                  {{ getProductName(sku) }}
-                  <small>{{ formatCurrency(getProductPrice(sku)) }}</small>
+                  <input class="jr-input" [class.is-zero]="!captures[vendor.document].parciales"
+                         type="number" min="0" step="1"
+                         data-fila="parciales" [attr.data-col]="vendor.document"
+                         [(ngModel)]="captures[vendor.document].parciales"
+                         (focus)="onInputFocus($event)"
+                         (input)="onFieldChange(vendor.document)"
+                         (keydown)="onKeyDown($event, 'parciales', vendor.document)"
+                         (paste)="onPaste($event, 'parciales', vendor.document)">
                 </td>
-                @for (vendor of assignedVendors; track vendor.document) {
-                  <td>
-                    <input class="jr-input" type="number" min="0" step="1"
-                           [attr.data-fila]="'p_' + sku" [attr.data-col]="vendor.document"
-                           [(ngModel)]="captures[vendor.document].productos[sku]"
-                           (input)="onFieldChange(vendor.document)">
-                  </td>
-                }
-                <td class="jr-grid-total">
-                  {{ totalProductUnits(sku) }} uds
+              }
+              <td class="jr-grid-total">
+                {{ totalParciales() }} sobres &middot; {{ formatCurrency(totalParciales() * packetValue) }}
+              </td>
+            </tr>
+
+            <tr class="jr-grid-fila" [class.jr-row-note-highlight]="highlightedNoteFieldKey === 'pico'">
+              <td class="jr-grid-concepto">Pico</td>
+              @for (vendor of assignedVendors; track vendor.document) {
+                <td
+                  class="jr-grid-vendor-col jr-cell-notable"
+                  [attr.data-note-cell]="vendor.document + '::pico'"
+                  [class.jr-cell-notable--has-note]="hasCellNote(vendor.document, 'pico')"
+                  [class.jr-cell-note-highlight]="isHighlightedNoteCell(vendor.document, 'pico')"
+                  [attr.title]="getCellTooltip(vendor.document, 'pico')"
+                  (contextmenu)="onCellContextMenu($event, vendor, 'pico')">
+                  @if (isReadOnly && hasCellNote(vendor.document, 'pico')) {
+                    <span role="button" tabindex="0" class="jr-cell-note-btn is-active"
+                          [attr.aria-label]="'Ver nota en Pico para ' + vendor.name"
+                          (click)="openCellNote(vendor, 'pico', $event)"
+                          (keydown.enter)="openCellNote(vendor, 'pico', $event)"
+                          (keydown.space)="openCellNote(vendor, 'pico', $event)"></span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="jr-cell-note-btn"
+                      [class.is-active]="hasCellNote(vendor.document, 'pico')"
+                      tabindex="-1"
+                      [attr.aria-label]="(hasCellNote(vendor.document, 'pico') ? 'Editar nota en ' : 'Agregar nota en ') + 'Pico para ' + vendor.name"
+                      (click)="openCellNote(vendor, 'pico', $event)"></button>
+                  }
+                  <input class="jr-input" [class.is-zero]="!captures[vendor.document].pico"
+                         type="number" min="0" step="1000"
+                         data-fila="pico" [attr.data-col]="vendor.document"
+                         [(ngModel)]="captures[vendor.document].pico"
+                         (focus)="onInputFocus($event)"
+                         (input)="onFieldChange(vendor.document)"
+                         (keydown)="onKeyDown($event, 'pico', vendor.document)"
+                         (paste)="onPaste($event, 'pico', vendor.document)">
+                </td>
+              }
+              <td class="jr-grid-total">
+                {{ formatCurrency(totalPico()) }}
+              </td>
+            </tr>
+
+            <tr class="jr-grid-fila jr-grid-fila--destacada" [class.jr-row-note-highlight]="highlightedNoteFieldKey === 'efectivo'">
+              <td class="jr-grid-concepto">Total efectivo</td>
+              @for (vendor of assignedVendors; track vendor.document) {
+                <td
+                  class="jr-grid-vendor-col jr-cell-notable"
+                  [attr.data-note-cell]="vendor.document + '::efectivo'"
+                  [class.jr-cell-notable--has-note]="hasCellNote(vendor.document, 'efectivo')"
+                  [class.jr-cell-note-highlight]="isHighlightedNoteCell(vendor.document, 'efectivo')"
+                  [attr.title]="getCellTooltip(vendor.document, 'efectivo')"
+                  (contextmenu)="onCellContextMenu($event, vendor, 'efectivo')">
+                  @if (isReadOnly && hasCellNote(vendor.document, 'efectivo')) {
+                    <span role="button" tabindex="0" class="jr-cell-note-btn is-active"
+                          [attr.aria-label]="'Ver nota en Total efectivo para ' + vendor.name"
+                          (click)="openCellNote(vendor, 'efectivo', $event)"
+                          (keydown.enter)="openCellNote(vendor, 'efectivo', $event)"
+                          (keydown.space)="openCellNote(vendor, 'efectivo', $event)"></span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="jr-cell-note-btn"
+                      [class.is-active]="hasCellNote(vendor.document, 'efectivo')"
+                      tabindex="-1"
+                      [attr.aria-label]="(hasCellNote(vendor.document, 'efectivo') ? 'Editar nota en ' : 'Agregar nota en ') + 'Total efectivo para ' + vendor.name"
+                      (click)="openCellNote(vendor, 'efectivo', $event)"></button>
+                  }
+                  <span class="jr-cell--calc" [class.is-zero]="!(captures[vendor.document]?.efectivo)">
+                    {{ formatCurrency(captures[vendor.document]?.efectivo || 0) }}
+                  </span>
+                </td>
+              }
+              <td class="jr-grid-total">
+                <span class="jr-cell--total">{{ formatCurrency(totalCash()) }}</span>
+              </td>
+            </tr>
+
+            <!-- BLOQUE 2: OTROS MEDIOS -->
+            <tr class="jr-grid-bloque jr-grid-bloque--otros" data-bloque="otros">
+              <td [attr.colspan]="assignedVendors.length + 2">
+                <span class="jr-grid-bloque-titulo">Otros medios</span>
+              </td>
+            </tr>
+
+            <tr class="jr-grid-fila" [class.jr-row-note-highlight]="highlightedNoteFieldKey === 'ga'">
+              <td class="jr-grid-concepto">G.A. <small>gastos administrativos</small></td>
+              @for (vendor of assignedVendors; track vendor.document) {
+                <td
+                  class="jr-grid-vendor-col jr-cell-notable"
+                  [attr.data-note-cell]="vendor.document + '::ga'"
+                  [class.jr-cell-notable--has-note]="hasCellNote(vendor.document, 'ga')"
+                  [class.jr-cell-note-highlight]="isHighlightedNoteCell(vendor.document, 'ga')"
+                  [attr.title]="getCellTooltip(vendor.document, 'ga')"
+                  (contextmenu)="onCellContextMenu($event, vendor, 'ga')">
+                  @if (isReadOnly && hasCellNote(vendor.document, 'ga')) {
+                    <span role="button" tabindex="0" class="jr-cell-note-btn is-active"
+                          [attr.aria-label]="'Ver nota en G.A. para ' + vendor.name"
+                          (click)="openCellNote(vendor, 'ga', $event)"
+                          (keydown.enter)="openCellNote(vendor, 'ga', $event)"
+                          (keydown.space)="openCellNote(vendor, 'ga', $event)"></span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="jr-cell-note-btn"
+                      [class.is-active]="hasCellNote(vendor.document, 'ga')"
+                      tabindex="-1"
+                      [attr.aria-label]="(hasCellNote(vendor.document, 'ga') ? 'Editar nota en ' : 'Agregar nota en ') + 'G.A. para ' + vendor.name"
+                      (click)="openCellNote(vendor, 'ga', $event)"></button>
+                  }
+                  <input class="jr-input" [class.is-zero]="!captures[vendor.document].ga"
+                         type="number" min="0" step="1000"
+                         data-fila="ga" [attr.data-col]="vendor.document"
+                         [(ngModel)]="captures[vendor.document].ga"
+                         (focus)="onInputFocus($event)"
+                         (input)="onFieldChange(vendor.document)"
+                         (keydown)="onKeyDown($event, 'ga', vendor.document)"
+                         (paste)="onPaste($event, 'ga', vendor.document)">
+                </td>
+              }
+              <td class="jr-grid-total">{{ formatCurrency(totalGa()) }}</td>
+            </tr>
+
+            <tr class="jr-grid-fila" [class.jr-row-note-highlight]="highlightedNoteFieldKey === 'credibanco'">
+              <td class="jr-grid-concepto">Credibanco</td>
+              @for (vendor of assignedVendors; track vendor.document) {
+                <td
+                  class="jr-grid-vendor-col jr-cell-notable"
+                  [attr.data-note-cell]="vendor.document + '::credibanco'"
+                  [class.jr-cell-notable--has-note]="hasCellNote(vendor.document, 'credibanco')"
+                  [class.jr-cell-note-highlight]="isHighlightedNoteCell(vendor.document, 'credibanco')"
+                  [attr.title]="getCellTooltip(vendor.document, 'credibanco')"
+                  (contextmenu)="onCellContextMenu($event, vendor, 'credibanco')">
+                  @if (isReadOnly && hasCellNote(vendor.document, 'credibanco')) {
+                    <span role="button" tabindex="0" class="jr-cell-note-btn is-active"
+                          [attr.aria-label]="'Ver nota en Credibanco para ' + vendor.name"
+                          (click)="openCellNote(vendor, 'credibanco', $event)"
+                          (keydown.enter)="openCellNote(vendor, 'credibanco', $event)"
+                          (keydown.space)="openCellNote(vendor, 'credibanco', $event)"></span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="jr-cell-note-btn"
+                      [class.is-active]="hasCellNote(vendor.document, 'credibanco')"
+                      tabindex="-1"
+                      [attr.aria-label]="(hasCellNote(vendor.document, 'credibanco') ? 'Editar nota en ' : 'Agregar nota en ') + 'Credibanco para ' + vendor.name"
+                      (click)="openCellNote(vendor, 'credibanco', $event)"></button>
+                  }
+                  <input class="jr-input" [class.is-zero]="!captures[vendor.document].credibanco"
+                         type="number" min="0" step="100"
+                         data-fila="credibanco" [attr.data-col]="vendor.document"
+                         [(ngModel)]="captures[vendor.document].credibanco"
+                         (focus)="onInputFocus($event)"
+                         (input)="onFieldChange(vendor.document)"
+                         (keydown)="onKeyDown($event, 'credibanco', vendor.document)"
+                         (paste)="onPaste($event, 'credibanco', vendor.document)">
+                </td>
+              }
+              <td class="jr-grid-total">{{ formatCurrency(totalCredibanco()) }}</td>
+            </tr>
+
+            <tr class="jr-grid-fila" [class.jr-row-note-highlight]="highlightedNoteFieldKey === 'qr'">
+              <td class="jr-grid-concepto">QR</td>
+              @for (vendor of assignedVendors; track vendor.document) {
+                <td
+                  class="jr-grid-vendor-col jr-cell-notable"
+                  [attr.data-note-cell]="vendor.document + '::qr'"
+                  [class.jr-cell-notable--has-note]="hasCellNote(vendor.document, 'qr')"
+                  [class.jr-cell-note-highlight]="isHighlightedNoteCell(vendor.document, 'qr')"
+                  [attr.title]="getCellTooltip(vendor.document, 'qr')"
+                  (contextmenu)="onCellContextMenu($event, vendor, 'qr')">
+                  @if (isReadOnly && hasCellNote(vendor.document, 'qr')) {
+                    <span role="button" tabindex="0" class="jr-cell-note-btn is-active"
+                          [attr.aria-label]="'Ver nota en QR para ' + vendor.name"
+                          (click)="openCellNote(vendor, 'qr', $event)"
+                          (keydown.enter)="openCellNote(vendor, 'qr', $event)"
+                          (keydown.space)="openCellNote(vendor, 'qr', $event)"></span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="jr-cell-note-btn"
+                      [class.is-active]="hasCellNote(vendor.document, 'qr')"
+                      tabindex="-1"
+                      [attr.aria-label]="(hasCellNote(vendor.document, 'qr') ? 'Editar nota en ' : 'Agregar nota en ') + 'QR para ' + vendor.name"
+                      (click)="openCellNote(vendor, 'qr', $event)"></button>
+                  }
+                  <input class="jr-input" [class.is-zero]="!captures[vendor.document].qr"
+                         type="number" min="0" step="100"
+                         data-fila="qr" [attr.data-col]="vendor.document"
+                         [(ngModel)]="captures[vendor.document].qr"
+                         (focus)="onInputFocus($event)"
+                         (input)="onFieldChange(vendor.document)"
+                         (keydown)="onKeyDown($event, 'qr', vendor.document)"
+                         (paste)="onPaste($event, 'qr', vendor.document)">
+                </td>
+              }
+              <td class="jr-grid-total">{{ formatCurrency(totalQr()) }}</td>
+            </tr>
+
+            <tr class="jr-grid-fila" [class.jr-row-note-highlight]="highlightedNoteFieldKey === 'redenciones'">
+              <td class="jr-grid-concepto">Redenciones Puntos Colombia</td>
+              @for (vendor of assignedVendors; track vendor.document) {
+                <td
+                  class="jr-grid-vendor-col jr-cell-notable"
+                  [attr.data-note-cell]="vendor.document + '::redenciones'"
+                  [class.jr-cell-notable--has-note]="hasCellNote(vendor.document, 'redenciones')"
+                  [class.jr-cell-note-highlight]="isHighlightedNoteCell(vendor.document, 'redenciones')"
+                  [attr.title]="getCellTooltip(vendor.document, 'redenciones')"
+                  (contextmenu)="onCellContextMenu($event, vendor, 'redenciones')">
+                  @if (isReadOnly && hasCellNote(vendor.document, 'redenciones')) {
+                    <span role="button" tabindex="0" class="jr-cell-note-btn is-active"
+                          [attr.aria-label]="'Ver nota en Redenciones para ' + vendor.name"
+                          (click)="openCellNote(vendor, 'redenciones', $event)"
+                          (keydown.enter)="openCellNote(vendor, 'redenciones', $event)"
+                          (keydown.space)="openCellNote(vendor, 'redenciones', $event)"></span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="jr-cell-note-btn"
+                      [class.is-active]="hasCellNote(vendor.document, 'redenciones')"
+                      tabindex="-1"
+                      [attr.aria-label]="(hasCellNote(vendor.document, 'redenciones') ? 'Editar nota en ' : 'Agregar nota en ') + 'Redenciones para ' + vendor.name"
+                      (click)="openCellNote(vendor, 'redenciones', $event)"></button>
+                  }
+                  <input class="jr-input" [class.is-zero]="!captures[vendor.document].redenciones"
+                         type="number" min="0" step="100"
+                         data-fila="redenciones" [attr.data-col]="vendor.document"
+                         [(ngModel)]="captures[vendor.document].redenciones"
+                         (focus)="onInputFocus($event)"
+                         (input)="onFieldChange(vendor.document)"
+                         (keydown)="onKeyDown($event, 'redenciones', vendor.document)"
+                         (paste)="onPaste($event, 'redenciones', vendor.document)">
+                </td>
+              }
+              <td class="jr-grid-total">{{ formatCurrency(totalRedenciones()) }}</td>
+            </tr>
+
+            <tr class="jr-grid-fila jr-grid-fila--destacada" [class.jr-row-note-highlight]="highlightedNoteFieldKey === 'totalEntregado'">
+              <td class="jr-grid-concepto">Total entregado</td>
+              @for (vendor of assignedVendors; track vendor.document) {
+                <td
+                  class="jr-grid-vendor-col jr-cell-notable"
+                  [attr.data-note-cell]="vendor.document + '::totalEntregado'"
+                  [class.jr-cell-notable--has-note]="hasCellNote(vendor.document, 'totalEntregado')"
+                  [class.jr-cell-note-highlight]="isHighlightedNoteCell(vendor.document, 'totalEntregado')"
+                  [attr.title]="getCellTooltip(vendor.document, 'totalEntregado')"
+                  (contextmenu)="onCellContextMenu($event, vendor, 'totalEntregado')">
+                  @if (isReadOnly && hasCellNote(vendor.document, 'totalEntregado')) {
+                    <span role="button" tabindex="0" class="jr-cell-note-btn is-active"
+                          [attr.aria-label]="'Ver nota en Total entregado para ' + vendor.name"
+                          (click)="openCellNote(vendor, 'totalEntregado', $event)"
+                          (keydown.enter)="openCellNote(vendor, 'totalEntregado', $event)"
+                          (keydown.space)="openCellNote(vendor, 'totalEntregado', $event)"></span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="jr-cell-note-btn"
+                      [class.is-active]="hasCellNote(vendor.document, 'totalEntregado')"
+                      tabindex="-1"
+                      [attr.aria-label]="(hasCellNote(vendor.document, 'totalEntregado') ? 'Editar nota en ' : 'Agregar nota en ') + 'Total entregado para ' + vendor.name"
+                      (click)="openCellNote(vendor, 'totalEntregado', $event)"></button>
+                  }
+                  <span class="jr-cell--calc" [class.is-zero]="!(captures[vendor.document]?.totalEntregado)">
+                    {{ formatCurrency(captures[vendor.document]?.totalEntregado || 0) }}
+                  </span>
+                </td>
+              }
+              <td class="jr-grid-total">
+                <span class="jr-cell--total">{{ formatCurrency(totalDelivered()) }}</span>
+              </td>
+            </tr>
+
+            <!-- BLOQUE 3: SEGÚN DOMINUS -->
+            <tr class="jr-grid-bloque jr-grid-bloque--dominus" data-bloque="dominus">
+              <td [attr.colspan]="assignedVendors.length + 2">
+                <span class="jr-grid-bloque-titulo">Según Dominus</span>
+                <span class="jr-grid-bloque-nota">Pega la columna completa con Ctrl+V</span>
+              </td>
+            </tr>
+
+            <tr class="jr-grid-fila" [class.jr-row-note-highlight]="highlightedNoteFieldKey === 'galMotor'">
+              <td class="jr-grid-concepto">
+                <i class="jr-grid-color" style="background: #22c55e;"></i>
+                Galones Motor <small>corriente</small>
+              </td>
+              @for (vendor of assignedVendors; track vendor.document) {
+                <td
+                  class="jr-grid-vendor-col jr-cell-notable"
+                  [attr.data-note-cell]="vendor.document + '::galMotor'"
+                  [class.jr-cell-notable--has-note]="hasCellNote(vendor.document, 'galMotor')"
+                  [class.jr-cell-note-highlight]="isHighlightedNoteCell(vendor.document, 'galMotor')"
+                  [attr.title]="getCellTooltip(vendor.document, 'galMotor')"
+                  (contextmenu)="onCellContextMenu($event, vendor, 'galMotor')">
+                  @if (isReadOnly && hasCellNote(vendor.document, 'galMotor')) {
+                    <span role="button" tabindex="0" class="jr-cell-note-btn is-active"
+                          [attr.aria-label]="'Ver nota en Galones Motor para ' + vendor.name"
+                          (click)="openCellNote(vendor, 'galMotor', $event)"
+                          (keydown.enter)="openCellNote(vendor, 'galMotor', $event)"
+                          (keydown.space)="openCellNote(vendor, 'galMotor', $event)"></span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="jr-cell-note-btn"
+                      [class.is-active]="hasCellNote(vendor.document, 'galMotor')"
+                      tabindex="-1"
+                      [attr.aria-label]="(hasCellNote(vendor.document, 'galMotor') ? 'Editar nota en ' : 'Agregar nota en ') + 'Galones Motor para ' + vendor.name"
+                      (click)="openCellNote(vendor, 'galMotor', $event)"></button>
+                  }
+                  <div class="jr-cell jr-cell--dominus">
+                    <input class="jr-input" [class.is-zero]="!captures[vendor.document].galMotor"
+                           type="number" step="0.001" min="0"
+                           data-fila="galMotor" [attr.data-col]="vendor.document"
+                           [(ngModel)]="captures[vendor.document].galMotor"
+                           (focus)="onInputFocus($event)"
+                           (input)="onFieldChange(vendor.document)"
+                           (keydown)="onKeyDown($event, 'galMotor', vendor.document)"
+                           (paste)="onPaste($event, 'galMotor', vendor.document)">
+                  </div>
+                </td>
+              }
+              <td class="jr-grid-total">{{ formatNumber(totalGalMotor(), 3) }}</td>
+            </tr>
+
+            <tr class="jr-grid-fila" [class.jr-row-note-highlight]="highlightedNoteFieldKey === 'galDiesel'">
+              <td class="jr-grid-concepto">
+                <i class="jr-grid-color" style="background: #3b82f6;"></i>
+                Galones Diésel
+              </td>
+              @for (vendor of assignedVendors; track vendor.document) {
+                <td
+                  class="jr-grid-vendor-col jr-cell-notable"
+                  [attr.data-note-cell]="vendor.document + '::galDiesel'"
+                  [class.jr-cell-notable--has-note]="hasCellNote(vendor.document, 'galDiesel')"
+                  [class.jr-cell-note-highlight]="isHighlightedNoteCell(vendor.document, 'galDiesel')"
+                  [attr.title]="getCellTooltip(vendor.document, 'galDiesel')"
+                  (contextmenu)="onCellContextMenu($event, vendor, 'galDiesel')">
+                  @if (isReadOnly && hasCellNote(vendor.document, 'galDiesel')) {
+                    <span role="button" tabindex="0" class="jr-cell-note-btn is-active"
+                          [attr.aria-label]="'Ver nota en Galones Diésel para ' + vendor.name"
+                          (click)="openCellNote(vendor, 'galDiesel', $event)"
+                          (keydown.enter)="openCellNote(vendor, 'galDiesel', $event)"
+                          (keydown.space)="openCellNote(vendor, 'galDiesel', $event)"></span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="jr-cell-note-btn"
+                      [class.is-active]="hasCellNote(vendor.document, 'galDiesel')"
+                      tabindex="-1"
+                      [attr.aria-label]="(hasCellNote(vendor.document, 'galDiesel') ? 'Editar nota en ' : 'Agregar nota en ') + 'Galones Diésel para ' + vendor.name"
+                      (click)="openCellNote(vendor, 'galDiesel', $event)"></button>
+                  }
+                  <div class="jr-cell jr-cell--dominus">
+                    <input class="jr-input" [class.is-zero]="!captures[vendor.document].galDiesel"
+                           type="number" step="0.001" min="0"
+                           data-fila="galDiesel" [attr.data-col]="vendor.document"
+                           [(ngModel)]="captures[vendor.document].galDiesel"
+                           (focus)="onInputFocus($event)"
+                           (input)="onFieldChange(vendor.document)"
+                           (keydown)="onKeyDown($event, 'galDiesel', vendor.document)"
+                           (paste)="onPaste($event, 'galDiesel', vendor.document)">
+                  </div>
+                </td>
+              }
+              <td class="jr-grid-total">{{ formatNumber(totalGalDiesel(), 3) }}</td>
+            </tr>
+
+            <tr class="jr-grid-fila" [class.jr-row-note-highlight]="highlightedNoteFieldKey === 'galExtra'">
+              <td class="jr-grid-concepto">
+                <i class="jr-grid-color" style="background: #f59e0b;"></i>
+                Galones Extra
+              </td>
+              @for (vendor of assignedVendors; track vendor.document) {
+                <td
+                  class="jr-grid-vendor-col jr-cell-notable"
+                  [attr.data-note-cell]="vendor.document + '::galExtra'"
+                  [class.jr-cell-notable--has-note]="hasCellNote(vendor.document, 'galExtra')"
+                  [class.jr-cell-note-highlight]="isHighlightedNoteCell(vendor.document, 'galExtra')"
+                  [attr.title]="getCellTooltip(vendor.document, 'galExtra')"
+                  (contextmenu)="onCellContextMenu($event, vendor, 'galExtra')">
+                  @if (isReadOnly && hasCellNote(vendor.document, 'galExtra')) {
+                    <span role="button" tabindex="0" class="jr-cell-note-btn is-active"
+                          [attr.aria-label]="'Ver nota en Galones Extra para ' + vendor.name"
+                          (click)="openCellNote(vendor, 'galExtra', $event)"
+                          (keydown.enter)="openCellNote(vendor, 'galExtra', $event)"
+                          (keydown.space)="openCellNote(vendor, 'galExtra', $event)"></span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="jr-cell-note-btn"
+                      [class.is-active]="hasCellNote(vendor.document, 'galExtra')"
+                      tabindex="-1"
+                      [attr.aria-label]="(hasCellNote(vendor.document, 'galExtra') ? 'Editar nota en ' : 'Agregar nota en ') + 'Galones Extra para ' + vendor.name"
+                      (click)="openCellNote(vendor, 'galExtra', $event)"></button>
+                  }
+                  <div class="jr-cell jr-cell--dominus">
+                    <input class="jr-input" [class.is-zero]="!captures[vendor.document].galExtra"
+                           type="number" step="0.001" min="0"
+                           data-fila="galExtra" [attr.data-col]="vendor.document"
+                           [(ngModel)]="captures[vendor.document].galExtra"
+                           (focus)="onInputFocus($event)"
+                           (input)="onFieldChange(vendor.document)"
+                           (keydown)="onKeyDown($event, 'galExtra', vendor.document)"
+                           (paste)="onPaste($event, 'galExtra', vendor.document)">
+                  </div>
+                </td>
+              }
+              <td class="jr-grid-total">{{ formatNumber(totalGalExtra(), 3) }}</td>
+            </tr>
+
+            <tr class="jr-grid-fila" [class.jr-row-note-highlight]="highlightedNoteFieldKey === 'galMaxpro'">
+              <td class="jr-grid-concepto">
+                <i class="jr-grid-color" style="background: #8b5cf6;"></i>
+                Galones Max Pro
+              </td>
+              @for (vendor of assignedVendors; track vendor.document) {
+                <td
+                  class="jr-grid-vendor-col jr-cell-notable"
+                  [attr.data-note-cell]="vendor.document + '::galMaxpro'"
+                  [class.jr-cell-notable--has-note]="hasCellNote(vendor.document, 'galMaxpro')"
+                  [class.jr-cell-note-highlight]="isHighlightedNoteCell(vendor.document, 'galMaxpro')"
+                  [attr.title]="getCellTooltip(vendor.document, 'galMaxpro')"
+                  (contextmenu)="onCellContextMenu($event, vendor, 'galMaxpro')">
+                  @if (isReadOnly && hasCellNote(vendor.document, 'galMaxpro')) {
+                    <span role="button" tabindex="0" class="jr-cell-note-btn is-active"
+                          [attr.aria-label]="'Ver nota en Galones Max Pro para ' + vendor.name"
+                          (click)="openCellNote(vendor, 'galMaxpro', $event)"
+                          (keydown.enter)="openCellNote(vendor, 'galMaxpro', $event)"
+                          (keydown.space)="openCellNote(vendor, 'galMaxpro', $event)"></span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="jr-cell-note-btn"
+                      [class.is-active]="hasCellNote(vendor.document, 'galMaxpro')"
+                      tabindex="-1"
+                      [attr.aria-label]="(hasCellNote(vendor.document, 'galMaxpro') ? 'Editar nota en ' : 'Agregar nota en ') + 'Galones Max Pro para ' + vendor.name"
+                      (click)="openCellNote(vendor, 'galMaxpro', $event)"></button>
+                  }
+                  <div class="jr-cell jr-cell--dominus">
+                    <input class="jr-input" [class.is-zero]="!captures[vendor.document].galMaxpro"
+                           type="number" step="0.001" min="0"
+                           data-fila="galMaxpro" [attr.data-col]="vendor.document"
+                           [(ngModel)]="captures[vendor.document].galMaxpro"
+                           (focus)="onInputFocus($event)"
+                           (input)="onFieldChange(vendor.document)"
+                           (keydown)="onKeyDown($event, 'galMaxpro', vendor.document)"
+                           (paste)="onPaste($event, 'galMaxpro', vendor.document)">
+                  </div>
+                </td>
+              }
+              <td class="jr-grid-total">{{ formatNumber(totalGalMaxpro(), 3) }}</td>
+            </tr>
+
+            <tr class="jr-grid-fila" [class.jr-row-note-highlight]="highlightedNoteFieldKey === 'canastilla'">
+              <td class="jr-grid-concepto">Canastilla</td>
+              @for (vendor of assignedVendors; track vendor.document) {
+                <td
+                  class="jr-grid-vendor-col jr-cell-notable"
+                  [attr.data-note-cell]="vendor.document + '::canastilla'"
+                  [class.jr-cell-notable--has-note]="hasCellNote(vendor.document, 'canastilla')"
+                  [class.jr-cell-note-highlight]="isHighlightedNoteCell(vendor.document, 'canastilla')"
+                  [attr.title]="getCellTooltip(vendor.document, 'canastilla')"
+                  (contextmenu)="onCellContextMenu($event, vendor, 'canastilla')">
+                  @if (isReadOnly && hasCellNote(vendor.document, 'canastilla')) {
+                    <span role="button" tabindex="0" class="jr-cell-note-btn is-active"
+                          [attr.aria-label]="'Ver nota en Canastilla para ' + vendor.name"
+                          (click)="openCellNote(vendor, 'canastilla', $event)"
+                          (keydown.enter)="openCellNote(vendor, 'canastilla', $event)"
+                          (keydown.space)="openCellNote(vendor, 'canastilla', $event)"></span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="jr-cell-note-btn"
+                      [class.is-active]="hasCellNote(vendor.document, 'canastilla')"
+                      tabindex="-1"
+                      [attr.aria-label]="(hasCellNote(vendor.document, 'canastilla') ? 'Editar nota en ' : 'Agregar nota en ') + 'Canastilla para ' + vendor.name"
+                      (click)="openCellNote(vendor, 'canastilla', $event)"></button>
+                  }
+                  <div class="jr-cell jr-cell--dominus">
+                    <input class="jr-input" [class.is-zero]="!captures[vendor.document].canastilla"
+                           type="number" step="100" min="0"
+                           data-fila="canastilla" [attr.data-col]="vendor.document"
+                           [(ngModel)]="captures[vendor.document].canastilla"
+                           (focus)="onInputFocus($event)"
+                           (input)="onFieldChange(vendor.document)"
+                           (keydown)="onKeyDown($event, 'canastilla', vendor.document)"
+                           (paste)="onPaste($event, 'canastilla', vendor.document)">
+                  </div>
+                </td>
+              }
+              <td class="jr-grid-total">{{ formatCurrency(totalCanastilla()) }}</td>
+            </tr>
+
+            <tr class="jr-grid-fila jr-grid-fila--destacada" [class.jr-row-note-highlight]="highlightedNoteFieldKey === 'tirilla'">
+              <td class="jr-grid-concepto">Total (tirilla)</td>
+              @for (vendor of assignedVendors; track vendor.document) {
+                <td
+                  class="jr-grid-vendor-col jr-cell-notable"
+                  [attr.data-note-cell]="vendor.document + '::tirilla'"
+                  [class.jr-cell-notable--has-note]="hasCellNote(vendor.document, 'tirilla')"
+                  [class.jr-cell-note-highlight]="isHighlightedNoteCell(vendor.document, 'tirilla')"
+                  [attr.title]="getCellTooltip(vendor.document, 'tirilla', captures[vendor.document]?.avisoTirilla)"
+                  (contextmenu)="onCellContextMenu($event, vendor, 'tirilla')">
+                  @if (isReadOnly && hasCellNote(vendor.document, 'tirilla')) {
+                    <span role="button" tabindex="0" class="jr-cell-note-btn is-active"
+                          [attr.aria-label]="'Ver nota en Total tirilla para ' + vendor.name"
+                          (click)="openCellNote(vendor, 'tirilla', $event)"
+                          (keydown.enter)="openCellNote(vendor, 'tirilla', $event)"
+                          (keydown.space)="openCellNote(vendor, 'tirilla', $event)"></span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="jr-cell-note-btn"
+                      [class.is-active]="hasCellNote(vendor.document, 'tirilla')"
+                      tabindex="-1"
+                      [attr.aria-label]="(hasCellNote(vendor.document, 'tirilla') ? 'Editar nota en ' : 'Agregar nota en ') + 'Total tirilla para ' + vendor.name"
+                      (click)="openCellNote(vendor, 'tirilla', $event)"></button>
+                  }
+                  <div class="jr-cell jr-cell--dominus" [class.jr-cell--aviso]="captures[vendor.document]?.avisoTirilla">
+                    <input class="jr-input" [class.is-zero]="!captures[vendor.document].tirilla"
+                           type="number" step="0.01" min="0"
+                           data-fila="tirilla" [attr.data-col]="vendor.document"
+                           [(ngModel)]="captures[vendor.document].tirilla"
+                           (focus)="onInputFocus($event)"
+                           (input)="onFieldChange(vendor.document)"
+                           (keydown)="onKeyDown($event, 'tirilla', vendor.document)"
+                           (paste)="onPaste($event, 'tirilla', vendor.document)">
+                  </div>
+                </td>
+              }
+              <td class="jr-grid-total">
+                <span class="jr-cell--total">{{ formatCurrency(totalDominusTirilla()) }}</span>
+              </td>
+            </tr>
+
+            @if (fuelPriceNotice; as notice) {
+              <tr class="jr-grid-fila jr-p2-sin-precio">
+                <td class="jr-grid-concepto">Diferencia contra la tirilla</td>
+                <td [attr.colspan]="assignedVendors.length + 1">
+                  <span class="jr-p2-sin-precio-nota" role="status">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="10"></circle>
+                      <path d="M12 16v-4M12 8h.01"></path>
+                    </svg>
+                    <span>
+                      {{ notice.text }}
+                      @if (notice.fuelType) {
+                        <a routerLink="/configuracion/precios-combustible"
+                           [queryParams]="{ combustible: notice.fuelType, valor: 'venta' }">
+                          Cargar en Precios de combustible &rarr;
+                        </a>
+                      }
+                    </span>
+                  </span>
                 </td>
               </tr>
             }
-          }
 
-          <tr class="jr-grid-fila jr-grid-fila--destacada">
-            <td class="jr-grid-concepto">Unidades vendidas</td>
-            @for (vendor of assignedVendors; track vendor.document) {
-              <td>
-                <span class="jr-cell--calc">{{ captures[vendor.document]?.productos ? allProductUnits() : 0 }} uds</span>
+            <!-- BLOQUE 4: ARQUEO POR DENOMINACIÓN (PLEGABLE) -->
+            <tr class="jr-grid-bloque" [class.is-plegado]="folded.arqueo" data-bloque="arqueo">
+              <td [attr.colspan]="assignedVendors.length + 2">
+                <button type="button" class="jr-grid-toggle" (click)="toggleFold('arqueo')">
+                  <svg class="jr-chevron" [class.is-rotated]="!folded.arqueo" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="m9 18 6-6-6-6"></path>
+                  </svg>
+                  Arqueo por denominación
+                </button>
+                @if (folded.arqueo) {
+                  <span class="jr-grid-bloque-nota">Plegado (clic para desplegar billetes)</span>
+                }
               </td>
+            </tr>
+
+            @if (!folded.arqueo) {
+              @for (d of denominations; track d[0]) {
+                <tr class="jr-grid-fila">
+                  <td class="jr-grid-concepto">Billetes de {{ formatCurrency(d[1]) }} <small>cantidad</small></td>
+                  @for (vendor of assignedVendors; track vendor.document) {
+                    <td class="jr-grid-vendor-col">
+                      <input class="jr-input" [class.is-zero]="!captures[vendor.document].denominaciones[d[0]]"
+                             type="number" min="0" step="1"
+                             [attr.data-fila]="d[0]" [attr.data-col]="vendor.document"
+                             [(ngModel)]="captures[vendor.document].denominaciones[d[0]]"
+                             (focus)="onInputFocus($event)"
+                             (input)="onFieldChange(vendor.document)"
+                             (keydown)="onKeyDown($event, d[0], vendor.document)">
+                    </td>
+                  }
+                  <td class="jr-grid-total">
+                    {{ totalDenomination(d[0]) }} uds &middot; {{ formatCurrency(totalDenomination(d[0]) * d[1]) }}
+                  </td>
+                </tr>
+              }
             }
-            <td class="jr-grid-total">
-              <span class="jr-cell--total">{{ allProductUnits() }} uds</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+
+            <tr class="jr-grid-fila jr-grid-fila--destacada">
+              <td class="jr-grid-concepto">Total arqueo</td>
+              @for (vendor of assignedVendors; track vendor.document) {
+                <td class="jr-grid-vendor-col">
+                  <span class="jr-cell--calc" [class.is-zero]="!(captures[vendor.document]?.totalArqueo)"
+                        [class.jr-cell--aviso]="captures[vendor.document]?.avisoArqueo"
+                        [attr.title]="captures[vendor.document]?.avisoArqueo ? 'No coincide con efectivo reportado: ' + formatCurrency(captures[vendor.document].efectivo) : ''">
+                    @if (captures[vendor.document]?.avisoArqueo) {
+                      <span class="jr-p2-esperado">&ne; {{ formatCurrency(captures[vendor.document].efectivo) }}</span>
+                    }
+                    {{ formatCurrency(captures[vendor.document]?.totalArqueo || 0) }}
+                  </span>
+                </td>
+              }
+              <td class="jr-grid-total">
+                <span class="jr-cell--total">{{ formatCurrency(totalArqueo()) }}</span>
+              </td>
+            </tr>
+
+            <!-- BLOQUE 5: PRODUCTOS VENDIDOS (PLEGABLE) -->
+            <tr class="jr-grid-bloque" [class.is-plegado]="folded.productos" data-bloque="productos">
+              <td [attr.colspan]="assignedVendors.length + 2">
+                <div class="jr-bloque-flex">
+                  <button type="button" class="jr-grid-toggle" (click)="toggleFold('productos')">
+                    <svg class="jr-chevron" [class.is-rotated]="!folded.productos" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="m9 18 6-6-6-6"></path>
+                    </svg>
+                    Productos vendidos (unidades)
+                  </button>
+                  <input type="text" class="jr-p2-buscar" list="jr-p2-lista-productos" placeholder="Agregar producto por SKU o nombre..."
+                         [(ngModel)]="productSearchInput" (change)="addProductFromSearch()" (keydown.enter)="addProductFromSearch()">
+                  <datalist id="jr-p2-lista-productos">
+                    @for (prod of catalogProducts; track prod.sku) {
+                      <option [value]="prod.name + ' · ' + prod.sku"></option>
+                    }
+                  </datalist>
+                </div>
+              </td>
+            </tr>
+
+            @if (!folded.productos) {
+              @for (sku of visibleProductSkus; track sku) {
+                <tr class="jr-grid-fila">
+                  <td class="jr-grid-concepto" [attr.title]="getProductName(sku)">
+                    {{ getProductName(sku) }}
+                    <small>{{ formatCurrency(getProductPrice(sku)) }}</small>
+                  </td>
+                  @for (vendor of assignedVendors; track vendor.document) {
+                    <td class="jr-grid-vendor-col">
+                      <input class="jr-input" [class.is-zero]="!captures[vendor.document].productos[sku]"
+                             type="number" min="0" step="1"
+                             [attr.data-fila]="'p_' + sku" [attr.data-col]="vendor.document"
+                             [(ngModel)]="captures[vendor.document].productos[sku]"
+                             (focus)="onInputFocus($event)"
+                             (input)="onFieldChange(vendor.document)">
+                    </td>
+                  }
+                  <td class="jr-grid-total">
+                    {{ totalProductUnits(sku) }} uds
+                  </td>
+                </tr>
+              }
+            }
+
+            <tr class="jr-grid-fila jr-grid-fila--destacada">
+              <td class="jr-grid-concepto">Unidades vendidas</td>
+              @for (vendor of assignedVendors; track vendor.document) {
+                <td class="jr-grid-vendor-col">
+                  <span class="jr-cell--calc" [class.is-zero]="vendorProductUnits(vendor.document) === 0">
+                    {{ vendorProductUnits(vendor.document) }} uds
+                  </span>
+                </td>
+              }
+              <td class="jr-grid-total">
+                <span class="jr-cell--total">{{ allProductUnits() }} uds</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
-  </div>
   </fieldset>
+
+  <!-- Resumen interactivo de notas (fuera del fieldset para consulta en modo solo lectura y móvil) -->
+  @if (cellNotesList.length > 0) {
+    <section class="jr-cell-notes-bar" id="jr-p2-cell-notes-bar" aria-label="Notas registradas en celdas">
+      <div class="jr-cell-notes-bar-title">
+        <span class="jr-muestra jr-muestra--nota" aria-hidden="true"></span>
+        <strong>Notas en celdas ({{ cellNotesList.length }})</strong>
+        <small>Haz clic en una nota para ubicarla en la tabla &middot; se exportan como comentarios nativos en Excel</small>
+      </div>
+      <div class="jr-cell-notes-chips">
+        @for (item of cellNotesList; track item.columnKey + '::' + item.fieldKey) {
+          <button
+            type="button"
+            class="jr-cell-note-chip"
+            [class.is-active]="isHighlightedNoteCell(item.columnKey, item.fieldKey)"
+            title="Ir a la celda en la tabla"
+            (click)="locateCellNote(item.columnKey, item.fieldKey)">
+            <span class="jr-cell-note-chip-head">{{ item.vendorName }} &middot; {{ item.fieldLabel }}</span>
+            <span class="jr-cell-note-chip-body">{{ item.note }}</span>
+          </button>
+        }
+      </div>
+    </section>
+  }
 
   <!-- Tarjeta de Consolidación Diaria (S2-10) -->
   <div class="jr-consolidado-card">
     <div class="jr-card-item jr-card-item--cash">
-      <div class="jr-card-label">Total Efectivo del Día (S2-10)</div>
+      <div class="jr-card-label">Total Efectivo del Día</div>
       <div class="jr-card-val" id="total-cash-display">{{ formatCurrency(totalCash()) }}</div>
       <div class="jr-card-sub">{{ totalParciales() }} sobres ($200.000 c/u) + {{ formatCurrency(totalPico()) }} pico</div>
     </div>
@@ -552,6 +1007,135 @@
     </div>
   </div>
 
+  <!-- Utilidad discreta de datos de calibración/prueba fuera de la barra principal -->
+  @if (!isReadOnly) {
+    <div class="jr-p2-demo-bar">
+      <span class="jr-p2-demo-nota">Herramienta de prueba y calibración (no afecta datos hasta guardar):</span>
+      <button type="button" class="jr-p2-demo-btn" id="btn-cargar-hoja05" [disabled]="isSaving || isResetting" (click)="loadDemoHoja05()">
+        Cargar hoja 05 (ejemplo 05/08)
+      </button>
+    </div>
+  }
+
+  <!-- Globito flotante temporal al ubicar una celda desde "Notas en celdas" -->
+  @if (floatingNoteCallout; as callout) {
+    <div
+      class="jr-note-callout"
+      [class.jr-note-callout--below]="callout.placement === 'below'"
+      id="jr-p2-note-callout"
+      role="status"
+      aria-live="polite"
+      [style.left.px]="callout.x"
+      [style.top.px]="callout.y">
+      <span class="jr-note-callout-head">
+        <span class="jr-note-callout-dot" aria-hidden="true"></span>
+        {{ callout.fieldLabel }} &middot; {{ callout.vendorName }}
+      </span>
+      <span class="jr-note-callout-body">{{ callout.note }}</span>
+    </div>
+  }
+
+  <!-- Popover / Modal tipo nota de Excel (fuera del fieldset para funcionar también en solo lectura) -->
+  @if (activeNoteTarget; as target) {
+    <div
+      class="jr-note-backdrop"
+      role="button"
+      tabindex="0"
+      aria-label="Cerrar nota de celda"
+      (click)="closeCellNote()"
+      (keydown.enter)="closeCellNote()"
+      (keydown.escape)="closeCellNote()"></div>
+    <div
+      class="jr-note-dialog"
+      id="jr-p2-note-dialog"
+      role="dialog"
+      aria-modal="true"
+      [attr.aria-label]="'Nota en ' + target.fieldLabel + ' de ' + target.vendorName">
+      <div class="jr-note-dialog-header">
+        <div>
+          <span class="jr-note-dialog-kicker">Nota de celda</span>
+          <h3>{{ target.vendorName }} &middot; {{ target.fieldLabel }}</h3>
+        </div>
+        <button
+          type="button"
+          appButton
+          variant="ghost"
+          size="sm"
+          [icon]="true"
+          aria-label="Cerrar nota"
+          (click)="closeCellNote()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="jr-note-dialog-body">
+        @if (isReadOnly) {
+          <p class="jr-note-readonly-text" id="jr-p2-note-readonly">{{ noteDraft }}</p>
+          <span class="jr-note-readonly-hint">Jornada cerrada &middot; solo lectura</span>
+        } @else {
+          <label class="jr-note-label" for="jr-p2-note-textarea">
+            Explica por qué ocurrió esta novedad o ajuste en este valor (se exporta como comentario de celda en Excel)
+          </label>
+          <textarea
+            id="jr-p2-note-textarea"
+            class="jr-note-textarea"
+            rows="4"
+            [maxlength]="maxNoteLength"
+            [disabled]="isSavingNote"
+            [(ngModel)]="noteDraft"
+            (keydown)="onNoteKeyDown($event)"
+            placeholder="Ej.: Se entregó recibo aparte de $50.000, venta pasada en datafono alterno, vale autorizado por gerencia..."></textarea>
+
+          <div class="jr-note-meta">
+            <span>{{ noteDraft.length }} / {{ maxNoteLength }} &middot; Ctrl+Enter para guardar</span>
+          </div>
+
+          @if (noteErrorMessage) {
+            <p class="jr-note-error" role="alert">{{ noteErrorMessage }}</p>
+          }
+
+          <div class="jr-note-actions">
+            @if (hasCellNote(target.columnKey, target.fieldKey)) {
+              <button
+                type="button"
+                appButton
+                variant="destructive"
+                size="sm"
+                id="btn-eliminar-nota-celda"
+                [disabled]="isSavingNote"
+                (click)="deleteActiveCellNote()">
+                Eliminar nota
+              </button>
+            }
+            <div class="jr-note-actions-right">
+              <button
+                type="button"
+                appButton
+                variant="ghost"
+                size="sm"
+                [disabled]="isSavingNote"
+                (click)="closeCellNote()">
+                Cancelar
+              </button>
+              <button
+                type="button"
+                appButton
+                variant="primary"
+                size="sm"
+                id="btn-guardar-nota-celda"
+                [disabled]="isSavingNote"
+                (click)="saveActiveCellNote()">
+                {{ isSavingNote ? 'Guardando...' : 'Guardar nota' }}
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
   <!-- Drawer Lateral: Valores para Dominus -->
   @if (isDominusDrawerOpen) {
     <div class="drawer-backdrop" role="button" tabindex="0" aria-label="Cerrar panel Dominus"
@@ -562,7 +1146,7 @@
           <h3>Valores para Dominus</h3>
           <p>Digítalos en Dominus para conciliar y cerrar cada vendedor.</p>
         </div>
-        <button type="button" class="btn-dialog-close" aria-label="Cerrar" (click)="closeDominusDrawer()">✕</button>
+        <button type="button" appButton variant="ghost" size="sm" [icon]="true" aria-label="Cerrar" (click)="closeDominusDrawer()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg></button>
       </div>
 
       <div class="jr-p2-panel-cuerpo">
@@ -574,7 +1158,7 @@
 
         @for (vendor of assignedVendors; track vendor.document) {
           <section class="jr-p2-panel-vendedor">
-            <h4>{{ vendor.name }} <small>({{ vendor.shiftName }})</small></h4>
+            <h4>{{ vendor.name }} <small>({{ shiftText(vendor.shiftName) }})</small></h4>
 
             <div class="jr-p2-panel-fila">
               <span>Efectivo reportado en la isla</span>
@@ -589,29 +1173,29 @@
               </p>
             }
 
-        <div class="jr-p2-panel-fila">
-          <span>Credibanco</span>
-          <b>{{ formatCurrency(captures[vendor.document]?.credibanco || 0) }}</b>
-          <button type="button" class="btn-copy" (click)="copyToClipboard(captures[vendor.document]?.credibanco || 0, 'Credibanco ' + vendor.name)">
-            Copiar
-          </button>
-        </div>
+            <div class="jr-p2-panel-fila">
+              <span>Credibanco</span>
+              <b>{{ formatCurrency(captures[vendor.document]?.credibanco || 0) }}</b>
+              <button type="button" class="btn-copy" (click)="copyToClipboard(captures[vendor.document]?.credibanco || 0, 'Credibanco ' + vendor.name)">
+                Copiar
+              </button>
+            </div>
 
-        <div class="jr-p2-panel-fila">
-          <span>QR</span>
-          <b>{{ formatCurrency(captures[vendor.document]?.qr || 0) }}</b>
-          <button type="button" class="btn-copy" (click)="copyToClipboard(captures[vendor.document]?.qr || 0, 'QR ' + vendor.name)">
-            Copiar
-          </button>
-        </div>
+            <div class="jr-p2-panel-fila">
+              <span>QR</span>
+              <b>{{ formatCurrency(captures[vendor.document]?.qr || 0) }}</b>
+              <button type="button" class="btn-copy" (click)="copyToClipboard(captures[vendor.document]?.qr || 0, 'QR ' + vendor.name)">
+                Copiar
+              </button>
+            </div>
 
-        <div class="jr-p2-panel-fila">
-          <span>Redenciones</span>
-          <b>{{ formatCurrency(captures[vendor.document]?.redenciones || 0) }}</b>
-          <button type="button" class="btn-copy" (click)="copyToClipboard(captures[vendor.document]?.redenciones || 0, 'Redenciones ' + vendor.name)">
-            Copiar
-          </button>
-        </div>
+            <div class="jr-p2-panel-fila">
+              <span>Redenciones</span>
+              <b>{{ formatCurrency(captures[vendor.document]?.redenciones || 0) }}</b>
+              <button type="button" class="btn-copy" (click)="copyToClipboard(captures[vendor.document]?.redenciones || 0, 'Redenciones ' + vendor.name)">
+                Copiar
+              </button>
+            </div>
           </section>
         }
       </div>
@@ -619,7 +1203,7 @@
   }
 
   <!-- Toast Notificaciones -->
-  <div class="global-toast" [class.visible]="toastVisible">
+  <div class="global-toast" [class.visible]="toastVisible" role="status" aria-live="polite">
     <span>{{ toastMessage }}</span>
   </div>
 </div>

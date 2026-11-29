@@ -51,6 +51,19 @@ class SalesTargetPublicShiftCoverageResolverTest {
         when(shifts.getActiveCatalog()).thenReturn(List.of(code("DIA",List.of(new ShiftCodeInfo.Segment(6,6)),role)));
         assertThatThrownBy(() -> resolver.resolve(List.of(new Assignment(date,worker,"DIA")))).isInstanceOf(IllegalArgumentException.class);
     }
+    @Test
+    void midnightEndCoversAllHoursAndPreservesThePersistedSupportFlag() {
+        when(workers.getWorkersByIds(List.of(worker))).thenReturn(Map.of(worker,
+                new ScheduleWorkerInfo(worker,"fixture",roleId,true)));
+        when(shifts.getActiveCatalog()).thenReturn(List.of(code("AP_0-24",
+                List.of(new ShiftCodeInfo.Segment(0,24)),null)));
+
+        var coverage = resolver.resolve(List.of(new Assignment(date,worker,"AP_0-24",true))).getFirst();
+
+        assertThat(coverage.hours()).hasSize(24).contains(0,23);
+        assertThat(coverage.assignment().support()).isTrue();
+    }
+
     private ShiftCodeInfo code(String code,List<ShiftCodeInfo.Segment> segments,RoleInfo role) {
         return new ShiftCodeInfo(new UUID(0,4),code,code,role,null,segments,0,false,null,true);
     }

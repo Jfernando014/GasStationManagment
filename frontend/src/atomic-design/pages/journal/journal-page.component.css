@@ -1,19 +1,16 @@
 .journal-page-container {
-  padding: 1.5rem;
-  max-width: 1200px;
-  margin: 0 auto;
+  padding: 0;
+  width: 100%;
+  min-width: 0;
 }
 
 .header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: 2rem;
-}
-
-.header h2 {
-  margin: 0;
-  color: var(--text-color, #212529);
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  margin-bottom: 16px;
 }
 
 .journal-info {
@@ -58,11 +55,14 @@
 .step-content-container {
   background: var(--surface-card, #ffffff);
   border-radius: var(--radius-md, 8px);
-  padding: 2rem;
+  padding: 1.5rem;
   box-shadow: var(--shadow-sm, 0 1px 3px rgba(0,0,0,0.1));
   min-height: 400px;
 }
 
+.jr-jornada-pie {
+  margin-top: 14px;
+}
 .readonly-banner {
   display: flex;
   justify-content: space-between;
@@ -85,4 +85,18 @@
 .readonly-banner-links a {
   color: inherit;
   text-decoration: underline;
+}
+
+@media (max-width: 1024px) {
+  .step-content-container { padding: 16px; }
+}
+
+/* Teléfono: el body ya aporta su margen, así que el contenedor no suma otro a los lados. */
+@media (max-width: 640px) {
+  .step-content-container { padding: 12px; }
+  .header { align-items: stretch; flex-direction: column; gap: 8px 12px; margin-bottom: 12px; }
+  .journal-info { flex-wrap: wrap; gap: 6px 10px; }
+  .readonly-banner { flex-direction: column; align-items: stretch; }
+  .readonly-banner-links { flex-wrap: wrap; gap: 0 14px; }
+  .readonly-banner-links a { display: inline-flex; align-items: center; min-height: 44px; }
 }

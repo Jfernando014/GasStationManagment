@@ -1,5 +1,6 @@
 import { Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActionButtonDirective } from '../../../atomic-design/atoms/action-button/action-button.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, firstValueFrom, forkJoin, map, of } from 'rxjs';
 import { SalesStatisticsService } from '../../../core/services/sales-statistics.service';
@@ -11,7 +12,7 @@ import { BasketStatisticsResponse } from '../../../shared/models/dtos/basket-sta
 import { DailyDownloadService } from '../../../core/services/daily-download.service';
 import { getDownloadErrorMessage, saveBlob } from '../../../shared/helpers/file-download.helpers';
 
-@Component({ selector: 'app-statistics-balance', standalone: true, imports: [FormsModule],
+@Component({ selector: 'app-statistics-balance', standalone: true, imports: [FormsModule, ActionButtonDirective],
   templateUrl: './statistics-balance.component.html', styleUrls: ['../statistics.css', '../statistics-visuals.css'] })
 export class StatisticsBalanceComponent {
   readonly workspace = inject(StatisticsWorkspace);

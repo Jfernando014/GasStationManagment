@@ -1,6 +1,9 @@
 <div class="journal-page-container">
-  <div class="header">
-    <h2>Jornada Diaria</h2>
+  <header class="header">
+    <div class="jr-paso-cabecera">
+      <h1>Jornada del día</h1>
+      <p>Flujo operativo diario en 6 pasos hasta el cuadre y cierre de la planilla.</p>
+    </div>
     @if (journal) {
       <div class="journal-info">
         @if (journal.status === 'OPEN') {
@@ -13,7 +16,7 @@
         <span class="date">{{ journal.date }}</span>
       </div>
     }
-  </div>
+  </header>
 
   @if (errorMessage) {
     <div class="error-alert">
@@ -44,5 +47,50 @@
     <div class="step-content-container" [class.jr-solo-lectura]="journal.status === 'CLOSED'">
       <router-outlet></router-outlet>
     </div>
+
+    <app-journal-observations-panel
+      [journal]="journal"
+      [activeStepNumber]="currentStepIndex >= 0 ? currentStepNumber : null">
+    </app-journal-observations-panel>
+
+    @if (showStepFooter) {
+      <footer class="jr-jornada-pie" aria-label="Navegación entre pasos de la jornada">
+        <button
+          type="button"
+          appButton
+          variant="ghost"
+          size="sm"
+          id="jr-btn-anterior"
+          [disabled]="!hasPreviousStep"
+          (click)="goToPreviousStep()">
+          <span aria-hidden="true">&larr;</span>
+          Anterior
+        </button>
+
+        <div class="jr-jornada-pie-acciones">
+          <span class="jr-jornada-pie-nota">
+            @if (journal.status === 'CLOSED') {
+              Jornada cerrada &middot; solo lectura
+            } @else {
+              Paso {{ currentStepNumber }} de 6 &middot; Jornada abierta
+            }
+          </span>
+          @if (hasNextStep) {
+            <button
+              type="button"
+              appButton
+              variant="primary"
+              size="sm"
+              id="jr-btn-siguiente"
+              (click)="goToNextStep()">
+              Siguiente
+              <span aria-hidden="true">&rarr;</span>
+            </button>
+          }
+        </div>
+      </footer>
+    }
   }
+
+  <app-unsaved-step-modal />
 </div>

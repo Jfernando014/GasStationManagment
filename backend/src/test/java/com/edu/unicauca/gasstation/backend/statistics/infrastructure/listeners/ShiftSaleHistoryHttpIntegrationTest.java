@@ -35,7 +35,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Real authenticated HTTP, all production components, V39 -> V40, one August seed and an application restart.
+ * Real authenticated HTTP, all production components, V48 -> V49/V50, one August seed and an application restart.
  * Only this non-reusable container is reachable through the explicitly supplied datasource command arguments.
  * The destructive operational seed is executed ONCE here, before upgrade, never on restart or in production.
  * Optional -Dscrum107.browser=true also runs the actual built frontend against this random-port backend.
@@ -75,7 +75,7 @@ class ShiftSaleHistoryHttpIntegrationTest {
         jdbc = new JdbcTemplate(datasource);
         assertDisposableDatabase();
         // Prove the additive upgrade on the previous schema with existing confirmed history.
-        Flyway.configure().dataSource(datasource).target("39").load().migrate();
+        Flyway.configure().dataSource(datasource).target("48").load().migrate();
         try (var connection = datasource.getConnection()) {
             ScriptUtils.executeSqlScript(connection, new EncodedResource(new ClassPathResource(
                     "db/seed/R__seed_august_2026_operational_data.sql"), StandardCharsets.UTF_8));
@@ -95,9 +95,9 @@ class ShiftSaleHistoryHttpIntegrationTest {
             assertThat(jdbc.queryForList("SELECT character_maximum_length FROM information_schema.columns "
                     + "WHERE table_schema = 'public' AND column_name = 'vendor_document' "
                     + "AND table_name IN ('vendor_shift_closes', 'incentive_additive_sale')", Integer.class))
-                    .containsExactlyInAnyOrder(36, 36);
+                    .containsExactlyInAnyOrder(64, 64);
             assertThat(jdbc.queryForList("SELECT version, checksum FROM flyway_schema_history "
-                    + "WHERE version::integer <= 39 ORDER BY installed_rank")).isEqualTo(oldChecksums);
+                    + "WHERE version::integer <= 48 ORDER BY installed_rank")).isEqualTo(oldChecksums);
             for (String table : List.of("vendor_shift_closes", "incentive_additive_sale")) {
                 assertThat(jdbc.queryForObject("SELECT vendor_document FROM " + table
                         + " WHERE journal_date = '2026-09-01'", String.class)).isEqualTo("001001");

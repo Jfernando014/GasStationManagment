@@ -8,8 +8,9 @@ import { getApiBaseUrl } from '../config/api-base';
 import { dateRangeError } from '../../shared/helpers/sales-statistics.helpers';
 
 /**
- * Downloads the daily Excel files of one journal (end-of-day step).
- * The backend file is adapted to the layout of the prototype before it is returned.
+ * Downloads the daily Excel files of one journal (end-of-day step): the files built by the sales
+ * module (adapted to the prototype layout) and the VARIACIÓN and COMPLEMENTO DOMINUS reports
+ * served already styled by the reports module.
  * The token is added by authInterceptor.
  *
  * @author javiersolanop777
@@ -36,7 +37,7 @@ export class DailyDownloadService {
   }
 
   /** SCRUM-38: supplied values only, multipart content type/boundary set by the browser. */
-  downloadDominusComplement(file: File, draft: DominusDraft): Observable<DownloadedFile> {
+  downloadDominusPdf(file: File, draft: DominusDraft): Observable<DownloadedFile> {
     validateDominusFile(file);
     const data = serializeDominusComplement(draft);
     const filename = `dominus-${draft.header.reportDate}-complemento.pdf`;
@@ -53,7 +54,7 @@ export class DailyDownloadService {
 
   /** Existing reports contracts: keep the backend workbook and its recorded/missing-value semantics. */
   downloadVariation(date: string): Observable<DownloadedFile> { return this.downloadReport(date, 'variation', 'variacion'); }
-  downloadComplementSpreadsheet(date: string): Observable<DownloadedFile> { return this.downloadReport(date, 'dominus-complement', 'complemento-dominus'); }
+  downloadDominusComplement(date: string): Observable<DownloadedFile> { return this.downloadReport(date, 'dominus-complement', 'complemento-dominus'); }
 
   downloadOperationalBalance(fromDate: string, toDate: string): Observable<DownloadedFile> {
     const error = dateRangeError(fromDate, toDate); if (error) throw new ReportAdaptationError(error);
@@ -73,4 +74,5 @@ export class DailyDownloadService {
   private fetchBackendFile(prmDate: string, prmPath: string): Observable<Blob> {
     return this.atrHttp.get(`${this.atrBaseUrl}/${encodeURIComponent(prmDate)}/${prmPath}`, { responseType: 'blob' });
   }
+
 }

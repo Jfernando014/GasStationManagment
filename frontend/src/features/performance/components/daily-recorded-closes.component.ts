@@ -1,3 +1,4 @@
+import { ActionButtonDirective } from '../../../atomic-design/atoms/action-button/action-button.directive';
 import { Component, DestroyRef, effect, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SalesVendorCloseService } from '../../../core/services/sales-vendor-close.service';
@@ -20,7 +21,7 @@ interface RecordedClose { date: string; vendorDocument: string; vendorName: stri
         <tr><td>{{ close.vendorName }} · {{ close.vendorDocument }}</td><td>{{ close.shiftName }}</td><td>{{ format(close.realDiscrepancy) }}</td><td>{{ close.resultStatus }}</td>
           <td>@for (product of close.products ?? []; track product.sku) { <p>{{ product.productName }} · {{ product.category ?? 'Categoría no registrada' }} · {{ format(product.unitsSold) }} unidades · Precio registrado: {{ format(product.unitPrice ?? null) }} COP · Importe: {{ format(product.totalAmount ?? null) }} COP</p> } @empty { <span>Sin líneas de producto registradas; no se infieren ventas de aditivos desde el total de canastilla.</span> }</td></tr>
       } @empty { <tr><td colspan="5">{{ loading() ? 'Consulta en curso' : error() ? 'Fuente no disponible' : 'Sin cierres registrados para esta fecha' }}</td></tr> }</tbody></table></div>
-    <button class="jr-btn jr-btn--sec" type="button" [disabled]="!rows().length || exporting()" (click)="export()">EXPORTAR CIERRES CONSULTADOS (.xlsx)</button>
+    <button appButton variant="secondary" size="sm" type="button" [disabled]="!rows().length || exporting()" (click)="export()">EXPORTAR CIERRES CONSULTADOS (.xlsx)</button>
   </section>` })
 export class DailyRecordedClosesComponent {
   readonly date = input.required<string>();

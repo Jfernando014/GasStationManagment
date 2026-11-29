@@ -11,16 +11,40 @@
       @if (headerChip(); as chip) {
       <span [class]="'jr-chip ' + chip.css"><span class="jr-chip-punto"></span>{{ chip.label }}</span>
       }
-      <button class="jr-btn jr-btn--sec jr-btn--sm" type="button" [disabled]="!status()" (click)="copyStepSummary()">
+      <button appButton variant="secondary" size="sm" type="button" [disabled]="!status()" (click)="copyStepSummary()">
         Copiar resumen
       </button>
-      <button class="jr-btn jr-btn--pri jr-btn--sm" type="button" [disabled]="!canComplete()"
+      <button type="button" appButton variant="secondary" size="sm" class="jr-p2-btn-reset" id="btn-restablecer-pagos"
+        [disabled]="!canReset()" (click)="requestReset()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+          <path d="M3 3v5h5"></path>
+        </svg>
+        <span>{{ resetting() ? 'Restableciendo...' : 'Restablecer' }}</span>
+      </button>
+      <button appButton variant="primary" size="sm" type="button" [disabled]="!canComplete()"
         [attr.title]="completed() ? 'El paso ya está completado' : (!salesCompleted() ? 'Completa el paso 2 primero' : (status()?.canComplete ? '' : 'Todavía hay diferencias o datos pendientes'))"
         (click)="completeStep()">
         {{ completing() ? 'Completando…' : 'Marcar paso 3 completado' }}
       </button>
     </div>
   </div>
+
+  @if (showResetConfirm()) {
+  <div class="jr-p2-confirm" role="alertdialog" aria-label="Confirmar restablecimiento del paso 3">
+    <div class="jr-p2-confirm-texto">
+      <strong>¿Restablecer los campos de esta jornada?</strong>
+      <span>Se borrarán los comprobantes de Credibanco, el archivo de Redeban cargado y el total de Puntos Colombia de
+        {{ dateLabel() }}. Se limpian las tres pestañas, no solo la que estás viendo.</span>
+    </div>
+    <div class="jr-p2-confirm-acciones">
+      <button type="button" appButton variant="secondary" size="sm" (click)="cancelReset()">Cancelar</button>
+      <button type="button" appButton variant="destructive" size="sm" id="btn-confirmar-restablecer-pagos"
+        (click)="confirmReset()">Sí, restablecer</button>
+    </div>
+  </div>
+  }
 
   @if (!salesCompleted() && !completed() && date()) {
   <div class="jr-p3-aviso-paso2" role="status">
@@ -53,7 +77,7 @@
   @if (loadError(); as message) {
   <section class="ep-vacio">
     <p>{{ message }}</p>
-    <button class="jr-btn jr-btn--sec jr-btn--sm" type="button" (click)="closeLoadError()">Cerrar</button>
+    <button appButton variant="secondary" size="sm" type="button" (click)="closeLoadError()">Cerrar</button>
   </section>
   } @else if (loading()) {
   <p class="jr-p3-nota" aria-live="polite">Cargando medios electrónicos de la jornada…</p>
@@ -92,7 +116,7 @@
       </p>
       } @else {
       <div class="jr-p3-tabla-wrap ep-scroll">
-        <table class="jr-p3-tabla">
+        <table class="jr-p3-tabla table-sticky-first">
           <caption class="jr-sr">Comprobantes de Credibanco por vendedor contra la planilla</caption>
           <thead>
             <tr>
@@ -116,7 +140,8 @@
                   <input class="jr-input" type="text" inputmode="decimal" autocomplete="off" placeholder="0"
                     [attr.aria-label]="column.label + ' de ' + rowLabel(item.row)"
                     [value]="amount(item.row[column.field])" [disabled]="!canEdit()"
-                    (focus)="selectAll($event)" (change)="onVoucherChange(item.row.workerId, column.field, $event)">
+                    (focus)="selectAll($event)" (input)="onVoucherDraftInput()"
+                    (change)="onVoucherChange(item.row.workerId, column.field, $event)">
                 </span>
               </td>
               }
@@ -282,7 +307,7 @@
             <tbody>
               @for (vendor of q.vendors; track vendor.workerId) {
               <tr>
-                <td class="jr-p3-nombre">{{ checkLabel(vendor.workerName, vendor.shiftCode) }}</td>
+                <td class="jr-p3-nombre">{{ checkLabel(vendor.workerName) }}</td>
                 <td class="num">{{ money(vendor.redeban) }}</td>
                 <td class="num jr-p3-planilla">{{ money(vendor.planilla) }}</td>
                 <td class="num">{{ signed(vendor.difference) }}</td>
@@ -326,7 +351,7 @@
                 <select class="flat-select" (change)="selectWhatsappVendor($event)">
                   @for (vendor of q.vendors; track vendor.workerId) {
                   <option [value]="vendor.workerId" [selected]="vendor.workerId === whatsappWorkerId()">
-                    {{ checkLabel(vendor.workerName, vendor.shiftCode) }}
+                    {{ checkLabel(vendor.workerName) }}
                   </option>
                   }
                 </select>
@@ -344,7 +369,7 @@
               </div>
             </div>
             <div class="jr-p3-whatsapp-acciones">
-              <button class="jr-btn jr-btn--sec jr-btn--sm" type="button"
+              <button appButton variant="secondary" size="sm" type="button"
                 [disabled]="!whatsappText() || whatsappLoading()" (click)="copyWhatsapp()">
                 Copiar texto
               </button>
@@ -409,7 +434,7 @@
             <tbody>
               @for (vendor of p.vendors; track vendor.workerId) {
               <tr>
-                <td class="jr-p3-nombre">{{ checkLabel(vendor.workerName, null) }}</td>
+                <td class="jr-p3-nombre">{{ checkLabel(vendor.workerName) }}</td>
                 <td class="num">{{ money(vendor.redemptions) }}</td>
               </tr>
               }
@@ -455,7 +480,7 @@
 
             @if (canEdit()) {
             <div class="jr-p3-whatsapp-acciones">
-              <button class="jr-btn jr-btn--pri jr-btn--sm" type="button" [disabled]="savingPoints()"
+              <button appButton variant="primary" size="sm" type="button" [disabled]="savingPoints()"
                 (click)="savePoints()">
                 {{ savingPoints() ? 'Guardando…' : 'Guardar total' }}
               </button>

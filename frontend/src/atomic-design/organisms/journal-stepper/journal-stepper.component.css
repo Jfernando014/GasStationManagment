@@ -100,6 +100,11 @@
   opacity: 0.7;
 }
 
+.stepper li.stepper-completed.active-route .step-subtitle,
+.stepper li.stepper-completed.active-route .step-label {
+  opacity: 1;
+}
+
 /* Estado PENDIENTE (futuro) */
 .stepper li.stepper-pending .step-circle {
   background-color: white;
@@ -116,12 +121,13 @@
   position: relative;
 }
 
-.stepper li.stepper-completed::after {
+/* Solo mostrar la barra verde en pasos completados no activos; en el paso activo manda la barra naranja */
+.stepper li.stepper-completed:not(.active-route)::after {
   content: '';
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: -3px;
   height: 3px;
   background: var(--semantic-green);
   transform-origin: left center;
@@ -143,4 +149,13 @@
   .stepper li.stepper-completed .step-circle {
     animation: none;
   }
+}
+
+/* Teléfono: los pasos mantienen un ancho mínimo y la barra se desliza; el activo se centra desde el .ts. */
+@media (max-width: 640px) {
+  .stepper-container { margin-bottom: 12px; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .stepper-container::-webkit-scrollbar { display: none; }
+  .stepper { width: max-content; min-width: 100%; }
+  .stepper li { flex: 0 0 auto; min-width: 104px; min-height: 44px; }
+  .step-content { padding: 0 10px; }
 }

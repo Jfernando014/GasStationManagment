@@ -1,13 +1,12 @@
 <div class="inspections-page">
   <header class="inspections-header">
     <div>
-      <div class="inspections-breadcrumb">Configuración <span>/</span> Inspecciones</div>
-      <h1>Inspecciones y limpieza</h1>
+      <h1>Inspecciones</h1>
       <p>Bitácora de calibraciones ONAC, hermeticidad, plan ambiental y bombas, con su vencimiento.</p>
     </div>
     <div class="inspections-header-actions">
-      <button class="jr-btn jr-btn--ghost" type="button" (click)="exportCsv()">Exportar</button>
-      <button class="jr-btn jr-btn--pri" type="button" (click)="openCreate()">
+      <button appButton variant="ghost" size="sm" type="button" (click)="exportCsv()">Exportar</button>
+      <button appButton variant="primary" size="sm" type="button" (click)="openCreate()">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
           <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
         </svg>
@@ -188,8 +187,8 @@
       }
 
       <div class="inspections-actions">
-        <button class="jr-btn jr-btn--ghost" type="button" (click)="closeForm()">Cancelar</button>
-        <button class="jr-btn jr-btn--pri" type="button" [disabled]="saving()" (click)="save()">
+        <button appButton variant="ghost" size="sm" type="button" (click)="closeForm()">Cancelar</button>
+        <button appButton variant="primary" size="sm" type="button" [disabled]="saving()" (click)="save()">
           {{ saving() ? 'Guardando…' : 'Guardar inspección' }}
         </button>
       </div>
@@ -221,14 +220,14 @@
             }
           </select>
         </label>
-        <button class="jr-btn jr-btn--sec jr-btn--sm" type="button" (click)="clearFilters()">Limpiar filtros</button>
+        <button appButton variant="secondary" size="sm" type="button" (click)="clearFilters()">Limpiar filtros</button>
       </div>
     </div>
 
     @if (loadError(); as message) {
       <div class="inspections-alert" role="alert">
         <span>{{ message }}</span>
-        <button class="jr-btn jr-btn--sec jr-btn--sm" type="button" (click)="load()">Reintentar</button>
+        <button appButton variant="secondary" size="sm" type="button" (click)="load()">Reintentar</button>
       </div>
     } @else if (loading()) {
       <p class="inspections-empty" aria-live="polite">Cargando inspecciones…</p>
@@ -242,7 +241,7 @@
       </p>
     } @else {
       <div class="inspections-table-scroll">
-        <table class="inspections-table">
+        <table class="inspections-table table-sticky-first table-cards">
           <thead>
             <tr>
               <th>Código</th>
@@ -260,24 +259,20 @@
           <tbody>
             @for (inspection of visibleInspections(); track inspection.id) {
               <tr [class.is-expired]="inspection.status === 'VENCIDO'">
-                <td class="tnum"><b>{{ inspection.code }}</b></td>
-                <td><span class="inspections-category">{{ categoryLabels[inspection.category] }}</span></td>
-                <td>{{ inspection.target }}</td>
-                <td class="tnum">{{ formatDate(inspection.dateExecuted) }}</td>
-                <td class="tnum"><b>{{ formatDate(inspection.dateDue) }}</b></td>
-                <td>{{ inspection.certifier }}</td>
-                <td>{{ inspection.toleranceMeasured }}</td>
-                <td>
-                  <span
-                    class="state-pill-tag"
-                    [class.optimal]="inspection.status === 'VIGENTE'"
-                    [class.warning]="inspection.status === 'PROXIMO'"
-                    [class.critical]="inspection.status === 'VENCIDO'">
+                <td class="tnum" data-label="Código"><b>{{ inspection.code }}</b></td>
+                <td data-label="Categoría"><span class="inspections-category">{{ categoryLabels[inspection.category] }}</span></td>
+                <td class="tc-title"><strong>{{ inspection.target }}</strong></td>
+                <td class="tnum" data-label="Ejecución">{{ formatDate(inspection.dateExecuted) }}</td>
+                <td class="tnum" data-label="Vencimiento"><b>{{ formatDate(inspection.dateDue) }}</b></td>
+                <td data-label="Entidad">{{ inspection.certifier }}</td>
+                <td data-label="Tolerancia">{{ inspection.toleranceMeasured }}</td>
+                <td data-label="Estado">
+                  <app-tag [variant]="inspection.status === 'VIGENTE' ? 'green' : inspection.status === 'PROXIMO' ? 'amber' : inspection.status === 'VENCIDO' ? 'red' : 'gray'">
                     {{ statusLabels[inspection.status] }}
-                  </span>
+                  </app-tag>
                 </td>
-                <td>{{ inspection.certDoc ?? '—' }}</td>
-                <td class="num">
+                <td data-label="Documento">{{ inspection.certDoc ?? '—' }}</td>
+                <td class="num tc-actions">
                   <button class="inspections-action" type="button" (click)="openEdit(inspection)">Editar</button>
                 </td>
               </tr>

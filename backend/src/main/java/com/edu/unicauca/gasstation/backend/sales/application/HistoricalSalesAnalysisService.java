@@ -9,6 +9,7 @@ import com.edu.unicauca.gasstation.backend.sales.domain.calculation.StatisticsPe
 import com.edu.unicauca.gasstation.backend.sales.domain.models.SalesTargetCategory;
 import com.edu.unicauca.gasstation.backend.sales.domain.repositories.SalesHistoryReadPort;
 import com.edu.unicauca.gasstation.backend.shifts.catalog.ShiftExternalService;
+import com.edu.unicauca.gasstation.backend.shifts.catalog.WorkedShiftPeriod;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.DayOfWeek;
@@ -20,7 +21,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
-/** Calendar-complete confirmed sales. Classifies exact worked codes through the public catalog, never by name/hour guesses. */
+/** Calendar-complete confirmed sales. Classifies stored worked codes through the historical public contract, never the current catalog. */
 @Service
 public class HistoricalSalesAnalysisService {
     private final ConfirmedSalesQuery history;
@@ -40,16 +41,15 @@ public class HistoricalSalesAnalysisService {
         StatisticsPeriod.validate(from, to, scale);
         var range = history.read(from, to);
         if (!range.complete()) return new Report("UNAVAILABLE", coverageReason(range), range.coverage(), null, List.of());
-        var catalog = shifts.getActiveCatalog().stream().collect(Collectors.toMap(row -> row.code(), Function.identity()));
         record Key(LocalDate date, Journey journey) implements Comparable<Key> {
             @Override public int compareTo(Key other) { int cmp = date.compareTo(other.date); return cmp == 0 ? journey.compareTo(other.journey) : cmp; }
         }
         var totals = new TreeMap<Key, BigDecimal>();
         for (var sale : range.sales()) {
-            var code = catalog.get(sale.workedCode());
-            if (code == null || !("DAY".equals(code.period()) || "NIGHT".equals(code.period())))
+            var period = WorkedShiftPeriod.of(sale.workedCode());
+            if (period.isEmpty())
                 return new Report("UNAVAILABLE", "WORKED_SHIFT_CLASSIFICATION_MISSING", range.coverage(), null, List.of());
-            totals.merge(new Key(sale.date(), Journey.valueOf(code.period())),
+            totals.merge(new Key(sale.date(), Journey.valueOf(period.orElseThrow())),
                     category == SalesTargetCategory.BASKET ? sale.basketCop() : sale.fuelGallons(), BigDecimal::add);
         }
         var observations = totals.entrySet().stream().map(row -> new JourneySale(row.getKey().date(), row.getKey().journey(), row.getValue())).toList();

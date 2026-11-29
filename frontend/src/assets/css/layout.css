@@ -32,6 +32,14 @@
       pointer-events: none;
     }
 
+    @media (max-width: 640px) {
+      body.modal-open #view-dashboard {
+        transform: none;
+        filter: none;
+        border-radius: 0;
+      }
+    }
+
     /* SIDEBAR FLOTANTE EN DEEP PETROLEUM NAVY SÓLIDO */
     .app-floating-sidebar {
       width: 290px;
@@ -227,7 +235,8 @@
     }
 
     .collapsible-group.open .collapsible-sub-menu {
-      max-height: 380px;
+      /* Enough for the longest group on a phone, where each link is 44 px high. */
+      max-height: 440px;
       margin-bottom: 6px;
     }
 

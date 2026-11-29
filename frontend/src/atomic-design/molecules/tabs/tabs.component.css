@@ -29,6 +29,14 @@
 .tab.is-active { color: var(--text-heading); }
 .tab:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
 
+/* Optional status dot before the label (same colors as the old jr-tab dots) */
+.dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--text-light); vertical-align: middle; }
+.dot[data-tone='green'] { background: var(--semantic-green); }
+.dot[data-tone='amber'] { background: var(--semantic-amber); }
+.dot[data-tone='red'] { background: var(--semantic-red); }
+.dot[data-tone='orange'] { background: var(--brand-primary); }
+.dot[data-tone='blue'] { background: var(--shift-support); }
+
 /* One underline that slides under the active tab instead of one per tab */
 .underline {
   position: absolute;
@@ -41,6 +49,29 @@
 }
 .underline.is-ready {
   transition: transform var(--duration-normal) var(--spring), width var(--duration-normal) var(--spring);
+}
+
+@media (max-width: 640px) {
+  :host(.chips-on-phone) .tablist { gap: 6px; padding: 2px; border-bottom: 0; }
+
+  :host(.chips-on-phone) .tab {
+    flex-shrink: 0;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--border-main);
+    border-radius: var(--radius-pill);
+    background: var(--surface-card);
+    font-size: 13.5px;
+    color: var(--text-body);
+  }
+
+  :host(.chips-on-phone) .tab.is-active {
+    border-color: var(--surface-navy);
+    background: var(--surface-navy);
+    color: #FFFFFF;
+  }
+
+  :host(.chips-on-phone) .underline { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

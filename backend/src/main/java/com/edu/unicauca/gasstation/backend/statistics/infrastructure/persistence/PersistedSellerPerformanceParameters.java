@@ -1,7 +1,7 @@
 package com.edu.unicauca.gasstation.backend.statistics.infrastructure.persistence;
 
 import com.edu.unicauca.gasstation.backend.statistics.domain.calculation.SellerPerformance.*;
-import com.edu.unicauca.gasstation.backend.statistics.domain.ports.SellerPerformanceParameterSource;
+import com.edu.unicauca.gasstation.backend.statistics.domain.ports.SellerPerformanceParameterSource.Snapshot;
 import com.edu.unicauca.gasstation.backend.statistics.domain.repositories.ShiftSaleHistoryRepository;
 import com.edu.unicauca.gasstation.backend.shifts.holidays.HolidayQuery;
 import com.edu.unicauca.gasstation.backend.shifts.spi.ScheduleWorkerDirectory;
@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** Append-only approved revisions. No aggregate target allocation, current-catalog historical inference or identity factors. */
 @Repository
 @Transactional(readOnly = true)
-public class PersistedSellerPerformanceParameters implements SellerPerformanceParameterSource {
+public class PersistedSellerPerformanceParameters {
     private final JdbcTemplate jdbc;
     private final ShiftSaleHistoryRepository history;
     private final HolidayQuery holidays;
@@ -66,7 +66,7 @@ public class PersistedSellerPerformanceParameters implements SellerPerformancePa
         return jdbc.queryForMap("INSERT INTO statistics_shift_classification(worked_code,date_from,date_to,period,source,created_by) VALUES (?,?,?,?,?,?) RETURNING *",
                 input.workedCode(), input.from(), input.to(), input.period().name(), input.source().trim(), actor);
     }
-    @Override public Snapshot read(Window window, Measure measure) {
+    public Snapshot read(Window window, Measure measure) {
         var targets = jdbc.query("SELECT DISTINCT ON (worker_id) * FROM statistics_individual_target WHERE date_from=? AND date_to=? AND measure=? ORDER BY worker_id,id DESC",
                 (r,n) -> new IndividualTarget(r.getObject("worker_id", UUID.class), window, measure, r.getBigDecimal("amount"), provenance(r.getLong("id"),r.getString("source"))), window.from(),window.to(),measure.name());
         var factors = jdbc.query("SELECT DISTINCT ON (period) * FROM statistics_shift_multiplier WHERE date_from=? AND date_to=? AND measure=? ORDER BY period,id DESC",

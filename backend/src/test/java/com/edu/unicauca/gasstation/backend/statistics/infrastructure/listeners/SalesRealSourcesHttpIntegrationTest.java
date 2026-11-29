@@ -23,7 +23,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.*;
 import static org.assertj.core.api.Assertions.*;
 
-/** All production sources, authenticated HTTP, isolated PG16, August seed ONCE, V40 -> V41 and restart. */
+/** All production sources, authenticated HTTP, isolated PG16, August seed ONCE, V48 -> V49/V50 and restart. */
 @Testcontainers
 class SalesRealSourcesHttpIntegrationTest {
     private static final String DATABASE = "scrum_priority2_http";
@@ -42,7 +42,7 @@ class SalesRealSourcesHttpIntegrationTest {
         var datasource = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
         jdbc = new JdbcTemplate(datasource);
         assertThat(jdbc.queryForObject("SELECT current_database()", String.class)).isEqualTo(DATABASE);
-        Flyway.configure().dataSource(datasource).target("40").load().migrate();
+        Flyway.configure().dataSource(datasource).target("48").load().migrate();
         try (var connection = datasource.getConnection()) {
             ScriptUtils.executeSqlScript(connection, new EncodedResource(new ClassPathResource(
                     "db/seed/R__seed_august_2026_operational_data.sql"), StandardCharsets.UTF_8));
@@ -53,7 +53,7 @@ class SalesRealSourcesHttpIntegrationTest {
         var checksums = jdbc.queryForList("SELECT version, checksum FROM flyway_schema_history ORDER BY installed_rank");
         try {
             start(); login();
-            assertThat(jdbc.queryForList("SELECT version, checksum FROM flyway_schema_history WHERE version::int <= 40 ORDER BY installed_rank")).isEqualTo(checksums);
+            assertThat(jdbc.queryForList("SELECT version, checksum FROM flyway_schema_history WHERE version::int <= 48 ORDER BY installed_rank")).isEqualTo(checksums);
             verifyAugustQueries();
             assertThat(request("GET", "/api/v1/sales/distribution-profiles", null, 200).isEmpty()).isTrue();
             assertThat(request("GET", "/api/v1/sales/targets?year=2026", null, 200).isEmpty()).isTrue();

@@ -1,11 +1,10 @@
 <div class="configuration-page">
   <header class="configuration-header">
     <div>
-      <div class="configuration-breadcrumb">Configuración <span>/</span> Tabla de aforo</div>
       <h1>Tabla de aforo</h1>
-      <p>Registra primero las tablas que podrán utilizar los tanques.</p>
+      <p>Registra, edita o elimina las tablas de aforo y administra desde aquí los tanques asignados.</p>
     </div>
-    <button class="jr-btn jr-btn--pri" type="button" (click)="newGaugeTableOpen.set(true)">+ Nueva tabla</button>
+    <button appButton variant="primary" size="sm" type="button" (click)="newGaugeTableOpen.set(true)">+ Nueva tabla</button>
   </header>
 
   <nav class="configuration-tabs" aria-label="Configuración">
@@ -29,35 +28,128 @@
       <div class="form-grid">
         <label>Nombre de la tabla <input [class.configuration-field-invalid]="isRequiredTextInvalid(newGaugeTable().name) || fieldError('name')" [ngModel]="newGaugeTable().name" (ngModelChange)="updateNewGaugeTableName($event)" placeholder="Ej. Tabla T1 - 250 cm">@if (fieldError('name')) { <span class="field-error">{{ fieldError('name') }}</span> } @else if (isRequiredTextInvalid(newGaugeTable().name)) { <span class="field-error">Este campo es obligatorio.</span> }</label>
       </div>
-      <div class="card-actions"><button class="jr-btn jr-btn--ghost" type="button" (click)="newGaugeTableOpen.set(false)">Cancelar</button><button class="jr-btn jr-btn--pri" type="button" (click)="createGaugeTable()">Guardar tabla</button></div>
+      <div class="card-actions"><button appButton variant="ghost" size="sm" type="button" (click)="newGaugeTableOpen.set(false)">Cancelar</button><button appButton variant="primary" size="sm" type="button" (click)="createGaugeTable()">Guardar tabla</button></div>
     </section>
   }
 
   @if (gaugeTableLoading()) {
     <section class="configuration-card configuration-empty-state"><h2>Cargando tablas...</h2></section>
   } @else if (gaugeTables().length === 0) {
-    <section class="configuration-card configuration-empty-state"><h2>No hay tablas de aforo registradas</h2><p>Registra una tabla antes de crear un tanque.</p><button class="jr-btn jr-btn--pri" type="button" (click)="newGaugeTableOpen.set(true)">Registrar primera tabla</button></section>
+    <section class="configuration-card configuration-empty-state"><h2>No hay tablas de aforo registradas</h2><p>Registra una tabla o asigna tus tanques temporalmente con «Ninguna».</p><button appButton variant="primary" size="sm" type="button" (click)="newGaugeTableOpen.set(true)">Registrar primera tabla</button></section>
   } @else {
     <section class="configuration-card aforo-toolbar">
-      <label>Seleccionar tabla de aforo
-        <select [ngModel]="selectedGaugeTableId()" (ngModelChange)="selectGaugeTable($event)">@for (table of gaugeTables(); track table.id) { <option [value]="table.id">{{ table.name }}</option> }</select>
-      </label>
-      <div class="aforo-stats"><span>Volumen máximo <b>{{ (selectedTable?.maxVolumeGallons ?? 0) | number }} Gal</b></span><span>Altura máxima <b>{{ (selectedTable?.maxHeightCm ?? 0) | number:'1.1-1' }} cm</b></span><span class="state-pill-tag optimal">{{ selectedCurve.length }} puntos</span></div>
+      <div class="aforo-toolbar-fields">
+        <label>Seleccionar tabla de aforo
+          <select [ngModel]="selectedGaugeTableId()" (ngModelChange)="selectGaugeTable($event)">@for (table of gaugeTables(); track table.id) { <option [value]="table.id">{{ table.name }}</option> }</select>
+        </label>
+        <label>Nombre de la tabla
+          <input [class.configuration-field-invalid]="fieldError('name')" [ngModel]="editingTableName()" (ngModelChange)="updateEditingTableName($event)">
+          @if (fieldError('name')) { <span class="field-error">{{ fieldError('name') }}</span> }
+        </label>
+      </div>
+      <div class="aforo-stats">
+        <span>Volumen máximo <b>{{ (selectedTable?.maxVolumeGallons ?? 0) | number }} Gal</b></span>
+        <span>Altura máxima <b>{{ (selectedTable?.maxHeightCm ?? 0) | number:'1.1-1' }} cm</b></span>
+        <app-tag variant="green">{{ selectedCurve.length }} puntos</app-tag>
+        <button appButton variant="danger" size="sm" type="button" (click)="requestDeleteTable()">Eliminar tabla</button>
+      </div>
     </section>
+
     <section class="configuration-card">
       <input #csvInput type="file" accept=".csv,text/csv" hidden (change)="importCsv($event)">
       <div class="card-heading">
-        <div><h2>Puntos de calibración</h2><p>Edita la relación entre altura y volumen.</p></div>
+        <div><h2>Puntos de calibración</h2><p>Edita la relación entre altura y volumen o renombra la tabla arriba antes de guardar.</p></div>
         <div class="configuration-actions">
-          <button class="jr-btn jr-btn--sec" type="button" (click)="openImport()">Importar tabla</button>
-          <button class="jr-btn jr-btn--sec" type="button" (click)="exportCsv()">Exportar tabla</button>
-          <button class="jr-btn jr-btn--sec" type="button" (click)="addPoint()">Agregar fila</button>
-          <button class="jr-btn jr-btn--pri" type="button" (click)="saveCurve()">Guardar cambios</button>
+          <button appButton variant="secondary" size="sm" type="button" (click)="openImport()">Importar tabla</button>
+          <button appButton variant="secondary" size="sm" type="button" (click)="exportCsv()">Exportar tabla</button>
+          <button appButton variant="secondary" size="sm" type="button" (click)="addPoint()">Agregar fila</button>
+          <button appButton variant="primary" size="sm" type="button" (click)="saveCurve()">Guardar cambios</button>
         </div>
       </div>
-      <div class="table-scroll"><table class="configuration-table calibration-table"><thead><tr><th># Punto</th><th>Altura (cm)</th><th>Volumen (galones)</th><th>Acciones</th></tr></thead><tbody>
+      <div class="table-scroll"><table class="configuration-table calibration-table table-sticky-first"><thead><tr><th># Punto</th><th>Altura (cm)</th><th>Volumen (galones)</th><th>Acciones</th></tr></thead><tbody>
         @for (point of selectedCurve; track $index) { <tr><td class="muted">#{{ $index + 1 }}</td><td><input type="number" step="0.1" [class.configuration-field-invalid]="isPointInvalid(point)" [ngModel]="point.height" (ngModelChange)="updatePoint($index, 'height', $event)">@if (isPointInvalid(point)) { <span class="field-error">Valor obligatorio y no negativo.</span> }</td><td><input type="number" step="0.01" [class.configuration-field-invalid]="isPointInvalid(point)" [ngModel]="point.gallons" (ngModelChange)="updatePoint($index, 'gallons', $event)">@if (isPointInvalid(point)) { <span class="field-error">Valor obligatorio y no negativo.</span> }</td><td><button class="table-action danger" type="button" (click)="deletePoint($index)">Eliminar</button></td></tr> }
       </tbody></table></div>
     </section>
   }
+
+  @if (!gaugeTableLoading() && tanks().length > 0) {
+    <section class="configuration-card">
+      <div class="card-heading">
+        <div>
+          <h2>Tanques asociados y edición rápida</h2>
+          <p>Asigna a cada tanque una tabla de aforo, déjalo en Ninguna o edita/elimina el tanque directamente.</p>
+        </div>
+        @if (selectedGaugeTableId() !== null) {
+          <app-tag variant="green">{{ tanksInSelectedTable.length }} en esta tabla</app-tag>
+        }
+      </div>
+      <div class="table-scroll">
+        <table class="configuration-table table-cards">
+          <thead><tr><th>Identificador</th><th>Combustible</th><th>Capacidad</th><th>Tabla de aforo</th><th>Acciones</th></tr></thead>
+          <tbody>
+            @for (tank of tanks(); track tank.id) {
+              <tr>
+                <td class="tc-title"><strong>{{ tank.name }}</strong><small>{{ tank.code }}</small></td>
+                <td data-label="Combustible">{{ tank.fuel }}</td>
+                <td class="tnum" data-label="Capacidad">{{ tank.capacity | number }} Gal</td>
+                <td data-label="Tabla de aforo">
+                  <select class="aforo-tank-select" [attr.aria-label]="'Tabla de aforo para ' + tank.name" [ngModel]="tank.gaugeTableId" (ngModelChange)="assignTankGaugeTable(tank, $event)">
+                    <option [ngValue]="null">Ninguna</option>
+                    @for (table of gaugeTables(); track table.id) {
+                      <option [ngValue]="table.id">{{ table.name }}</option>
+                    }
+                  </select>
+                </td>
+                <td class="tc-actions">
+                  <button class="table-action" type="button" (click)="editTankFromTable(tank)">Editar</button>
+                  <button class="table-action danger" type="button" (click)="requestDeleteTank(tank)">Eliminar</button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      @if (editingTank(); as currentTank) {
+        <div class="aforo-tank-editor">
+          <h3>Editar tanque: {{ currentTank.name }}</h3>
+          <p>Actualiza los parámetros del tanque o su tabla asignada (puedes dejarlo en Ninguna).</p>
+          <div class="form-grid">
+            <label>Código <input [class.configuration-field-invalid]="isEditingTankFieldInvalid('code')" [ngModel]="currentTank.code" (ngModelChange)="updateEditingTank('code', $event)">@if (fieldError('code')) { <span class="field-error">{{ fieldError('code') }}</span> } @else if (isEditingTankFieldInvalid('code')) { <span class="field-error">Este campo es obligatorio.</span> }</label>
+            <label>Nombre <input [class.configuration-field-invalid]="isEditingTankFieldInvalid('name')" [ngModel]="currentTank.name" (ngModelChange)="updateEditingTank('name', $event)">@if (fieldError('name')) { <span class="field-error">{{ fieldError('name') }}</span> } @else if (isEditingTankFieldInvalid('name')) { <span class="field-error">Este campo es obligatorio.</span> }</label>
+            <label>Combustible
+              <select [class.configuration-field-invalid]="isEditingTankFieldInvalid('fuel')" [ngModel]="currentTank.fuel" (ngModelChange)="updateEditingTank('fuel', $event)">
+                @for (fuel of fuelOptions; track fuel) {
+                  <option [value]="fuel">{{ fuel }}</option>
+                }
+              </select>
+            </label>
+            <label>Capacidad (galones) <input [class.configuration-field-invalid]="isEditingTankFieldInvalid('capacity')" type="number" min="1" [ngModel]="currentTank.capacity" (ngModelChange)="updateEditingTank('capacity', $event)"></label>
+            <label>Altura máxima (cm) <input [class.configuration-field-invalid]="isEditingTankFieldInvalid('maxHeight')" type="number" min="0.01" step="0.01" [ngModel]="currentTank.maxHeight" (ngModelChange)="updateEditingTank('maxHeight', $event)"></label>
+            <label>Tolerancia (cm) <input [class.configuration-field-invalid]="isEditingTankFieldInvalid('tolerance')" type="number" min="0" step="0.01" [ngModel]="currentTank.tolerance" (ngModelChange)="updateEditingTank('tolerance', $event)"></label>
+            <label>Tabla de aforo
+              <select [ngModel]="currentTank.gaugeTableId" (ngModelChange)="updateEditingTank('gaugeTableId', $event)">
+                <option [ngValue]="null">Ninguna (sin tabla)</option>
+                @for (table of gaugeTables(); track table.id) {
+                  <option [ngValue]="table.id">{{ table.name }}</option>
+                }
+              </select>
+            </label>
+          </div>
+          <div class="card-actions">
+            <button appButton variant="ghost" size="sm" type="button" (click)="cancelTankEdit()">Cancelar</button>
+            <button appButton variant="primary" size="sm" type="button" (click)="saveEditingTank()">Guardar tanque</button>
+          </div>
+        </div>
+      }
+    </section>
+  }
 </div>
+
+<app-confirm-modal
+  [open]="deleteTarget() !== null"
+  [title]="deleteModalTitle()"
+  [message]="deleteModalMessage()"
+  [busy]="deleting()"
+  (confirmed)="confirmDelete()"
+  (cancelled)="cancelDeleteModal()" />

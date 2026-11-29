@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { LoginPageComponent } from '../atomic-design/pages/login/login.component';
 import { DashboardLayoutComponent } from '../atomic-design/templates/dashboard-layout/dashboard-layout.component';
 import { authGuard } from '../core/guards/auth.guard';
+import { unsavedStepChangesGuard } from '../core/guards/unsaved-step-changes.guard';
 
 export const routes: Routes = [
   { path: 'login', component: LoginPageComponent },
@@ -16,30 +17,36 @@ export const routes: Routes = [
         children: [
           {
             path: 'personal',
+            canDeactivate: [unsavedStepChangesGuard],
             loadComponent: () => import('../features/shifts/pages/day-staff-page/day-staff-page.component').then(m => m.DayStaffPageComponent)
           },
           {
             path: 'vendedores',
+            canDeactivate: [unsavedStepChangesGuard],
             loadComponent: () => import('../features/sales/pages/vendor-close-step2/vendor-close-step2.component')
               .then(m => m.VendorCloseStep2Component)
           },
           {
             path: 'electronicos',
+            canDeactivate: [unsavedStepChangesGuard],
             loadComponent: () => import('../features/sales/pages/electronic-payments-step3/electronic-payments-step3.component')
               .then(m => m.ElectronicPaymentsStep3Component)
           },
           {
             path: 'caja',
+            canDeactivate: [unsavedStepChangesGuard],
             loadComponent: () => import('../features/sales/pages/cash-balance-step4/cash-balance-step4.component')
               .then(m => m.CashBalanceStep4Component)
           },
           {
             path: 'inventario',
+            canDeactivate: [unsavedStepChangesGuard],
             loadComponent: () => import('../features/inventory/pages/journal-step5/journal-step5.component')
               .then(m => m.JournalStep5Component)
           },
           {
             path: 'cierre',
+            canDeactivate: [unsavedStepChangesGuard],
             loadComponent: () => import('../features/sales/pages/journal-closing-step6/journal-closing-step6.component')
               .then(m => m.JournalClosingStep6Component)
           },
@@ -51,7 +58,8 @@ export const routes: Routes = [
           {
             path: '',
             pathMatch: 'full',
-            redirectTo: 'vendedores'
+            loadComponent: () => import('../atomic-design/pages/journal/journal-entry-redirect.component')
+              .then(m => m.JournalEntryRedirectComponent)
           }
         ]
       },
@@ -91,6 +99,16 @@ export const routes: Routes = [
       {
         path: 'resultados/metas',
         loadComponent: () => import('../features/annual-goals/pages/annual-goals-page.component').then(m => m.AnnualGoalsPageComponent)
+      },
+      {
+        path: 'resultados/ganancia',
+        loadComponent: () => import('../features/fuel-profit/pages/profit-page/profit-page.component')
+          .then(m => m.ProfitPageComponent)
+      },
+      {
+        path: 'resultados/variacion',
+        loadComponent: () => import('../features/variation/pages/variation-page/variation-page.component')
+          .then(m => m.VariationPageComponent)
       },
       {
         path: 'resultados/rendimiento',
@@ -142,6 +160,11 @@ export const routes: Routes = [
         loadComponent: () => import('../features/configuration/pages/products-page/products-page.component').then(m => m.ProductsPageComponent)
       },
       {
+        path: 'configuracion/precios-combustible',
+        loadComponent: () => import('../features/configuration/pages/fuel-prices-page/fuel-prices-page.component')
+          .then(m => m.FuelPricesPageComponent)
+      },
+      {
         path: 'configuracion/recepciones',
         loadComponent: () => import('../features/configuration/pages/receptions-page/receptions-page.component').then(m => m.ReceptionsPageComponent)
       },
@@ -159,6 +182,16 @@ export const routes: Routes = [
             loadComponent: () => import('../features/overtime/pages/overtime-parameters-tab/overtime-parameters-tab.component')
               .then(m => m.OvertimeParametersTabComponent)
           },
+          {
+            path: 'comision-tarjeta',
+            loadComponent: () => import('../features/configuration/pages/commission-tab/commission-tab.component')
+              .then(m => m.CommissionTabComponent)
+          },
+          {
+            path: 'colores',
+            loadComponent: () => import('../features/configuration/pages/colors-tab/colors-tab.component')
+              .then(m => m.ColorsTabComponent)
+          },
           { path: '', pathMatch: 'full', redirectTo: 'horas-extra' }
         ]
       },
@@ -168,7 +201,7 @@ export const routes: Routes = [
       },
       {
         path: 'gastos',
-        loadComponent: () => import('../atomic-design/pages/administrative-expenses/administrative-expenses-page.component')
+        loadComponent: () => import('../features/expenses/pages/administrative-expenses-page/administrative-expenses-page.component')
           .then(m => m.AdministrativeExpensesPageComponent)
       },
       {

@@ -17,6 +17,7 @@ public class ScheduleAssignmentQueryAdapter implements ScheduleAssignmentQuery {
         if (to.isBefore(from) || ChronoUnit.DAYS.between(from, to) >= 366)
             throw new IllegalArgumentException("Schedule range must contain 1..366 dates");
         return assignments.findByWorkDateBetween(from, to).stream()
-                .map(row -> new Assignment(row.getWorkDate(), row.getWorkerId(), row.getShiftCode().getCode())).toList();
+                .map(row -> new Assignment(row.getWorkDate(), row.getWorkerId(), row.getShiftCode().getCode(),
+                        row.getShiftCode().getRole() != null && "APOYO".equals(row.getShiftCode().getRole().getName()))).toList();
     }
 }

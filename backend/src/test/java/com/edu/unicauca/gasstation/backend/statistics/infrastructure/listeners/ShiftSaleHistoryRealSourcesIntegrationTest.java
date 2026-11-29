@@ -183,7 +183,7 @@ class ShiftSaleHistoryRealSourcesIntegrationTest {
         assertThat(jdbc.queryForList("SELECT character_maximum_length FROM information_schema.columns "
                 + "WHERE table_schema = current_schema() AND column_name = 'vendor_document' "
                 + "AND table_name IN ('vendor_shift_closes', 'incentive_additive_sale')", Integer.class))
-                .containsExactlyInAnyOrder(36, 36);
+                .containsExactlyInAnyOrder(64, 64);
 
         closes.registerVendorCloses(DATE, new VendorShiftCloseBatchRequestDto(DATE, List.of(item(assigned.document(), assigned))));
         assertThat(sales.findVendorClosesByDate(DATE)).singleElement()

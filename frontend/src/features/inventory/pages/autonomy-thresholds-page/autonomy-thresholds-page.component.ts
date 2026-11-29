@@ -1,16 +1,24 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 
+import { ActionButtonDirective } from '../../../../atomic-design/atoms/action-button/action-button.directive';
+import { TagComponent } from '../../../../atomic-design/atoms/tag/tag.component';
+import { TabItem, TabsComponent } from '../../../../atomic-design/molecules/tabs/tabs.component';
+import { ConfirmModalComponent } from '../../../../atomic-design/organisms/confirm-modal/confirm-modal.component';
 import { AutonomyThresholdsService } from '../../../../core/services/autonomy-thresholds.service';
 import { getErrorMessage, getFieldErrors, isApiError } from '../../../../shared/helpers/problem-details.helpers';
 import {
   AutonomyThresholdRequest,
   AutonomyThresholdResponse
 } from '../../../../shared/models/dtos/autonomy-threshold.dto';
+import {
+  VariationAlertSettingsPanelComponent
+} from '../../components/variation-alert-settings-panel/variation-alert-settings-panel.component';
 
 type ThresholdField = 'validFrom' | 'warningDays' | 'criticalDays';
+type ThresholdsTab = 'autonomia' | 'variacion';
 
 interface ThresholdForm {
   validFrom: string;
@@ -22,19 +30,39 @@ const TOAST_DURATION_MS = 3000;
 
 const emptyThresholdForm: ThresholdForm = { validFrom: '', warningDays: null, criticalDays: null };
 
-/** Configuración › Umbrales: days of autonomy that raise a warning or a critical alert. */
+/**
+ * Configuración › Umbrales: days of autonomy that raise a warning or a critical alert and, in the other tab
+ * (`?tab=variacion`), the rules of the monthly variation alerts.
+ */
 @Component({
   selector: 'app-autonomy-thresholds-page',
   standalone: true,
-  imports: [FormsModule, RouterLink],
-  templateUrl: './autonomy-thresholds-page.component.html'
+  imports: [
+    FormsModule, ActionButtonDirective, TagComponent, TabsComponent, ConfirmModalComponent,
+    VariationAlertSettingsPanelComponent
+  ],
+  templateUrl: './autonomy-thresholds-page.component.html',
+  styleUrl: './autonomy-thresholds-page.component.css'
 })
 export class AutonomyThresholdsPageComponent {
   private readonly thresholdsService = inject(AutonomyThresholdsService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+
+  protected readonly tabs: TabItem[] = [
+    { id: 'autonomia', label: 'Autonomía del inventario' },
+    { id: 'variacion', label: 'Alertas de variación' }
+  ];
+  protected readonly tab = signal<ThresholdsTab>('autonomia');
+  /** The variation panel is created the first time its tab opens and then stays, so its form is not lost. */
+  protected readonly variationOpened = signal(false);
 
   readonly thresholds = signal<AutonomyThresholdResponse[]>([]);
   readonly form = signal<ThresholdForm>({ ...emptyThresholdForm });
+  readonly editingId = signal<number | null>(null);
+  readonly deleteTarget = signal<AutonomyThresholdResponse | null>(null);
+  readonly deleting = signal(false);
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly submitted = signal(false);
@@ -46,7 +74,21 @@ export class AutonomyThresholdsPageComponent {
 
   constructor() {
     this.destroyRef.onDestroy(() => clearTimeout(this.toastTimer));
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe(params => {
+      const tab: ThresholdsTab = params.get('tab') === 'variacion' ? 'variacion' : 'autonomia';
+      this.tab.set(tab);
+      if (tab === 'variacion') this.variationOpened.set(true);
+    });
     this.loadThresholds();
+  }
+
+  protected changeTab(id: string): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab: id === 'variacion' ? id : null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
+    });
   }
 
   updateForm(field: ThresholdField, value: string | number | null): void {
@@ -56,30 +98,99 @@ export class AutonomyThresholdsPageComponent {
     this.clearServerFieldErrors();
   }
 
+  startEdit(threshold: AutonomyThresholdResponse): void {
+    this.editingId.set(threshold.id);
+    this.form.set({
+      validFrom: threshold.validFrom,
+      warningDays: threshold.warningDays,
+      criticalDays: threshold.criticalDays
+    });
+    this.submitted.set(false);
+    this.error.set('');
+    this.clearServerFieldErrors();
+  }
+
+  cancelEdit(): void {
+    this.editingId.set(null);
+    this.form.set({ ...emptyThresholdForm });
+    this.submitted.set(false);
+    this.error.set('');
+    this.clearServerFieldErrors();
+  }
+
   save(): void {
     this.submitted.set(true);
     this.error.set('');
     this.clearServerFieldErrors();
 
-    const form = this.form();
-    const request = this.toRequest(form);
+    const request = this.toRequest(this.form());
     if (!request) {
       this.error.set('Completa la fecha de vigencia y verifica que el umbral crítico sea menor que el de advertencia.');
       return;
     }
 
+    const editId = this.editingId();
+    const operation = editId === null
+      ? this.thresholdsService.create(request)
+      : this.thresholdsService.update(editId, request);
+
     this.saving.set(true);
-    this.thresholdsService.create(request).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    operation.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.saving.set(false);
         this.submitted.set(false);
+        this.editingId.set(null);
         this.form.set({ ...emptyThresholdForm });
         this.loadThresholds();
-        this.success('Umbrales registrados. Aplican desde la fecha de vigencia.');
+        this.success(
+          editId === null
+            ? 'Umbrales registrados. Aplican desde la fecha de vigencia.'
+            : 'Umbrales actualizados correctamente.'
+        );
       },
       error: (error: unknown) => {
         this.saving.set(false);
         this.setServerError(error);
+      }
+    });
+  }
+
+  requestDelete(threshold: AutonomyThresholdResponse): void {
+    this.error.set('');
+    this.deleteTarget.set(threshold);
+  }
+
+  cancelDelete(): void {
+    if (!this.deleting()) {
+      this.deleteTarget.set(null);
+    }
+  }
+
+  deleteConfirmMessage(): string {
+    const target = this.deleteTarget();
+    return target
+      ? `¿Deseas eliminar los umbrales vigentes desde el ${this.formatDate(target.validFrom)}?`
+      : '';
+  }
+
+  confirmDelete(): void {
+    const target = this.deleteTarget();
+    if (!target) return;
+    this.deleting.set(true);
+    this.thresholdsService.delete(target.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        if (this.editingId() === target.id) {
+          this.cancelEdit();
+        }
+        this.deleting.set(false);
+        this.deleteTarget.set(null);
+        this.loadThresholds();
+        this.success('Vigencia de umbrales eliminada correctamente.');
+      },
+      error: (error: unknown) => {
+        this.deleting.set(false);
+        this.deleteTarget.set(null);
+        this.error.set(getErrorMessage(error));
       }
     });
   }

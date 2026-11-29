@@ -10,10 +10,8 @@
 
 /* ---- Cabecera ---- */
 .ds-head { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; }
-.ds-title { display: flex; flex-direction: column; gap: 2px; }
-.ds-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--brand-primary-strong); }
-.ds-title h1 { margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 24px; font-weight: 800; letter-spacing: -0.01em; color: var(--text-heading); }
-.ds-date { margin: 0; font-size: 13px; color: var(--text-muted); }
+.ds-title { display: flex; flex-direction: column; }
+.ds-date { margin: 3px 0 0; font-size: 13px; color: var(--text-muted); }
 
 .ds-state {
   display: inline-flex; align-items: center; gap: 6px;
@@ -41,6 +39,8 @@
 .ds-warnings { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
 
 .ds-card { padding: 0; box-shadow: var(--shadow-card); overflow: hidden; }
+/* La lista de novedades trae su propio espacio interno: sin esto el título queda pegado al borde y se ve recortado */
+app-novelty-list.ds-card { padding: 14px 16px; }
 
 /* ---- Esqueleto ---- */
 .ds-skeleton { display: flex; flex-direction: column; gap: 8px; }
@@ -93,7 +93,7 @@
   animation: ds-grow var(--duration-normal) var(--spring) both;
   animation-delay: calc(var(--i, 0) * 40ms);
 }
-.ds-bar--support { background: var(--brand-primary); }
+.ds-bar--support { background: var(--shift-apoyo); }
 
 .ds-person-end { display: flex; justify-content: flex-end; }
 
@@ -176,4 +176,20 @@
   .ds-footer-note { width: 100%; }
   .ds-confirm { width: 100%; }
   .ds-off-person { flex-wrap: wrap; }
+}
+
+/* Teléfono: la Jornada ya deja una barra fija abajo; la confirmación pasa al final del contenido. */
+@media (max-width: 640px) {
+  .ds-title h1 { font-size: 20px; }
+  .ds-footer { position: static; }
+}
+
+@container (max-width: 560px) {
+  .ds-nov-tag { white-space: normal; }
+  .ds-person-end .ab { flex: 1; }
+}
+
+@container (max-width: 520px) {
+  .ds-off-person .ab { flex: 1 1 100%; }
+  .ds-off-who b, .ds-off-who small { overflow-wrap: anywhere; }
 }

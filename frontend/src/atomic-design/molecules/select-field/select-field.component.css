@@ -31,6 +31,14 @@
   white-space: nowrap;
 }
 
+.select-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 3px;
+}
+
 .select-chevron {
   flex-shrink: 0;
   color: var(--text-muted);
@@ -63,4 +71,8 @@
 .select-menu .dropdown-menu-opt svg {
   flex-shrink: 0;
   margin-left: 12px;
+}
+
+@media (max-width: 640px) {
+  .select-menu { width: 100%; max-width: 100%; max-height: min(260px, 40dvh); }
 }

@@ -1,3 +1,4 @@
+import { ActionButtonDirective } from '../../../atomic-design/atoms/action-button/action-button.directive';
 import { Component, DestroyRef, effect, inject, input, output, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -9,7 +10,7 @@ import { PerformanceMeasure } from '../../../shared/models/dtos/seller-performan
 import { dateRangeError, decimal, formatStatistics } from '../../../shared/helpers/sales-statistics.helpers';
 import { getErrorMessage } from '../../../shared/helpers/problem-details.helpers';
 
-@Component({ selector: 'app-performance-parameters', standalone: true, imports: [ReactiveFormsModule],
+@Component({ selector: 'app-performance-parameters', standalone: true, imports: [ActionButtonDirective, ReactiveFormsModule],
   template: `
     <section class="parameter-panel"><h2>Parámetros aprobados de rendimiento</h2>
       <p>Registra únicamente valores aprobados con su procedencia. Cada guardado crea una revisión; se conserva el historial. No se calculan metas individuales desde el presupuesto global.</p>
@@ -29,8 +30,8 @@ import { getErrorMessage } from '../../../shared/helpers/problem-details.helpers
         @if (form.controls.kind.value === 'classifications') { <label>Código exacto trabajado<input formControlName="workedCode" maxlength="100" placeholder="Código registrado en el histórico"></label> }
         <label class="parameter-source">Procedencia / aprobación<input formControlName="source" maxlength="500" required placeholder="Acta, documento o decisión del cliente"></label>
         <label><input type="checkbox" formControlName="approved"> Confirmo que el valor y su vigencia están aprobados para este uso</label>
-        <button type="submit" class="jr-btn jr-btn--sec" [disabled]="saving() || !form.controls.approved.value">Registrar revisión aprobada</button>
-        <button type="button" class="jr-btn jr-btn--ghost" (click)="load()">Consultar parámetros</button>
+        <button type="submit" appButton variant="secondary" size="sm" [disabled]="saving() || !form.controls.approved.value">Registrar revisión aprobada</button>
+        <button type="button" appButton variant="ghost" size="sm" (click)="load()">Consultar parámetros</button>
       </form>
       <p>Metas y multiplicadores se aplican al intervalo exacto. La clasificación tiene vigencia; los festivos se consultan en el calendario público de Colombia. El factor multiplica las ventas por jornada: no hay recargo festivo ni factor 1 implícitos.</p>
       @if (error()) { <p role="alert">{{ error() }}</p> } @if (success()) { <p role="status">{{ success() }}</p> }

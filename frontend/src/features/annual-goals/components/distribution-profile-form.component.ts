@@ -1,3 +1,4 @@
+import { ActionButtonDirective } from '../../../atomic-design/atoms/action-button/action-button.directive';
 import { Component, DestroyRef, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -5,7 +6,7 @@ import { SalesDistributionService, serializeDistributionProfile, DistributionPro
 import { WEEKDAYS } from '../../../shared/helpers/sales-statistics.helpers';
 import { getErrorMessage } from '../../../shared/helpers/problem-details.helpers';
 
-@Component({ selector: 'app-distribution-profile-form', standalone: true, imports: [FormsModule],
+@Component({ selector: 'app-distribution-profile-form', standalone: true, imports: [ActionButtonDirective, FormsModule],
   styleUrl: '../pages/annual-goals-page.component.css', template: `
     <details class="jr-plegable"><summary>Registrar perfil de reparto aprobado</summary>
       <form class="ps-card" (ngSubmit)="save()">
@@ -25,7 +26,7 @@ import { getErrorMessage } from '../../../shared/helpers/problem-details.helpers
         </fieldset>
         <label class="ps-campo">Códigos de turnos de apoyo (separados por punto y coma; vacío si ninguno)<input class="flat-input" name="profileCodes" [(ngModel)]="codes" [disabled]="saving()"></label>
         <label><input type="checkbox" name="profileApproval" [(ngModel)]="approved" [disabled]="saving()"> Confirmo los parámetros y su aprobación.</label>
-        <button type="submit" class="jr-btn jr-btn--sec" [disabled]="saving() || !approved">{{ saving() ? 'GUARDANDO…' : 'REGISTRAR PERFIL' }}</button>
+        <button type="submit" appButton variant="secondary" size="sm" [disabled]="saving() || !approved">{{ saving() ? 'GUARDANDO…' : 'REGISTRAR PERFIL' }}</button>
         @if (error()) { <p class="goals-error" role="alert">{{ error() }}</p> }
         @if (success()) { <p role="status">{{ success() }}</p> }
       </form>

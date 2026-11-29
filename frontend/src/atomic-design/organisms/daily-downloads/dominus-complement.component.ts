@@ -35,7 +35,7 @@ export class DominusComplementComponent implements OnChanges {
     this.error.set(''); this.success.set('');
     try {
       validateDominusFile(this.file);
-      const request = this.api.downloadDominusComplement(this.file!, this.draft);
+      const request = this.api.downloadDominusPdf(this.file!, this.draft);
       this.busy.set(true);
       request.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.busy.set(false))).subscribe({
         next: result => {
