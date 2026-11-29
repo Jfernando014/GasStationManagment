@@ -4,7 +4,8 @@
 Estadísticas, Metas y Rendimiento comprobados contra backend real y PostgreSQL aislado.
 Resultado consolidado: 2.065 pruebas backend, 651 Angular y 26 PWA/aislamiento aprobadas,
 sin fallos pendientes. Véase «Validación integral final» al final para las ejecuciones,
-correcciones, evidencias y el pendiente de Docker/PostgreSQL 16 e instalador real.
+correcciones y evidencias. Docker/PostgreSQL 16 e imágenes comprobados posteriormente:
+véase «Cierre de pendientes Docker». El instalador se revisó, sin ejecutarlo.
 Los apartados anteriores conservan el historial de incrementos y sus validaciones.
 
 ## Incremento 3: Rendimiento (histórico)
@@ -559,3 +560,98 @@ Se consultó `docs/references/Historias Usuario Estacion.xlsx`; extracción de r
 - No quedan fallos automatizados pendientes; no se usaron bases, volúmenes, respaldos,
   credenciales ni seed de producción. Los artefactos locales bajo `target` son evidencia
   generada y no deben incluirse en un commit.
+
+## Cierre de pendientes Docker — 2026-11-29
+
+El bloqueo anterior del motor Docker quedó resuelto. No se repitieron las 2.742
+pruebas aprobadas: se ejecutaron únicamente los dos casos de migraciones y los
+smoke tests descritos aquí. Sin operaciones Git de escritura, compose productivo,
+prune, eliminación de recursos ni acceso a bases existentes.
+
+### Validaciones ejecutadas
+
+- **PostgreSQL 16 / Flyway / adaptador Docker:**
+  `mvn -B -ntp -Dtest=Sr17MigrationCompatibilityTest test`, sin
+  `priority3.postgres.bin`: **2 aprobadas, 0 fallidas/errores/omitidas**.
+  `IsolatedPostgresContainer` delegó en Testcontainers y levantó `postgres:16-alpine`
+  (servidor 16.13) con puerto aleatorio. Instalación nueva y actualización desde V48
+  pasando V49/V50/V51, conservación de datos/checksums, restricciones e idempotencia
+  comprobadas. Evidencia: `backend/target/sr17-postgres16-docker.log`.
+- **Imágenes construidas desde los Dockerfiles existentes:**
+  `sr17-backend:validation-20261129` y `sr17-frontend:validation-lf-20261129`.
+  Backend compilado/empaquetado dentro de Docker; frontend compilado con el Node 20
+  de su Dockerfile y servido por Nginx. Logs `sr17-docker-backend-build.log`,
+  `sr17-docker-frontend-build.log`, `sr17-docker-frontend-lf-build.log`, bajo `backend/target`.
+- **Corrección técnica de arranque:** la primera imagen frontend SR-17 reprodujo
+  salida 127. El shebang del script tenía `#!/bin/sh\r` (CRLF): Linux no encontraba
+  el intérprete. Se normalizó `frontend/docker-entrypoint.d/40-generate-config.sh`
+  a LF y se añadió `.gitattributes` para conservar LF al hacer checkout.
+  Ningún cambio funcional, de Dockerfile, instalador o credenciales existentes.
+  La imagen corregida arrancó mediante su entrypoint original; `nginx -t` correcto.
+- **Aplicación aislada:** backend en `127.0.0.1:18087`, frontend en
+  `127.0.0.1:18088`, PostgreSQL sin puerto publicado; escucha HTTP interna Nginx
+  habitual en 80, sin publicar 80/81/8080. Perfil prod con ubicación Flyway limitada
+  explícitamente a `db/migration` para no ejecutar seed. Validación JPA correcta.
+  Admin y credenciales exclusivamente de prueba, creados en la base nueva.
+- **HTTP:** login válido 200, contraseña incorrecta 401 y consulta anónima 403;
+  tendencias/histórico, cumplimiento aprobado, escenarios e incentivos contestaron
+  con estados reales sin datos. Balance vacío devuelve el 404 `REPORT_NO_DATA`
+  documentado; un mes futuro de incentivos devuelve 400, no se sustituyó por ceros.
+  Alta de meta 201, actualización a cero confirmado/revisión 1, historial y conflicto
+  optimista 409 comprobados. **14 solicitudes verificadas** en el primer smoke y
+  **11** tras reiniciar únicamente backend y PostgreSQL SR-17: dato y revisión persistieron.
+  Evidencias `sr17-image-smoke-result.json`, `sr17-image-persisted-result.json`.
+- **Navegador real sobre las imágenes:** Estadísticas, Metas y Rendimiento renderizadas;
+  **22 respuestas JSON de API con estado 200**, excluyendo preflight CORS, sin HTTP 500
+  ni excepciones JavaScript. Runtime configurado con protocolo `http:` (con dos puntos),
+  host loopback y puerto 18087. Se descartó una comprobación preliminar mal configurada
+  con `http` que llegaba al fallback HTML de Nginx; el smoke final exige origen backend
+  y MIME JSON para evitar ese falso positivo. Capturas y resultado final:
+  `backend/target/sr17-image-{estadisticas,metas,rendimiento}.png`,
+  `sr17-image-browser-result.json` y `sr17-image-browser.log`.
+- **Conectividad y servicios de despliegue:** DNS de la red exclusiva desde frontend
+  hacia backend y `/v3/api-docs` correctos; healthcheck equivalente al compose correcto;
+  volumen `/app/backups` escribible por el usuario de la imagen, cliente `pg_dump` 16.16
+  disponible. Base de prueba en V51, cero migraciones fallidas. No se hicieron backups
+  ni restauraciones sobre volúmenes existentes.
+
+### Recursos y protección
+
+Red `sr17-validation-20261129`; volúmenes nuevos `sr17-validation-pg16-20261129`
+y `sr17-validation-backups-20261129`. Contenedores con prefijo `sr17-validation-`
+y etiqueta `purpose=sr17-validation`; las tres instancias de aplicación/base quedaron
+detenidas al terminar, sin borrar imágenes, contenedores, red ni volúmenes.
+Testcontainers gestionó exclusivamente su instancia temporal.
+
+No se montaron ni modificaron `repo_postgres_prod_data`, `repo-main_postgres_prod_data`,
+`repo_backend_backups` ni `repo-main_backend_backups`. Las imágenes `repo-backend`
+(`cf50d8a1fdac`) y `repo-frontend` (`6bf90175cb22`) conservaron sus identificadores;
+los contenedores antiguos siguieron en su estado previo.
+**Incidencia de procedimiento:** para confirmar los bytes CRLF se lanzó por error
+`sr17-validation-entrypoint-check-20261129` desde `repo-frontend`, sin volúmenes y con
+un comando de lectura. Esto incumplió la restricción de no reutilizar esa imagen;
+no se modificó la imagen ni se utilizó para construir o validar la aplicación SR-17.
+El contenedor diagnóstico terminó con salida 0.
+
+### Diagnóstico antiguo y revisión de compatibilidad (sin intervención)
+
+- `gs-old-backend-prod`: logs identifican `jwtService.jwtExpiration` vacío,
+  `NumberFormatException` al convertirlo a `long`, salida 1. La configuración existente
+  pasa `JWT_EXPIRATION` explícitamente; una cadena vacía no usa el default de Spring.
+  `.env.example` contiene `86400000`. No se leyeron ni modificaron credenciales reales.
+- `gs-old-frontend-prod`: script presente, pero shebang CRLF; entrada original reporta
+  `40-generate-config.sh: not found`, salida 127. Se copió solo para inspección a
+  `backend/target/sr17-old-entrypoint-evidence.sh`. No se reemplazó el script ni se
+  reinició/recreó el contenedor antiguo.
+- **Revisión, no ejecución del instalador:** se contrastaron `docker-compose.prod.yml`,
+  Dockerfiles, `.env.example`, generación de `config.json`, puertos, variables, rutas
+  del bundle, volumen de respaldos y healthcheck. Compatibles con las imágenes probadas
+  siempre que las variables numéricas no estén vacías y los scripts mantengan LF.
+  El ejemplo permite protocolo vacío para deducirlo del navegador; si se especifica,
+  debe ser `http:`/`https:`. No se ejecutó el instalador ni un compose productivo;
+  no se certifica instalación completa ni restauración de respaldos.
+- **Pendientes reales:** los dos contenedores antiguos requieren intervención del
+  responsable del despliegue para corregir su configuración/artefacto y recrearlos;
+  no son fallos de las imágenes SR-17 nuevas. No quedan bloqueos técnicos del smoke
+  aislado. Flyway conserva su aviso de soporte: esta versión declara probado hasta
+  PostgreSQL 15, aunque las dos pruebas completas pasaron en PostgreSQL 16.13.
