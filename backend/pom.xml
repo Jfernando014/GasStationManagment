@@ -195,6 +195,16 @@
                     </excludes>
                 </configuration>
             </plugin>
+            <!-- Tests always run with this profile, whatever the environment or the .env of the machine say -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <systemPropertyVariables>
+                        <spring.profiles.active>dev</spring.profiles.active>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
             <!-- Compiler plugin configured for MapStruct & Lombok -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
