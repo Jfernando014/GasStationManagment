@@ -5,6 +5,8 @@ import com.edu.unicauca.gasstation.backend.security.domain.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,42 +43,21 @@ class JwtServiceTest {
         assertThat(extractedUsername).isEqualTo("admin");
     }
 
-    @Test
-    @DisplayName("Should validate token successfully for the same user")
-    void validatesTokenSuccessfullyForSameUser() {
-        User user = User.builder()
-                .id(1L)
-                .username("admin")
-                .password("encoded")
-                .role(Role.ADMIN)
-                .build();
+    @ParameterizedTest(name = "{1}: valid {2}")
+    @CsvSource({"1, admin, true", "2, otherUser, false"})
+    @DisplayName("Should consider a token valid only for the user it was generated for")
+    void validatesTokenOnlyForItsOwnUser(long id, String username, boolean expected) {
+        String token = jwtService.generateToken(user(1L, "admin"));
 
-        String token = jwtService.generateToken(user);
-
-        boolean isValid = jwtService.isTokenValid(token, user);
-        assertThat(isValid).isTrue();
+        assertThat(jwtService.isTokenValid(token, user(id, username))).isEqualTo(expected);
     }
 
-    @Test
-    @DisplayName("Should return false when validating token for a different user")
-    void returnsFalseWhenValidatingTokenForDifferentUser() {
-        User user = User.builder()
-                .id(1L)
-                .username("admin")
+    private static User user(long id, String username) {
+        return User.builder()
+                .id(id)
+                .username(username)
                 .password("encoded")
                 .role(Role.ADMIN)
                 .build();
-
-        User otherUser = User.builder()
-                .id(2L)
-                .username("otherUser")
-                .password("encoded")
-                .role(Role.ADMIN)
-                .build();
-
-        String token = jwtService.generateToken(user);
-
-        boolean isValid = jwtService.isTokenValid(token, otherUser);
-        assertThat(isValid).isFalse();
     }
 }
