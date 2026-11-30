@@ -8,11 +8,17 @@ import com.edu.unicauca.gasstation.backend.sales.domain.StepStatus;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -29,118 +35,60 @@ class JournalStepServiceTest {
     @InjectMocks
     private JournalStepService journalStepService;
 
-    @Test
-    @DisplayName("Should mark regular step as completed with timestamp")
-    void marksRegularStepAsCompletedSuccessfully() {
-        Long journalId = 1L;
-        Integer stepNumber = 2;
-
-        JournalStep step2 = JournalStep.builder()
-                .id(20L)
-                .stepNumber(stepNumber)
-                .name("Asignación de turnos")
-                .status(StepStatus.PENDING)
-                .build();
-
-        when(journalStepRepository.findByJournalIdAndStepNumber(journalId, stepNumber))
-                .thenReturn(Optional.of(step2));
+    /** The steps listed are the only ones the service may ask for. */
+    @ParameterizedTest(name = "paso {0} con previos {1}")
+    @MethodSource("stepsThatCanBeCompleted")
+    @DisplayName("Should mark a step as completed with timestamp when its prerequisites are met")
+    void marksAStepAsCompletedWhenItsPrerequisitesAreMet(int stepNumber, Map<Integer, StepStatus> previous) {
+        givenSteps(previous);
+        JournalStep target = step(stepNumber, StepStatus.PENDING);
+        when(journalStepRepository.findByJournalIdAndStepNumber(1L, stepNumber)).thenReturn(Optional.of(target));
         when(journalStepRepository.save(any(JournalStep.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        JournalStep result = journalStepService.markStepAsCompleted(journalId, stepNumber);
+        JournalStep result = journalStepService.markStepAsCompleted(1L, stepNumber);
 
         assertThat(result.getStatus()).isEqualTo(StepStatus.COMPLETED);
         assertThat(result.getCompletedAt()).isNotNull();
-        verify(journalStepRepository).save(step2);
+        verify(journalStepRepository).save(target);
     }
 
-    @Test
-    @DisplayName("Should throw IllegalStateException when completing step 4 if step 2 is not completed")
-    void throwsExceptionWhenStep4CompletedWithoutStep2() {
-        Long journalId = 1L;
+    static Stream<Arguments> stepsThatCanBeCompleted() {
+        return Stream.of(
+                Arguments.of(2, Map.of()),
+                Arguments.of(4, Map.of(2, StepStatus.COMPLETED, 3, StepStatus.COMPLETED)),
+                // S2-28: step 5 only needs the sales to be closed
+                Arguments.of(5, Map.of(2, StepStatus.COMPLETED)));
+    }
 
-        JournalStep step2 = JournalStep.builder()
-                .id(20L)
-                .stepNumber(2)
-                .status(StepStatus.PENDING)
-                .build();
+    private static JournalStep step(int number, StepStatus status) {
+        return JournalStep.builder().id(10L * number).stepNumber(number).status(status).build();
+    }
 
-        when(journalStepRepository.findByJournalIdAndStepNumber(journalId, 2))
-                .thenReturn(Optional.of(step2));
+    private void givenSteps(Map<Integer, StepStatus> steps) {
+        steps.forEach((number, status) -> when(journalStepRepository.findByJournalIdAndStepNumber(1L, number))
+                .thenReturn(Optional.of(step(number, status))));
+    }
 
-        assertThatThrownBy(() -> journalStepService.markStepAsCompleted(journalId, 4))
+    @ParameterizedTest(name = "paso {0} con previos {1}")
+    @MethodSource("stepsWithoutTheirPrerequisites")
+    @DisplayName("Should refuse to complete step 4 or 5 while a prerequisite is not completed (S2-28)")
+    void refusesToCompleteAStepWithoutItsPrerequisites(int stepNumber, Map<Integer, StepStatus> previous,
+                                                       String reason) {
+        givenSteps(previous);
+
+        assertThatThrownBy(() -> journalStepService.markStepAsCompleted(1L, stepNumber))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("el paso 2 no está completado");
-
+                .hasMessageContaining(reason);
         verify(journalStepRepository, never()).save(any());
     }
 
-    @Test
-    @DisplayName("Should throw IllegalStateException when completing step 4 if step 3 is not completed")
-    void throwsExceptionWhenStep4CompletedWithoutStep3() {
-        Long journalId = 1L;
-
-        JournalStep step2 = JournalStep.builder()
-                .id(20L)
-                .stepNumber(2)
-                .status(StepStatus.COMPLETED)
-                .build();
-
-        JournalStep step3 = JournalStep.builder()
-                .id(30L)
-                .stepNumber(3)
-                .status(StepStatus.PENDING)
-                .build();
-
-        when(journalStepRepository.findByJournalIdAndStepNumber(journalId, 2))
-                .thenReturn(Optional.of(step2));
-        when(journalStepRepository.findByJournalIdAndStepNumber(journalId, 3))
-                .thenReturn(Optional.of(step3));
-
-        assertThatThrownBy(() -> journalStepService.markStepAsCompleted(journalId, 4))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("el paso 3 no está completado");
-
-        verify(journalStepRepository, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("Should mark step 4 as completed when both steps 2 and 3 are already completed")
-    void marksStep4CompletedWhenPrerequisitesMet() {
-        Long journalId = 1L;
-
-        JournalStep step2 = JournalStep.builder()
-                .id(20L)
-                .stepNumber(2)
-                .status(StepStatus.COMPLETED)
-                .build();
-
-        JournalStep step3 = JournalStep.builder()
-                .id(30L)
-                .stepNumber(3)
-                .status(StepStatus.COMPLETED)
-                .build();
-
-        JournalStep step4 = JournalStep.builder()
-                .id(40L)
-                .stepNumber(4)
-                .status(StepStatus.PENDING)
-                .build();
-
-        when(journalStepRepository.findByJournalIdAndStepNumber(journalId, 2))
-                .thenReturn(Optional.of(step2));
-        when(journalStepRepository.findByJournalIdAndStepNumber(journalId, 3))
-                .thenReturn(Optional.of(step3));
-        when(journalStepRepository.findByJournalIdAndStepNumber(journalId, 4))
-                .thenReturn(Optional.of(step4));
-        when(journalStepRepository.save(any(JournalStep.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        JournalStep result = journalStepService.markStepAsCompleted(journalId, 4);
-
-        assertThat(result.getStatus()).isEqualTo(StepStatus.COMPLETED);
-        assertThat(result.getCompletedAt()).isNotNull();
-        verify(journalStepRepository).save(step4);
+    static Stream<Arguments> stepsWithoutTheirPrerequisites() {
+        return Stream.of(
+                Arguments.of(4, Map.of(2, StepStatus.PENDING), "el paso 2 no está completado"),
+                Arguments.of(4, Map.of(2, StepStatus.COMPLETED, 3, StepStatus.PENDING),
+                        "el paso 3 no está completado"),
+                Arguments.of(5, Map.of(2, StepStatus.PENDING), "el paso 2 no está completado"));
     }
 
     @Test
@@ -157,107 +105,18 @@ class JournalStepServiceTest {
                 .hasMessage("Paso no encontrado");
     }
 
-    @Test
-    @DisplayName("Should throw IllegalStateException when completing step 5 if step 2 is not completed (S2-28)")
-    void throwsExceptionWhenStep5CompletedWithoutStep2() {
-        Long journalId = 1L;
+    @ParameterizedTest(name = "paso 6 {0}: editable {1}")
+    @CsvSource({
+            "PENDING,   true",
+            "COMPLETED, false",
+            // step 6 not found
+            ",          false"})
+    @DisplayName("A journal is editable only while its step 6 exists and is not completed")
+    void isEditableWhileStepSixIsPending(StepStatus stepSix, boolean expected) {
+        when(journalStepRepository.findByJournalIdAndStepNumber(1L, 6))
+                .thenReturn(Optional.ofNullable(stepSix).map(status -> step(6, status)));
 
-        JournalStep step2 = JournalStep.builder()
-                .id(20L)
-                .stepNumber(2)
-                .status(StepStatus.PENDING)
-                .build();
-
-        when(journalStepRepository.findByJournalIdAndStepNumber(journalId, 2))
-                .thenReturn(Optional.of(step2));
-
-        assertThatThrownBy(() -> journalStepService.markStepAsCompleted(journalId, 5))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("el paso 2 no está completado");
-
-        verify(journalStepRepository, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("Should mark step 5 as completed when step 2 is already completed (S2-28)")
-    void marksStep5CompletedWhenSalesAreClosed() {
-        Long journalId = 1L;
-
-        JournalStep step2 = JournalStep.builder()
-                .id(20L)
-                .stepNumber(2)
-                .status(StepStatus.COMPLETED)
-                .build();
-
-        JournalStep step5 = JournalStep.builder()
-                .id(50L)
-                .stepNumber(5)
-                .status(StepStatus.PENDING)
-                .build();
-
-        when(journalStepRepository.findByJournalIdAndStepNumber(journalId, 2))
-                .thenReturn(Optional.of(step2));
-        when(journalStepRepository.findByJournalIdAndStepNumber(journalId, 5))
-                .thenReturn(Optional.of(step5));
-        when(journalStepRepository.save(any(JournalStep.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        JournalStep result = journalStepService.markStepAsCompleted(journalId, 5);
-
-        assertThat(result.getStatus()).isEqualTo(StepStatus.COMPLETED);
-        assertThat(result.getCompletedAt()).isNotNull();
-        verify(journalStepRepository).save(step5);
-    }
-
-    @Test
-    @DisplayName("Should return true for isJournalEditable when step 6 is still pending")
-    void returnsTrueWhenStep6IsPending() {
-        Long journalId = 1L;
-
-        JournalStep step6 = JournalStep.builder()
-                .id(60L)
-                .stepNumber(6)
-                .status(StepStatus.PENDING)
-                .build();
-
-        when(journalStepRepository.findByJournalIdAndStepNumber(journalId, 6))
-                .thenReturn(Optional.of(step6));
-
-        boolean editable = journalStepService.isJournalEditable(journalId);
-
-        assertThat(editable).isTrue();
-    }
-
-    @Test
-    @DisplayName("Should return false for isJournalEditable when step 6 is completed")
-    void returnsFalseWhenStep6IsCompleted() {
-        Long journalId = 1L;
-
-        JournalStep step6 = JournalStep.builder()
-                .id(60L)
-                .stepNumber(6)
-                .status(StepStatus.COMPLETED)
-                .build();
-
-        when(journalStepRepository.findByJournalIdAndStepNumber(journalId, 6))
-                .thenReturn(Optional.of(step6));
-
-        boolean editable = journalStepService.isJournalEditable(journalId);
-
-        assertThat(editable).isFalse();
-    }
-
-    @Test
-    @DisplayName("Should return false for isJournalEditable when step 6 is not found")
-    void returnsFalseWhenStep6NotFound() {
-        Long journalId = 999L;
-
-        when(journalStepRepository.findByJournalIdAndStepNumber(journalId, 6))
-                .thenReturn(Optional.empty());
-
-        boolean editable = journalStepService.isJournalEditable(journalId);
-
-        assertThat(editable).isFalse();
+        assertThat(journalStepService.isJournalEditable(1L)).isEqualTo(expected);
     }
 
     @Test
