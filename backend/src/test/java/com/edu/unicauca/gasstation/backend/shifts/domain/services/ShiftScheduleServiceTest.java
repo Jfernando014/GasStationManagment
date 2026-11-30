@@ -393,9 +393,9 @@ class ShiftScheduleServiceTest {
         return captor.getValue();
     }
 
-    /** November 30 of this year, or of next year when it is already past. */
+    /** The next November 30 after today, since a rotation can only start from tomorrow. */
     private LocalDate nextNovember30() {
         LocalDate thisYear = MonthDay.of(11, 30).atYear(today.getYear());
-        return thisYear.isBefore(today) ? thisYear.plusYears(1) : thisYear;
+        return thisYear.isAfter(today) ? thisYear : thisYear.plusYears(1);
     }
 }
