@@ -4,11 +4,15 @@ import com.edu.unicauca.gasstation.backend.inventory.InventoryClosingQuery;
 import com.edu.unicauca.gasstation.backend.inventory.InventoryClosingSnapshot;
 import com.edu.unicauca.gasstation.backend.sales.domain.repositories.InventoryClosingReadPort;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -42,34 +46,27 @@ class InventoryClosingReadPortAdapterTest {
         assertThat(snapshot.newAlerts().get(0).openedOn()).isEqualTo(DATE);
     }
 
-    @Test
-    void returnsTheEmptySnapshotWhenTheQueryIsMissing() {
-        InventoryClosingReadPortAdapter adapter = new InventoryClosingReadPortAdapter(Optional.empty());
-
-        InventoryClosingReadPort.ClosingInventorySnapshot snapshot = adapter.findClosingSnapshot(DATE);
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("situationsWithoutSnapshot")
+    void returnsTheEmptySnapshot(String situation, Optional<InventoryClosingQuery> query, LocalDate date) {
+        InventoryClosingReadPort.ClosingInventorySnapshot snapshot =
+                new InventoryClosingReadPortAdapter(query).findClosingSnapshot(date);
 
         assertThat(snapshot.hasMeasurement()).isFalse();
         assertThat(snapshot.variations()).isEmpty();
         assertThat(snapshot.newAlerts()).isEmpty();
     }
 
-    @Test
-    void returnsTheEmptySnapshotWhenTheDateIsMissing() {
-        InventoryClosingQuery query = journalDate -> {
+    static Stream<Arguments> situationsWithoutSnapshot() {
+        InventoryClosingQuery notCalled = journalDate -> {
             throw new AssertionError("The query must not be called without a date");
         };
-        InventoryClosingReadPortAdapter adapter = new InventoryClosingReadPortAdapter(Optional.of(query));
-
-        assertThat(adapter.findClosingSnapshot(null).hasMeasurement()).isFalse();
-    }
-
-    @Test
-    void returnsTheEmptySnapshotWhenInventoryFails() {
-        InventoryClosingQuery query = journalDate -> {
+        InventoryClosingQuery failing = journalDate -> {
             throw new IllegalStateException("boom");
         };
-        InventoryClosingReadPortAdapter adapter = new InventoryClosingReadPortAdapter(Optional.of(query));
-
-        assertThat(adapter.findClosingSnapshot(DATE).hasMeasurement()).isFalse();
+        return Stream.of(
+                Arguments.of("sin consulta de inventario", Optional.empty(), DATE),
+                Arguments.of("sin fecha no se llama la consulta", Optional.of(notCalled), null),
+                Arguments.of("el inventario falla", Optional.of(failing), DATE));
     }
 }
