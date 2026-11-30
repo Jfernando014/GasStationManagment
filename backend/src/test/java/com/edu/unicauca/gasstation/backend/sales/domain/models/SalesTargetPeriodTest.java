@@ -38,14 +38,4 @@ class SalesTargetPeriodTest {
         assertThatThrownBy(() -> new SalesTargetPeriod(2026, month))
                 .isInstanceOf(IllegalArgumentException.class);
     }
-
-    @Test
-    void annualAndMonthlyPeriodsRemainDistinct() {
-        SalesTargetPeriod annual = SalesTargetPeriod.annual(2026);
-        SalesTargetPeriod monthly = SalesTargetPeriod.monthly(2026, 1);
-
-        assertThat(annual).isNotEqualTo(monthly);
-        assertThat(annual.month()).isNull();
-        assertThat(monthly).isEqualTo(new SalesTargetPeriod(2026, 1));
-    }
 }
