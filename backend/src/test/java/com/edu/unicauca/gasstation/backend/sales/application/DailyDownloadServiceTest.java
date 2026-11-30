@@ -27,6 +27,8 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * The service builds the daily files with the real SellerCloseQueryServiceImpl and the real
@@ -65,12 +67,19 @@ class DailyDownloadServiceTest {
                         product("76001", "Bolsas Test", "OTRO", 5, "1000"))));
     }
 
-    @Test
-    void salesSheetHasDateInTheFileNameAndIsAValidWorkbook() throws Exception {
-        DownloadFile objFile = atrService.buildSalesSheet(DATE);
-        assertEquals("planilla-ventas-2026-10-24.xlsx", objFile.atrFileName());
+    @ParameterizedTest(name = "{1}")
+    @CsvSource({
+            "true,  planilla-ventas-2026-10-24.xlsx,      PLANILLA VENTAS",
+            "false, lubricantes-y-varios-2026-10-24.xlsx, LUBRICANTES Y VARIOS"})
+    void eachDailyFileHasDateInTheFileNameAndIsAValidWorkbook(boolean prmSalesSheet, String prmFileName,
+                                                              String prmSheet) throws Exception {
+        DownloadFile objFile = prmSalesSheet
+                ? atrService.buildSalesSheet(DATE)
+                : atrService.buildLubricantsAndMisc(DATE);
+        assertEquals(prmFileName, objFile.atrFileName());
+        assertTrue(objFile.atrContent().length > 0);
         try (XSSFWorkbook objWorkbook = open(objFile)) {
-            assertEquals("PLANILLA VENTAS", objWorkbook.getSheetAt(0).getSheetName());
+            assertEquals(prmSheet, objWorkbook.getSheetAt(0).getSheetName());
         }
     }
 
@@ -106,16 +115,6 @@ class DailyDownloadServiceTest {
             assertEquals(245000.0, objSheet.getRow(6).getCell(15).getNumericCellValue());
             assertEquals(250000.0, objSheet.getRow(6).getCell(16).getNumericCellValue());
             assertEquals(-5000.0, objSheet.getRow(6).getCell(17).getNumericCellValue());
-        }
-    }
-
-    @Test
-    void lubricantsFileHasDateInTheFileNameAndIsAValidWorkbook() throws Exception {
-        DownloadFile objFile = atrService.buildLubricantsAndMisc(DATE);
-        assertEquals("lubricantes-y-varios-2026-10-24.xlsx", objFile.atrFileName());
-        assertTrue(objFile.atrContent().length > 0);
-        try (XSSFWorkbook objWorkbook = open(objFile)) {
-            assertEquals("LUBRICANTES Y VARIOS", objWorkbook.getSheetAt(0).getSheetName());
         }
     }
 

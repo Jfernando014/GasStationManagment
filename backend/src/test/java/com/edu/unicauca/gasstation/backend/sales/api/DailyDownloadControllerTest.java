@@ -20,6 +20,8 @@ import java.util.Optional;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -58,27 +60,20 @@ class DailyDownloadControllerTest {
                 .build();
     }
 
-    @Test
-    void adminDownloadsSalesSheet() throws Exception {
-        MvcResult objResult = atrMockMvc.perform(get(BASE + "2026-10-24/sales-sheet").principal(user("ADMIN")))
+    @ParameterizedTest(name = "{0}: {1}")
+    @CsvSource({
+            "sales-sheet,         planilla-ventas-2026-10-24.xlsx,      PLANILLA VENTAS",
+            "lubricants-and-misc, lubricantes-y-varios-2026-10-24.xlsx, LUBRICANTES Y VARIOS"})
+    void adminDownloadsEachDailyFile(String prmPath, String prmFileName, String prmSheet) throws Exception {
+        MvcResult objResult = atrMockMvc.perform(get(BASE + "2026-10-24/" + prmPath).principal(user("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(DailyDownloadController.XLSX))
                 .andReturn();
         String varDisposition = objResult.getResponse().getHeader(HttpHeaders.CONTENT_DISPOSITION);
-        assertTrue(varDisposition.contains("planilla-ventas-2026-10-24.xlsx"));
+        assertTrue(varDisposition.contains(prmFileName));
         try (XSSFWorkbook objWorkbook = new XSSFWorkbook(new ByteArrayInputStream(objResult.getResponse().getContentAsByteArray()))) {
-            assertEquals("PLANILLA VENTAS", objWorkbook.getSheetAt(0).getSheetName());
+            assertEquals(prmSheet, objWorkbook.getSheetAt(0).getSheetName());
         }
-    }
-
-    @Test
-    void adminDownloadsLubricantsAndMisc() throws Exception {
-        MvcResult objResult = atrMockMvc.perform(get(BASE + "2026-10-24/lubricants-and-misc").principal(user("ADMIN")))
-                .andExpect(status().isOk())
-                .andExpect(content().contentType(DailyDownloadController.XLSX))
-                .andReturn();
-        assertTrue(objResult.getResponse().getHeader(HttpHeaders.CONTENT_DISPOSITION)
-                .contains("lubricantes-y-varios-2026-10-24.xlsx"));
     }
 
     @Test
