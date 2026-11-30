@@ -18,14 +18,21 @@ import com.edu.unicauca.gasstation.backend.sales.exception.InvalidCashMovementEx
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultMatcher;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class FundAndCashExceptionHandlerTest {
@@ -49,70 +56,67 @@ class FundAndCashExceptionHandlerTest {
                 .build();
     }
 
-    @Test
-    void duplicateContributionReturns409WithStandardCodeAndTitle() {
-        DuplicateContributionException ex = new DuplicateContributionException(LocalDate.of(2026, 8, 1));
-        ProblemDetail problem = handler.handleDuplicateContribution(ex);
+    @ParameterizedTest(name = "{3}")
+    @MethodSource("handledExceptions")
+    void answersEachDomainExceptionWithItsStandardCodeAndTitle(
+            Function<FundAndCashExceptionHandler, ProblemDetail> handle, HttpStatus status, String title, String code,
+            String detail) {
+        ProblemDetail problem = handle.apply(handler);
 
-        assertEquals(HttpStatus.CONFLICT.value(), problem.getStatus());
-        assertEquals("Conflict", problem.getTitle());
-        assertEquals("DUPLICATE_CONTRIBUTION", problem.getProperties().get("code"));
-        assertEquals("Ya existe un aporte registrado para la fecha 2026-08-01", problem.getDetail());
-    }
-
-    @Test
-    void insufficientFundReturns409WithStandardCodeAndTitle() {
-        InsufficientFundException ex = new InsufficientFundException(
-                BigDecimal.valueOf(100), BigDecimal.valueOf(500), LocalDate.of(2026, 8, 1));
-        ProblemDetail problem = handler.handleInsufficientFund(ex);
-
-        assertEquals(HttpStatus.CONFLICT.value(), problem.getStatus());
-        assertEquals("Conflict", problem.getTitle());
-        assertEquals("INSUFFICIENT_FUNDS", problem.getProperties().get("code"));
+        assertEquals(status.value(), problem.getStatus());
+        assertEquals(title, problem.getTitle());
+        assertEquals(code, problem.getProperties().get("code"));
         assertNotNull(problem.getDetail());
+        if (detail != null) {
+            assertEquals(detail, problem.getDetail());
+        }
     }
 
-    @Test
-    void invalidCashMovementReturns400WithStandardCodeAndTitle() {
-        InvalidCashMovementException ex = new InvalidCashMovementException("El valor del movimiento no puede ser cero");
-        ProblemDetail problem = handler.handleInvalidCashMovement(ex);
-
-        assertEquals(HttpStatus.BAD_REQUEST.value(), problem.getStatus());
-        assertEquals("Bad Request", problem.getTitle());
-        assertEquals("INVALID_CASH_MOVEMENT", problem.getProperties().get("code"));
-        assertEquals("El valor del movimiento no puede ser cero", problem.getDetail());
+    static Stream<Arguments> handledExceptions() {
+        String zero = "El valor del movimiento no puede ser cero";
+        return Stream.of(
+                handled(h -> h.handleDuplicateContribution(new DuplicateContributionException(
+                                LocalDate.of(2026, 8, 1))),
+                        HttpStatus.CONFLICT, "Conflict", "DUPLICATE_CONTRIBUTION",
+                        "Ya existe un aporte registrado para la fecha 2026-08-01"),
+                handled(h -> h.handleInsufficientFund(new InsufficientFundException(BigDecimal.valueOf(100),
+                                BigDecimal.valueOf(500), LocalDate.of(2026, 8, 1))),
+                        HttpStatus.CONFLICT, "Conflict", "INSUFFICIENT_FUNDS", null),
+                handled(h -> h.handleInvalidCashMovement(new InvalidCashMovementException(zero)),
+                        HttpStatus.BAD_REQUEST, "Bad Request", "INVALID_CASH_MOVEMENT", zero));
     }
 
-    @Test
-    void validationErrorReturns400WithValidationErrorAndFields() throws Exception {
-        mockMvc.perform(post("/api/v1/sales/savings-fund/contributions")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"date\":null,\"amount\":-100}"))
+    private static Arguments handled(Function<FundAndCashExceptionHandler, ProblemDetail> handle, HttpStatus status,
+                                     String title, String code, String detail) {
+        return Arguments.of(handle, status, title, code, detail);
+    }
+
+    @ParameterizedTest(name = "{1}")
+    @MethodSource("badRequests")
+    void aBadRequestGets400WithItsCode(MockHttpServletRequestBuilder request, String code, ResultMatcher detail,
+                                       ResultMatcher errors) throws Exception {
+        mockMvc.perform(request)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.code").value(code))
                 .andExpect(jsonPath("$.title").value("Bad Request"))
-                .andExpect(jsonPath("$.detail").value("La solicitud contiene datos no válidos"))
-                .andExpect(jsonPath("$.errors").isArray());
+                .andExpect(detail)
+                .andExpect(errors);
     }
 
-    @Test
-    void malformedJsonReturns400WithMalformedRequest() throws Exception {
-        mockMvc.perform(post("/api/v1/sales/savings-fund/contributions")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{invalid-json"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"))
-                .andExpect(jsonPath("$.title").value("Bad Request"))
-                .andExpect(jsonPath("$.detail").value("El cuerpo de la solicitud no es válido"));
-    }
-
-    @Test
-    void typeMismatchReturns400WithInvalidParameter() throws Exception {
-        mockMvc.perform(get("/api/v1/sales/savings-fund/balance")
-                        .param("date", "not-a-date"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"))
-                .andExpect(jsonPath("$.title").value("Bad Request"));
+    static Stream<Arguments> badRequests() {
+        String contributions = "/api/v1/sales/savings-fund/contributions";
+        ResultMatcher notChecked = result -> { };
+        return Stream.of(
+                Arguments.of(post(contributions).contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"date\":null,\"amount\":-100}"),
+                        "VALIDATION_ERROR",
+                        jsonPath("$.detail").value("La solicitud contiene datos no válidos"),
+                        jsonPath("$.errors").isArray()),
+                Arguments.of(post(contributions).contentType(MediaType.APPLICATION_JSON).content("{invalid-json"),
+                        "MALFORMED_REQUEST", jsonPath("$.detail").value("El cuerpo de la solicitud no es válido"),
+                        notChecked),
+                Arguments.of(get("/api/v1/sales/savings-fund/balance").param("date", "not-a-date"),
+                        "INVALID_PARAMETER", notChecked, notChecked));
     }
 
     @Test

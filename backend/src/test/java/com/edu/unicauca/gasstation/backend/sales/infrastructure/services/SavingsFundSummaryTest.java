@@ -15,6 +15,8 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -59,60 +61,32 @@ class SavingsFundSummaryTest {
         }
     }
 
-    @Test
-    void anEmptyFundSummarizesToZero() {
-        SavingsFundDaySummary summary = service.summarize(august(5));
+    /** 250.000 are saved every day from August 1 up to {@code savedUntil}; the payment is made that last day. */
+    @ParameterizedTest(name = "guardado hasta el {0}, pago {1}, resumen del {2}")
+    @CsvSource({
+            // an empty fund summarizes to zero
+            "0,  0,       5,  0,       0,      0,       0",
+            // the daily contribution adds to the previous balance
+            "16, 0,       16, 3750000, 250000, 0,       4000000",
+            // a payment of the same day lowers the accumulated balance
+            "16, 1000000, 16, 3750000, 250000, 1000000, 3000000",
+            // a day without movements keeps the balance
+            "16, 0,       20, 4000000, 0,      0,       4000000",
+            // movements after the date are ignored
+            "16, 0,       5,  1000000, 250000, 0,       1250000"})
+    void summarizesTheFundOfADay(int savedUntil, long payment, int day, long previous, long contribution,
+                                 long payments, long accumulated) {
+        saveEveryDay(1, savedUntil);
+        if (payment > 0) {
+            service.registerPayment(august(savedUntil), cop(payment), "Rent");
+        }
 
-        assertEquals(0, cop(0).compareTo(summary.previousBalance()));
-        assertEquals(0, cop(0).compareTo(summary.contribution()));
-        assertEquals(0, cop(0).compareTo(summary.payments()));
-        assertEquals(0, cop(0).compareTo(summary.accumulatedBalance()));
-    }
+        SavingsFundDaySummary summary = service.summarize(august(day));
 
-    @Test
-    void addsTheDailyContributionToThePreviousBalance() {
-        saveEveryDay(1, 16);
-
-        SavingsFundDaySummary summary = service.summarize(august(16));
-
-        assertEquals(0, cop(3_750_000).compareTo(summary.previousBalance()));
-        assertEquals(0, cop(250_000).compareTo(summary.contribution()));
-        assertEquals(0, cop(0).compareTo(summary.payments()));
-        assertEquals(0, cop(4_000_000).compareTo(summary.accumulatedBalance()));
-    }
-
-    @Test
-    void aPaymentOfTheSameDayLowersTheAccumulatedBalance() {
-        saveEveryDay(1, 16);
-        service.registerPayment(august(16), cop(1_000_000), "Rent");
-
-        SavingsFundDaySummary summary = service.summarize(august(16));
-
-        assertEquals(0, cop(3_750_000).compareTo(summary.previousBalance()));
-        assertEquals(0, cop(250_000).compareTo(summary.contribution()));
-        assertEquals(0, cop(1_000_000).compareTo(summary.payments()));
-        assertEquals(0, cop(3_000_000).compareTo(summary.accumulatedBalance()));
-    }
-
-    @Test
-    void aDayWithoutMovementsKeepsTheBalance() {
-        saveEveryDay(1, 16);
-
-        SavingsFundDaySummary summary = service.summarize(august(20));
-
-        assertEquals(0, cop(4_000_000).compareTo(summary.previousBalance()));
-        assertEquals(0, cop(0).compareTo(summary.contribution()));
-        assertEquals(0, cop(4_000_000).compareTo(summary.accumulatedBalance()));
-    }
-
-    @Test
-    void ignoresMovementsAfterTheDate() {
-        saveEveryDay(1, 16);
-
-        SavingsFundDaySummary summary = service.summarize(august(5));
-
-        assertEquals(0, cop(1_000_000).compareTo(summary.previousBalance()));
-        assertEquals(0, cop(1_250_000).compareTo(summary.accumulatedBalance()));
+        assertEquals(0, cop(previous).compareTo(summary.previousBalance()));
+        assertEquals(0, cop(contribution).compareTo(summary.contribution()));
+        assertEquals(0, cop(payments).compareTo(summary.payments()));
+        assertEquals(0, cop(accumulated).compareTo(summary.accumulatedBalance()));
     }
 
     @Test
