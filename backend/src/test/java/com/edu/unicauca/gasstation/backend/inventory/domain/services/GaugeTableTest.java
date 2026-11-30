@@ -1,13 +1,17 @@
 package com.edu.unicauca.gasstation.backend.inventory.domain.services;
 
-import com.edu.unicauca.gasstation.backend.inventory.GaugeTestData;
 import com.edu.unicauca.gasstation.backend.inventory.domain.models.GaugePoint;
 import com.edu.unicauca.gasstation.backend.inventory.domain.models.GaugeTable;
 import com.edu.unicauca.gasstation.backend.inventory.exception.HeightExceedsGaugeException;
 import com.edu.unicauca.gasstation.backend.inventory.exception.InvalidGaugeTableException;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.math.BigDecimal;
+import java.util.stream.Stream;
 
 import static com.edu.unicauca.gasstation.backend.inventory.GaugeTestData.assertInvalidGauge;
 import static com.edu.unicauca.gasstation.backend.inventory.GaugeTestData.curve;
@@ -21,85 +25,44 @@ class GaugeTableTest {
 
     // ---------- validate ----------
 
-    @Test
-    void validateAcceptsAValidCurve() {
-        assertThatCode(() -> curve(null, "Curva").validate()).doesNotThrowAnyException();
-    }
-
-    @Test
-    void validateAcceptsEqualVolumeWhenHeightIncreases() {
-        GaugeTable table = table(null, "Curva", point("0", "1"), point("1", "1"));
-
+    @ParameterizedTest
+    @MethodSource("validTables")
+    void validateAcceptsAValidTable(GaugeTable table) {
         assertThatCode(table::validate).doesNotThrowAnyException();
     }
 
-    @Test
-    void validateAcceptsOneDecimalInTheHeight() {
-        GaugeTable table = table(null, "Curva", point("55.5", "1"), point("56", "3"));
-
-        assertThatCode(table::validate).doesNotThrowAnyException();
+    static Stream<Named<GaugeTable>> validTables() {
+        return Stream.of(
+                Named.of("curva real", curve(null, "Curva")),
+                Named.of("mismo volumen con mayor altura", table(null, "Curva", point("0", "1"), point("1", "1"))),
+                Named.of("un decimal en la altura", table(null, "Curva", point("55.5", "1"), point("56", "3"))),
+                Named.of("ceros finales y la altura máxima",
+                        table(null, "Curva", point("100.0", "1.00"), point("9999.9", "3"))));
     }
 
-    @Test
-    void validateAcceptsTrailingZerosAndTheLargestHeight() {
-        GaugeTable table = table(null, "Curva", point("100.0", "1.00"), point("9999.9", "3"));
-
-        assertThatCode(table::validate).doesNotThrowAnyException();
+    @ParameterizedTest
+    @MethodSource("invalidTables")
+    void validateRejectsAnInvalidTable(GaugeTable table, String field) {
+        assertInvalidGauge(table::validate, field);
     }
 
-    @Test
-    void validateRejectsFewerThanTwoPoints() {
-        assertInvalidGauge(() -> table(null, "Curva", point("1", "1")).validate(), "points");
+    static Stream<Arguments> invalidTables() {
+        return Stream.of(
+                invalid("un solo punto", "points", point("1", "1")),
+                invalid("sin puntos", "points"),
+                invalid("altura repetida", "points[1]", point("1", "1"), point("1", "2")),
+                invalid("altura menor que la anterior", "points[2]", point("1", "1"), point("5", "5"), point("3", "6")),
+                invalid("volumen menor que el anterior", "points[1]", point("1", "10"), point("2", "9")),
+                invalid("altura negativa", "points[0]", point("-1", "1"), point("2", "3")),
+                invalid("volumen negativo", "points[0]", point("1", "-1"), point("2", "3")),
+                invalid("sin altura", "points[0]", new GaugePoint(null, new BigDecimal("1")), point("2", "3")),
+                invalid("dos decimales en la altura", "points[0]", point("10.25", "1"), point("11", "3")),
+                invalid("tres decimales en el volumen", "points[1]", point("1", "1"), point("2", "1.005")),
+                invalid("cinco enteros en la altura", "points[1]", point("1", "1"), point("10000", "3")));
     }
 
-    @Test
-    void validateRejectsAnEmptyTable() {
-        assertInvalidGauge(() -> table(null, "Curva").validate(), "points");
-    }
-
-    @Test
-    void validateRejectsARepeatedHeight() {
-        assertInvalidGauge(() -> table(null, "Curva", point("1", "1"), point("1", "2")).validate(), "points[1]");
-    }
-
-    @Test
-    void validateRejectsAHeightLowerThanThePreviousOne() {
-        GaugeTable table = table(null, "Curva", point("1", "1"), point("5", "5"), point("3", "6"));
-
-        assertInvalidGauge(table::validate, "points[2]");
-    }
-
-    @Test
-    void validateRejectsAVolumeLowerThanThePreviousOne() {
-        assertInvalidGauge(() -> table(null, "Curva", point("1", "10"), point("2", "9")).validate(), "points[1]");
-    }
-
-    @Test
-    void validateRejectsNegativeValues() {
-        assertInvalidGauge(() -> table(null, "Curva", point("-1", "1"), point("2", "3")).validate(), "points[0]");
-        assertInvalidGauge(() -> table(null, "Curva", point("1", "-1"), point("2", "3")).validate(), "points[0]");
-    }
-
-    @Test
-    void validateRejectsMissingValues() {
-        GaugeTable table = table(null, "Curva", new GaugePoint(null, new BigDecimal("1")), point("2", "3"));
-
-        assertInvalidGauge(table::validate, "points[0]");
-    }
-
-    @Test
-    void validateRejectsMoreThanOneDecimalInTheHeight() {
-        assertInvalidGauge(() -> table(null, "Curva", point("10.25", "1"), point("11", "3")).validate(), "points[0]");
-    }
-
-    @Test
-    void validateRejectsMoreThanTwoDecimalsInTheVolume() {
-        assertInvalidGauge(() -> table(null, "Curva", point("1", "1"), point("2", "1.005")).validate(), "points[1]");
-    }
-
-    @Test
-    void validateRejectsAHeightWithTooManyIntegerDigits() {
-        assertInvalidGauge(() -> table(null, "Curva", point("1", "1"), point("10000", "3")).validate(), "points[1]");
+    private static Arguments invalid(String reason, String field, GaugePoint... points) {
+        return Arguments.of(Named.of(reason, table(null, "Curva", points)), field);
     }
 
     @Test
@@ -123,44 +86,29 @@ class GaugeTableTest {
 
     // ---------- volumeAt ----------
 
-    @Test
-    void volumeAtReturnsTheCertifiedVolumeOnAnExactPoint() {
-        assertThat(curve(null, "Curva").volumeAt(new BigDecimal("55"))).isEqualByComparingTo("559");
+    @ParameterizedTest(name = "{0} a {1} cm: {2} gal")
+    @MethodSource("volumes")
+    void volumeAtInterpolatesTheCertifiedCurve(GaugeTable table, String heightCm, String gallons) {
+        assertThat(table.volumeAt(new BigDecimal(heightCm))).isEqualByComparingTo(gallons);
     }
 
-    @Test
-    void volumeAtInterpolatesBetweenTwoPoints() {
-        // 55 cm -> 559 gal y 56 cm -> 574 gal: a mitad de camino, 566,5
-        assertThat(curve(null, "Curva").volumeAt(new BigDecimal("55.5"))).isEqualByComparingTo("566.5");
-    }
-
-    @Test
-    void volumeAtInterpolatesBetweenFarApartPoints() {
-        // 1 cm -> 1 gal y 5 cm -> 16 gal: a 3 cm, 8,5
-        assertThat(curve(null, "Curva").volumeAt(new BigDecimal("3"))).isEqualByComparingTo("8.5");
-    }
-
-    @Test
-    void volumeAtRoundsToTwoDecimals() {
-        GaugeTable table = table(null, "Curva", point("0", "0"), point("3", "10"));
-
-        assertThat(table.volumeAt(new BigDecimal("1"))).isEqualByComparingTo("3.33");
-    }
-
-    @Test
-    void volumeAtTheFirstPointReturnsItsVolume() {
-        assertThat(curve(null, "Curva").volumeAt(new BigDecimal("1"))).isEqualByComparingTo("1");
-    }
-
-    @Test
-    void volumeAtBelowTheFirstPointIsZero() {
-        assertThat(curve(null, "Curva").volumeAt(new BigDecimal("0.5"))).isEqualByComparingTo("0");
-        assertThat(curve(null, "Curva").volumeAt(BigDecimal.ZERO)).isEqualByComparingTo("0");
-    }
-
-    @Test
-    void volumeAtTheLastPointReturnsItsVolume() {
-        assertThat(curve(null, "Curva").volumeAt(new BigDecimal("238"))).isEqualByComparingTo("3090");
+    static Stream<Arguments> volumes() {
+        Named<GaugeTable> curve = Named.of("curva real", curve(null, "Curva"));
+        Named<GaugeTable> thirds = Named.of("tercios", table(null, "Curva", point("0", "0"), point("3", "10")));
+        return Stream.of(
+                // por debajo del primer punto no hay galones
+                Arguments.of(curve, "0", "0"),
+                Arguments.of(curve, "0.5", "0"),
+                // primer punto, punto intermedio exacto y último punto
+                Arguments.of(curve, "1", "1"),
+                Arguments.of(curve, "55", "559"),
+                Arguments.of(curve, "238", "3090"),
+                // 1 cm -> 1 gal y 5 cm -> 16 gal: a 3 cm, 8,5
+                Arguments.of(curve, "3", "8.5"),
+                // 55 cm -> 559 gal y 56 cm -> 574 gal: a mitad de camino, 566,5
+                Arguments.of(curve, "55.5", "566.5"),
+                // el resultado se redondea a dos decimales
+                Arguments.of(thirds, "1", "3.33"));
     }
 
     @Test

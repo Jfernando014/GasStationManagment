@@ -5,7 +5,10 @@ import com.edu.unicauca.gasstation.backend.inventory.domain.models.AlertType;
 import com.edu.unicauca.gasstation.backend.inventory.domain.models.AutonomyLevel;
 import com.edu.unicauca.gasstation.backend.inventory.domain.models.InventoryAlert;
 import com.edu.unicauca.gasstation.backend.testsupport.MigratedSchemaJpaTestBase;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -13,6 +16,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static com.edu.unicauca.gasstation.backend.inventory.AlertTestData.alert;
 import static com.edu.unicauca.gasstation.backend.inventory.FuelType.DIESEL;
@@ -148,52 +152,39 @@ class InventoryAlertRepositoryAdapterTest extends MigratedSchemaJpaTestBase {
 
     // ---------- database rules ----------
 
-    @Test
-    void theDatabaseRejectsASecondOpenAlertOfTheSameFuel() {
-        adapter.save(alert(null, MOTOR, AutonomyLevel.WARNING, AlertStatus.ACTIVE, "4.00", AUG_1));
+    /** In each case the database accepts every alert but the last one. */
+    @ParameterizedTest
+    @MethodSource("alertsTheDatabaseRejects")
+    void theDatabaseRejectsAnAlertThatBreaksItsRules(List<InventoryAlert> alerts) {
+        int last = alerts.size() - 1;
+        alerts.subList(0, last).forEach(adapter::save);
         flushAndClear();
 
-        assertThatThrownBy(() ->
-                adapter.save(alert(null, MOTOR, AutonomyLevel.CRITICAL, AlertStatus.ATTENDED, "1.00", AUG_5)))
-                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> adapter.save(alerts.get(last))).isInstanceOf(DataIntegrityViolationException.class);
     }
 
-    @Test
-    void theDatabaseRejectsAnOkLevel() {
-        assertThatThrownBy(() ->
-                adapter.save(alert(null, MOTOR, AutonomyLevel.OK, AlertStatus.ACTIVE, "9.00", AUG_5)))
-                .isInstanceOf(DataIntegrityViolationException.class);
+    static Stream<Named<List<InventoryAlert>>> alertsTheDatabaseRejects() {
+        InventoryAlert attendedWithoutTime = motorAlert(AlertStatus.ATTENDED);
+        attendedWithoutTime.setAttendedAt(null);
+        InventoryAlert resolvedWithoutTime = motorAlert(AlertStatus.RESOLVED);
+        resolvedWithoutTime.setResolvedAt(null);
+        InventoryAlert openWithResolvedTime = motorAlert(AlertStatus.ACTIVE);
+        openWithResolvedTime.setResolvedAt(AUG_5.atTime(12, 0));
+        return Stream.of(
+                Named.of("segunda alerta abierta del mismo combustible", List.of(
+                        alert(null, MOTOR, AutonomyLevel.WARNING, AlertStatus.ACTIVE, "4.00", AUG_1),
+                        alert(null, MOTOR, AutonomyLevel.CRITICAL, AlertStatus.ATTENDED, "1.00", AUG_5))),
+                Named.of("nivel OK", List.of(
+                        alert(null, MOTOR, AutonomyLevel.OK, AlertStatus.ACTIVE, "9.00", AUG_5))),
+                Named.of("días negativos", List.of(
+                        alert(null, MOTOR, AutonomyLevel.WARNING, AlertStatus.ACTIVE, "-1.00", AUG_5))),
+                Named.of("atendida sin fecha de atención", List.of(attendedWithoutTime)),
+                Named.of("resuelta sin fecha de resolución", List.of(resolvedWithoutTime)),
+                Named.of("abierta con fecha de resolución", List.of(openWithResolvedTime)));
     }
 
-    @Test
-    void theDatabaseRejectsNegativeDays() {
-        assertThatThrownBy(() ->
-                adapter.save(alert(null, MOTOR, AutonomyLevel.WARNING, AlertStatus.ACTIVE, "-1.00", AUG_5)))
-                .isInstanceOf(DataIntegrityViolationException.class);
-    }
-
-    @Test
-    void theDatabaseRejectsAnAttendedAlertWithoutAttendedTime() {
-        InventoryAlert broken = alert(null, MOTOR, AutonomyLevel.WARNING, AlertStatus.ATTENDED, "4.00", AUG_5);
-        broken.setAttendedAt(null);
-
-        assertThatThrownBy(() -> adapter.save(broken)).isInstanceOf(DataIntegrityViolationException.class);
-    }
-
-    @Test
-    void theDatabaseRejectsAResolvedAlertWithoutResolvedTime() {
-        InventoryAlert broken = alert(null, MOTOR, AutonomyLevel.WARNING, AlertStatus.RESOLVED, "4.00", AUG_5);
-        broken.setResolvedAt(null);
-
-        assertThatThrownBy(() -> adapter.save(broken)).isInstanceOf(DataIntegrityViolationException.class);
-    }
-
-    @Test
-    void theDatabaseRejectsAnOpenAlertWithResolvedTime() {
-        InventoryAlert broken = alert(null, MOTOR, AutonomyLevel.WARNING, AlertStatus.ACTIVE, "4.00", AUG_5);
-        broken.setResolvedAt(AUG_5.atTime(12, 0));
-
-        assertThatThrownBy(() -> adapter.save(broken)).isInstanceOf(DataIntegrityViolationException.class);
+    private static InventoryAlert motorAlert(AlertStatus status) {
+        return alert(null, MOTOR, AutonomyLevel.WARNING, status, "4.00", AUG_5);
     }
 
     private void flushAndClear() {

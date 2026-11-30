@@ -6,13 +6,18 @@ import com.edu.unicauca.gasstation.backend.inventory.domain.models.StockLocation
 import com.edu.unicauca.gasstation.backend.inventory.domain.models.StockMovement;
 import com.edu.unicauca.gasstation.backend.testsupport.MigratedSchemaJpaTestBase;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.function.Function;
+import java.util.stream.Stream;
 
 import static com.edu.unicauca.gasstation.backend.inventory.StockTestData.movement;
 import static com.edu.unicauca.gasstation.backend.inventory.StockTestData.product;
@@ -161,40 +166,31 @@ class StockMovementRepositoryAdapterTest extends MigratedSchemaJpaTestBase {
 
     // ---------- database rules ----------
 
-    @Test
-    void theDatabaseRejectsASecondInitialStockForTheSameProductAndLocation() {
-        adapter.saveAll(List.of(movement(productA, AUG_1, OFFICE, INITIAL, 10)));
+    /** In each case the database accepts every movement but the last one. */
+    @ParameterizedTest
+    @MethodSource("movementsTheDatabaseRejects")
+    void theDatabaseRejectsAMovementThatBreaksItsRules(Function<Long, List<StockMovement>> ledger) {
+        List<StockMovement> movements = ledger.apply(productA);
+        int last = movements.size() - 1;
+        adapter.saveAll(movements.subList(0, last));
         flushAndClear();
 
-        assertThatThrownBy(() -> adapter.saveAll(List.of(movement(productA, AUG_5, OFFICE, INITIAL, 3))))
+        assertThatThrownBy(() -> adapter.saveAll(List.of(movements.get(last))))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
-    @Test
-    void theDatabaseRejectsTwoSalesOfTheSameProductOnTheSameDay() {
-        adapter.saveAll(List.of(movement(productA, AUG_5, COUNTER, SALE, -3)));
-        flushAndClear();
-
-        assertThatThrownBy(() -> adapter.saveAll(List.of(movement(productA, AUG_5, COUNTER, SALE, -1))))
-                .isInstanceOf(DataIntegrityViolationException.class);
-    }
-
-    @Test
-    void theDatabaseRejectsAnEntryThatIsNotPositive() {
-        assertThatThrownBy(() -> adapter.saveAll(List.of(movement(productA, AUG_5, OFFICE, ENTRY, -1))))
-                .isInstanceOf(DataIntegrityViolationException.class);
-    }
-
-    @Test
-    void theDatabaseRejectsASaleThatIsNotNegative() {
-        assertThatThrownBy(() -> adapter.saveAll(List.of(movement(productA, AUG_5, COUNTER, SALE, 2))))
-                .isInstanceOf(DataIntegrityViolationException.class);
-    }
-
-    @Test
-    void theDatabaseRejectsAProductThatDoesNotExist() {
-        assertThatThrownBy(() -> adapter.saveAll(List.of(movement(9999L, AUG_5, OFFICE, ENTRY, 1))))
-                .isInstanceOf(DataIntegrityViolationException.class);
+    static Stream<Named<Function<Long, List<StockMovement>>>> movementsTheDatabaseRejects() {
+        return Stream.of(
+                Named.of("segundo stock inicial del mismo producto y ubicación", product -> List.of(
+                        movement(product, AUG_1, OFFICE, INITIAL, 10), movement(product, AUG_5, OFFICE, INITIAL, 3))),
+                Named.of("dos ventas del mismo producto el mismo día", product -> List.of(
+                        movement(product, AUG_5, COUNTER, SALE, -3), movement(product, AUG_5, COUNTER, SALE, -1))),
+                Named.of("entrada que no es positiva",
+                        product -> List.of(movement(product, AUG_5, OFFICE, ENTRY, -1))),
+                Named.of("venta que no es negativa",
+                        product -> List.of(movement(product, AUG_5, COUNTER, SALE, 2))),
+                Named.of("producto que no existe",
+                        product -> List.of(movement(9999L, AUG_5, OFFICE, ENTRY, 1))));
     }
 
     // ---------- helpers ----------

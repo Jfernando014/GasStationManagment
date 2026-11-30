@@ -6,11 +6,15 @@ import com.edu.unicauca.gasstation.backend.inventory.domain.models.Tank;
 import com.edu.unicauca.gasstation.backend.testsupport.HibernateSchemaJpaTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.List;
 
 import static com.edu.unicauca.gasstation.backend.inventory.MeasurementTestData.reception;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -87,39 +91,24 @@ class FuelReceptionRepositoryAdapterTest extends HibernateSchemaJpaTestBase {
 
     // ---------- search ----------
 
-    @Test
-    void searchWithoutFiltersReturnsEverythingMostRecentFirst() {
-        assertThat(adapter.search(null, null, null)).extracting(FuelReception::getReceptionDate)
-                .containsExactly(AUG_10, AUG_6, AUG_5, AUG_1);
-    }
+    /** The expected receptions are given by their day of August, in the order the search returns them. */
+    @ParameterizedTest(name = "tanque {0}, desde {1}, hasta {2}: {3}")
+    @CsvSource({
+            "ANY,     ,           ,           10 6 5 1",
+            "FIRST,   ,           ,           10 5 1",
+            "ANY,     2026-08-05, 2026-08-06, 6 5",
+            "ANY,     2026-08-06, ,           10 6",
+            "ANY,     ,           2026-08-05, 5 1",
+            "FIRST,   2026-08-05, ,           10 5",
+            "UNKNOWN, ,           ,"})
+    void searchFiltersByTankAndDatesWithTheMostRecentFirst(TankFilter tank, LocalDate from, LocalDate to,
+                                                           String days) {
+        List<LocalDate> expected = days == null ? List.of() : Arrays.stream(days.split(" "))
+                .map(day -> LocalDate.of(2026, 8, Integer.parseInt(day)))
+                .toList();
 
-    @Test
-    void searchFiltersByTank() {
-        assertThat(adapter.search(tank1Id, null, null)).extracting(FuelReception::getReceptionDate)
-                .containsExactly(AUG_10, AUG_5, AUG_1);
-    }
-
-    @Test
-    void searchFiltersByDateRangeIncludingBothLimits() {
-        assertThat(adapter.search(null, AUG_5, AUG_6)).extracting(FuelReception::getReceptionDate)
-                .containsExactly(AUG_6, AUG_5);
-    }
-
-    @Test
-    void searchFiltersByOnlyOneLimit() {
-        assertThat(adapter.search(null, AUG_6, null)).hasSize(2);
-        assertThat(adapter.search(null, null, AUG_5)).hasSize(2);
-    }
-
-    @Test
-    void searchCombinesTankAndDateRange() {
-        assertThat(adapter.search(tank1Id, AUG_5, null)).extracting(FuelReception::getReceptionDate)
-                .containsExactly(AUG_10, AUG_5);
-    }
-
-    @Test
-    void searchReturnsAnEmptyListWhenNothingMatches() {
-        assertThat(adapter.search(9999L, null, null)).isEmpty();
+        assertThat(adapter.search(idOf(tank), from, to)).extracting(FuelReception::getReceptionDate)
+                .containsExactlyElementsOf(expected);
     }
 
     @Test
@@ -136,28 +125,35 @@ class FuelReceptionRepositoryAdapterTest extends HibernateSchemaJpaTestBase {
 
     // ---------- sumGallonsAfter ----------
 
-    @Test
-    void sumGallonsAfterAddsTheReceptionsOfLaterDatesOfTheTank() {
-        assertThat(adapter.sumGallonsAfter(tank1Id, AUG_1, null)).isEqualByComparingTo("500");
-    }
+    @ParameterizedTest(name = "tanque {0}, después de {1}, sin la del día 10: {2} -> {3}")
+    @CsvSource({
+            "FIRST,   2026-08-01, false, 500",
+            // strictly after the date
+            "FIRST,   2026-08-05, false, 300",
+            // the excluded reception is not added
+            "FIRST,   2026-08-01, true,  200",
+            // zero, not null, when there are no later receptions
+            "FIRST,   2026-08-10, false, 0",
+            "UNKNOWN, 2026-08-01, false, 0"})
+    void sumGallonsAfterAddsTheReceptionsOfLaterDatesOfTheTank(TankFilter tank, LocalDate date,
+                                                               boolean excludeTheLast, String expected) {
+        Long excluded = excludeTheLast ? aug10Tank1.getId() : null;
 
-    @Test
-    void sumGallonsAfterIsStrictlyAfterTheDate() {
-        assertThat(adapter.sumGallonsAfter(tank1Id, AUG_5, null)).isEqualByComparingTo("300");
-    }
-
-    @Test
-    void sumGallonsAfterIgnoresTheExcludedReception() {
-        assertThat(adapter.sumGallonsAfter(tank1Id, AUG_1, aug10Tank1.getId())).isEqualByComparingTo("200");
-    }
-
-    @Test
-    void sumGallonsAfterIsZeroWhenThereAreNoLaterReceptions() {
-        assertThat(adapter.sumGallonsAfter(tank1Id, AUG_10, null)).isEqualByComparingTo("0");
-        assertThat(adapter.sumGallonsAfter(9999L, AUG_1, null)).isEqualByComparingTo("0");
+        assertThat(adapter.sumGallonsAfter(idOf(tank), date, excluded)).isEqualByComparingTo(expected);
     }
 
     // ---------- sumGallonsAfterMeasurement ----------
+
+    enum TankFilter { ANY, FIRST, SECOND, UNKNOWN }
+
+    private Long idOf(TankFilter tank) {
+        return switch (tank) {
+            case ANY -> null;
+            case FIRST -> tank1Id;
+            case SECOND -> tank2Id;
+            case UNKNOWN -> 9999L;
+        };
+    }
 
     private void saveReceptionCreatedAt(Long tankId, LocalDate date, String gallons, LocalDateTime createdAt) {
         FuelReception reception = reception(null, tankId, date, gallons);
@@ -167,59 +163,39 @@ class FuelReceptionRepositoryAdapterTest extends HibernateSchemaJpaTestBase {
         entityManager.clear();
     }
 
-    @Test
-    void sumAfterMeasurementAddsTheLaterDatesAndTheSameDayReceptionsRegisteredAfterIt() {
-        // Receptions of tank 1 are registered at 08:00 of their date: Aug 1 (100), Aug 5 (200), Aug 10 (300)
-        assertThat(adapter.sumGallonsAfterMeasurement(tank1Id, AUG_1, AUG_1.atTime(7, 0))).isEqualByComparingTo("600");
+    /** Receptions of tank 1 are registered at 08:00 of their date: Aug 1 (100), Aug 5 (200), Aug 10 (300). */
+    @ParameterizedTest(name = "tanque {0}, medido el {1} a las {2}: {3}")
+    @CsvSource({
+            "FIRST,   2026-08-01, 2026-08-01T07:00,    600",
+            // a reception of the same day registered before the measurement is already in it
+            "FIRST,   2026-08-01, 2026-08-01T09:00,    500",
+            // registered at the exact moment of the measurement: not counted; one second after it: counted
+            "FIRST,   2026-08-01, 2026-08-01T08:00,    500",
+            "FIRST,   2026-08-01, 2026-08-01T07:59:59, 600",
+            // later dates count whatever the hour: the Aug 5 reception is in it, the Aug 10 one is not
+            "FIRST,   2026-08-05, 2026-08-05T23:00,    300",
+            // the receptions of other tanks are not added
+            "SECOND,  2026-08-05, 2026-08-05T07:00,    50",
+            "FIRST,   2026-08-06, 2026-08-06T07:00,    300",
+            // zero, not null, when there is nothing after the measurement
+            "FIRST,   2026-08-10, 2026-08-10T09:00,    0",
+            "UNKNOWN, 2026-08-01, 2026-08-01T07:00,    0"})
+    void sumAfterMeasurementAddsTheReceptionsThatItDoesNotShow(TankFilter tank, LocalDate date,
+                                                               LocalDateTime measuredAt, String expected) {
+        assertThat(adapter.sumGallonsAfterMeasurement(idOf(tank), date, measuredAt)).isEqualByComparingTo(expected);
     }
 
-    @Test
-    void aReceptionOfTheSameDayRegisteredBeforeTheMeasurementIsAlreadyInIt() {
-        assertThat(adapter.sumGallonsAfterMeasurement(tank1Id, AUG_1, AUG_1.atTime(9, 0))).isEqualByComparingTo("500");
-    }
+    @ParameterizedTest(name = "recepción del {0} registrada el {2}: {4}")
+    @CsvSource({
+            // the fuel arrived before the measurement of Aug 5, so the measurement already shows it
+            "2026-08-04, 70, 2026-08-05T12:00, 2026-08-05T07:00, 500",
+            // same date, registered later in the day: it counts
+            "2026-08-05, 60, 2026-08-05T18:00, 2026-08-05T09:30, 360"})
+    void sumAfterMeasurementLooksAtTheDateBeforeTheMomentOfRegistration(
+            LocalDate date, String gallons, LocalDateTime createdAt, LocalDateTime measuredAt, String expected) {
+        saveReceptionCreatedAt(tank1Id, date, gallons, createdAt);
 
-    @Test
-    void aReceptionRegisteredAtTheExactMomentOfTheMeasurementIsNotCounted() {
-        assertThat(adapter.sumGallonsAfterMeasurement(tank1Id, AUG_1, AUG_1.atTime(8, 0))).isEqualByComparingTo("500");
-    }
-
-    @Test
-    void aReceptionOneSecondAfterTheMeasurementIsCounted() {
-        assertThat(adapter.sumGallonsAfterMeasurement(tank1Id, AUG_1, AUG_1.atTime(7, 59, 59)))
-                .isEqualByComparingTo("600");
-    }
-
-    @Test
-    void receptionsOfLaterDatesCountWhateverTheHourOfTheMeasurement() {
-        // Measured at 23:00 of Aug 5: the Aug 5 reception (08:00) is in it, the Aug 10 one is not
-        assertThat(adapter.sumGallonsAfterMeasurement(tank1Id, AUG_5, AUG_5.atTime(23, 0))).isEqualByComparingTo("300");
-    }
-
-    @Test
-    void aReceptionDatedBeforeTheMeasurementIsInItEvenIfItWasRegisteredAfter() {
-        // The fuel arrived on Aug 4, before the measurement of Aug 5, so the measurement already shows it
-        saveReceptionCreatedAt(tank1Id, LocalDate.of(2026, 8, 4), "70", AUG_5.atTime(12, 0));
-
-        assertThat(adapter.sumGallonsAfterMeasurement(tank1Id, AUG_5, AUG_5.atTime(7, 0))).isEqualByComparingTo("500");
-    }
-
-    @Test
-    void aReceptionOfTheSameDateRegisteredLaterInTheDayCounts() {
-        saveReceptionCreatedAt(tank1Id, AUG_5, "60", AUG_5.atTime(18, 0));
-
-        assertThat(adapter.sumGallonsAfterMeasurement(tank1Id, AUG_5, AUG_5.atTime(9, 30))).isEqualByComparingTo("360");
-    }
-
-    @Test
-    void theReceptionsOfOtherTanksAreNotAdded() {
-        assertThat(adapter.sumGallonsAfterMeasurement(tank2Id, AUG_5, AUG_5.atTime(7, 0))).isEqualByComparingTo("50");
-        assertThat(adapter.sumGallonsAfterMeasurement(tank1Id, AUG_6, AUG_6.atTime(7, 0))).isEqualByComparingTo("300");
-    }
-
-    @Test
-    void withoutReceptionsAfterTheMeasurementTheSumIsZeroNotNull() {
-        assertThat(adapter.sumGallonsAfterMeasurement(tank1Id, AUG_10, AUG_10.atTime(9, 0))).isEqualByComparingTo("0");
-        assertThat(adapter.sumGallonsAfterMeasurement(9999L, AUG_1, AUG_1.atTime(7, 0))).isEqualByComparingTo("0");
+        assertThat(adapter.sumGallonsAfterMeasurement(tank1Id, AUG_5, measuredAt)).isEqualByComparingTo(expected);
     }
 
     @Test

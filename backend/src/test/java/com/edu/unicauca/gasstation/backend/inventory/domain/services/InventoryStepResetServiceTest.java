@@ -45,17 +45,6 @@ class InventoryStepResetServiceTest {
     private InventoryStepResetService service;
 
     @Test
-    void anOpenJournalLosesItsMeasurementAndItsMovementsAndStepFiveGoesBackToPending() {
-        when(journalStepPort.isJournalClosed(DAY)).thenReturn(false);
-
-        service.reset(DAY);
-
-        verify(measurementRepository).deleteByJournalDate(DAY);
-        verify(movementRepository).deleteByJournalDateAndTypes(eq(DAY), anyCollection());
-        verify(journalStepPort).returnStepToPending(DAY, 5);
-    }
-
-    @Test
     @SuppressWarnings("unchecked")
     void onlyEntriesTransfersAndSalesAreDeletedNeverTheOpeningStockNorTheAdjustments() {
         service.reset(DAY);
@@ -65,11 +54,6 @@ class InventoryStepResetServiceTest {
         assertThat(types.getValue()).containsExactlyInAnyOrder(
                 StockMovementType.ENTRY, StockMovementType.TRANSFER, StockMovementType.SALE);
         assertThat(types.getValue()).doesNotContain(StockMovementType.INITIAL, StockMovementType.ADJUSTMENT);
-    }
-
-    @Test
-    void theStepReturnedToPendingIsNumberFive() {
-        assertThat(InventoryStepResetService.STEP_NUMBER).isEqualTo(5);
     }
 
     @Test

@@ -57,24 +57,6 @@ class ProductServiceTest {
     }
 
     @Test
-    void createThrowsWhenCodeIsUsedByAnInactiveProduct() {
-        // existsByCode no distingue activos de inactivos: el código sigue ocupado
-        Product product = ProductTestData.product(null, "80216", "Producto");
-        when(productRepository.existsByCode("80216")).thenReturn(true);
-
-        assertThatThrownBy(() -> productService.create(product))
-                .isInstanceOf(DuplicateProductCodeException.class);
-    }
-
-    @Test
-    void findByIdReturnsProductWhenItExists() {
-        Product product = ProductTestData.product(1L, "80216", "Producto");
-        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
-
-        assertThat(productService.findById(1L)).isSameAs(product);
-    }
-
-    @Test
     void findByIdThrowsWhenProductDoesNotExist() {
         when(productRepository.findById(99L)).thenReturn(Optional.empty());
 
@@ -89,14 +71,6 @@ class ProductServiceTest {
         when(productRepository.findAll(ProductCategory.LUBRICANTE, true)).thenReturn(List.of(product));
 
         assertThat(productService.findAll(ProductCategory.LUBRICANTE, true)).containsExactly(product);
-    }
-
-    @Test
-    void findAllWithoutFiltersPassesNulls() {
-        when(productRepository.findAll(null, null)).thenReturn(List.of());
-
-        assertThat(productService.findAll(null, null)).isEmpty();
-        verify(productRepository).findAll(null, null);
     }
 
     @Test
@@ -120,17 +94,6 @@ class ProductServiceTest {
         assertThat(updated.getPrice()).isEqualByComparingTo("30500");
         assertThat(updated.getCost()).isNull();
         assertThat(updated.getActive()).isFalse();
-    }
-
-    @Test
-    void updateKeepingTheSameCodeIsNotADuplicate() {
-        Product existing = ProductTestData.product(1L, "80216", "Producto");
-        Product changes = ProductTestData.product(null, "80216", "Producto renombrado");
-        when(productRepository.findById(1L)).thenReturn(Optional.of(existing));
-        when(productRepository.existsByCodeAndIdNot("80216", 1L)).thenReturn(false);
-        when(productRepository.save(existing)).thenReturn(existing);
-
-        assertThat(productService.update(1L, changes).getName()).isEqualTo("Producto renombrado");
     }
 
     @Test

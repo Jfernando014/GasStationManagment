@@ -11,6 +11,9 @@ import com.edu.unicauca.gasstation.backend.inventory.infrastructure.mappers.Fuel
 import com.edu.unicauca.gasstation.backend.security.infrastructure.jwt.JwtAuthenticationFilter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -18,6 +21,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -26,6 +30,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import static com.edu.unicauca.gasstation.backend.inventory.MeasurementTestData.reception;
 import static org.mockito.ArgumentMatchers.any;
@@ -65,7 +71,6 @@ class FuelReceptionControllerTest {
     @MockBean
     private FuelReceptionService receptionService;
 
-
     // ---------- POST ----------
 
     @Test
@@ -94,42 +99,35 @@ class FuelReceptionControllerTest {
                 && r.getSupplier().equals("Terpel")));
     }
 
-    @Test
-    void createRejectsAZeroOrNegativeQuantity() throws Exception {
-        for (String gallons : List.of("0", "-5")) {
-            FuelReceptionRequest request = validRequest();
-            request.setGallons(new BigDecimal(gallons));
-
-            post(request)
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.fields[0].field").value("gallons"))
-                    .andExpect(jsonPath("$.fields[0].message").value(FuelReceptionRequest.GALLONS_POSITIVE));
-        }
-        verifyNoInteractions(receptionService);
-    }
-
-    @Test
-    void createRejectsAMissingQuantity() throws Exception {
+    @ParameterizedTest(name = "{1}: {2}")
+    @MethodSource("requestsRejectedByTheDto")
+    void createRejectsAnInvalidRequest(Consumer<FuelReceptionRequest> change, String field, String message)
+            throws Exception {
         FuelReceptionRequest request = validRequest();
-        request.setGallons(null);
+        change.accept(request);
 
         post(request)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].message").value(FuelReceptionRequest.GALLONS_REQUIRED));
+                .andExpect(jsonPath("$.fields[0].field").value(field))
+                .andExpect(jsonPath("$.fields[0].message").value(message));
         verifyNoInteractions(receptionService);
     }
 
-    @Test
-    void createRejectsAQuantityWithTooManyDigits() throws Exception {
-        for (String gallons : List.of("1234567", "10.123")) {
-            FuelReceptionRequest request = validRequest();
-            request.setGallons(new BigDecimal(gallons));
+    static Stream<Arguments> requestsRejectedByTheDto() {
+        return Stream.of(
+                invalid(r -> r.setGallons(new BigDecimal("0")), "gallons", FuelReceptionRequest.GALLONS_POSITIVE),
+                invalid(r -> r.setGallons(new BigDecimal("-5")), "gallons", FuelReceptionRequest.GALLONS_POSITIVE),
+                invalid(r -> r.setGallons(null), "gallons", FuelReceptionRequest.GALLONS_REQUIRED),
+                invalid(r -> r.setGallons(new BigDecimal("1234567")), "gallons", FuelReceptionRequest.GALLONS_DIGITS),
+                invalid(r -> r.setGallons(new BigDecimal("10.123")), "gallons", FuelReceptionRequest.GALLONS_DIGITS),
+                invalid(r -> r.setReceptionDate(null), "receptionDate", FuelReceptionRequest.DATE_INVALID),
+                invalid(r -> r.setTankId(null), "tankId", FuelReceptionRequest.TANK_REQUIRED),
+                invalid(r -> r.setSupplier("   "), "supplier", FuelReceptionRequest.SUPPLIER_REQUIRED),
+                invalid(r -> r.setSupplier("x".repeat(101)), "supplier", FuelReceptionRequest.SUPPLIER_SIZE));
+    }
 
-            post(request)
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.fields[0].message").value(FuelReceptionRequest.GALLONS_DIGITS));
-        }
-        verifyNoInteractions(receptionService);
+    private static Arguments invalid(Consumer<FuelReceptionRequest> change, String field, String message) {
+        return Arguments.of(change, field, message);
     }
 
     @Test
@@ -142,71 +140,24 @@ class FuelReceptionControllerTest {
         verifyNoInteractions(receptionService);
     }
 
-    @Test
-    void createRejectsAMissingDate() throws Exception {
-        FuelReceptionRequest request = validRequest();
-        request.setReceptionDate(null);
-
-        post(request)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("receptionDate"))
-                .andExpect(jsonPath("$.fields[0].message").value(FuelReceptionRequest.DATE_INVALID));
-        verifyNoInteractions(receptionService);
-    }
-
-    @Test
-    void createRejectsAMissingTank() throws Exception {
-        FuelReceptionRequest request = validRequest();
-        request.setTankId(null);
-
-        post(request)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].message").value(FuelReceptionRequest.TANK_REQUIRED));
-        verifyNoInteractions(receptionService);
-    }
-
-    @Test
-    void createRejectsABlankOrTooLongSupplier() throws Exception {
-        FuelReceptionRequest blank = validRequest();
-        blank.setSupplier("   ");
-        post(blank)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].message").value(FuelReceptionRequest.SUPPLIER_REQUIRED));
-
-        FuelReceptionRequest tooLong = validRequest();
-        tooLong.setSupplier("x".repeat(101));
-        post(tooLong)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].message").value(FuelReceptionRequest.SUPPLIER_SIZE));
-        verifyNoInteractions(receptionService);
-    }
-
-    @Test
-    void createReturnsConflictWhenTheQuantityExceedsTheCapacity() throws Exception {
-        when(receptionService.create(any(FuelReception.class))).thenThrow(new ReceptionExceedsCapacityException());
+    @ParameterizedTest
+    @MethodSource("createFailures")
+    void createReturnsTheStatusAndMessageOfTheServiceError(RuntimeException failure, HttpStatus expected,
+                                                           String error) throws Exception {
+        when(receptionService.create(any(FuelReception.class))).thenThrow(failure);
 
         post(validRequest())
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error").value("Conflict"))
-                .andExpect(jsonPath("$.message").value(new ReceptionExceedsCapacityException().getMessage()));
+                .andExpect(status().is(expected.value()))
+                .andExpect(jsonPath("$.error").value(error))
+                .andExpect(jsonPath("$.message").value(failure.getMessage()));
     }
 
-    @Test
-    void createReturnsBadRequestWhenTheDateIsInTheFuture() throws Exception {
-        when(receptionService.create(any(FuelReception.class)))
-                .thenThrow(new InvalidFuelReceptionException(FuelReceptionRequest.DATE_INVALID));
-
-        post(validRequest())
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Invalid data"))
-                .andExpect(jsonPath("$.message").value(FuelReceptionRequest.DATE_INVALID));
-    }
-
-    @Test
-    void createReturnsNotFoundForAnUnknownTank() throws Exception {
-        when(receptionService.create(any(FuelReception.class))).thenThrow(new TankNotFoundException(99L));
-
-        post(validRequest()).andExpect(status().isNotFound());
+    static Stream<Arguments> createFailures() {
+        return Stream.of(
+                Arguments.of(new ReceptionExceedsCapacityException(), HttpStatus.CONFLICT, "Conflict"),
+                Arguments.of(new InvalidFuelReceptionException(FuelReceptionRequest.DATE_INVALID),
+                        HttpStatus.BAD_REQUEST, "Invalid data"),
+                Arguments.of(new TankNotFoundException(99L), HttpStatus.NOT_FOUND, "Not found"));
     }
 
     // ---------- PUT ----------
@@ -220,21 +171,22 @@ class FuelReceptionControllerTest {
                 .andExpect(jsonPath("$.id").value(7));
     }
 
-    @Test
-    void updateReturnsNotFoundWhenTheReceptionDoesNotExist() throws Exception {
-        when(receptionService.update(eq(99L), any(FuelReception.class))).thenThrow(new FuelReceptionNotFoundException(99L));
+    @ParameterizedTest
+    @MethodSource("updateFailures")
+    void updateReturnsTheStatusAndMessageOfTheServiceError(RuntimeException failure, HttpStatus expected,
+                                                           String error) throws Exception {
+        when(receptionService.update(eq(7L), any(FuelReception.class))).thenThrow(failure);
 
-        putReception(99L, validRequest())
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error").value("Not found"))
-                .andExpect(jsonPath("$.message").value(new FuelReceptionNotFoundException(99L).getMessage()));
+        putReception(7L, validRequest())
+                .andExpect(status().is(expected.value()))
+                .andExpect(jsonPath("$.error").value(error))
+                .andExpect(jsonPath("$.message").value(failure.getMessage()));
     }
 
-    @Test
-    void updateReturnsConflictWhenTheQuantityExceedsTheCapacity() throws Exception {
-        when(receptionService.update(eq(7L), any(FuelReception.class))).thenThrow(new ReceptionExceedsCapacityException());
-
-        putReception(7L, validRequest()).andExpect(status().isConflict());
+    static Stream<Arguments> updateFailures() {
+        return Stream.of(
+                Arguments.of(new FuelReceptionNotFoundException(7L), HttpStatus.NOT_FOUND, "Not found"),
+                Arguments.of(new ReceptionExceedsCapacityException(), HttpStatus.CONFLICT, "Conflict"));
     }
 
     @Test

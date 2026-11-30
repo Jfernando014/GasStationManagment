@@ -12,6 +12,10 @@ import com.edu.unicauca.gasstation.backend.inventory.infrastructure.mappers.Insp
 import com.edu.unicauca.gasstation.backend.security.infrastructure.jwt.JwtAuthenticationFilter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -19,6 +23,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -26,6 +31,8 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import static com.edu.unicauca.gasstation.backend.inventory.InspectionTestData.inspection;
 import static org.mockito.ArgumentMatchers.any;
@@ -94,118 +101,54 @@ class InspectionControllerTest {
                 && i.getDateDue().equals(DUE)));
     }
 
-    @Test
-    void createRejectsAMissingCode() throws Exception {
+    @ParameterizedTest(name = "{1}: {2}")
+    @MethodSource("requestsRejectedByTheDto")
+    void createRejectsAnInvalidRequest(Consumer<InspectionRequest> change, String field, String message)
+            throws Exception {
         InspectionRequest request = validRequest();
-        request.setCode("   ");
+        change.accept(request);
 
         postInspection(request)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("code"))
-                .andExpect(jsonPath("$.fields[0].message").value(InspectionRequest.CODE_REQUIRED));
+                .andExpect(jsonPath("$.fields[0].field").value(field))
+                .andExpect(jsonPath("$.fields[0].message").value(message));
         verifyNoInteractions(inspectionService);
     }
 
-    @Test
-    void createRejectsAMissingCategory() throws Exception {
-        InspectionRequest request = validRequest();
-        request.setCategory(null);
-
-        postInspection(request)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].message").value(InspectionRequest.CATEGORY_REQUIRED));
-        verifyNoInteractions(inspectionService);
+    static Stream<Arguments> requestsRejectedByTheDto() {
+        return Stream.of(
+                invalid(r -> r.setCode("   "), "code", InspectionRequest.CODE_REQUIRED),
+                invalid(r -> r.setCategory(null), "category", InspectionRequest.CATEGORY_REQUIRED),
+                invalid(r -> r.setDateExecuted(null), "dateExecuted", InspectionRequest.DATE_EXECUTED_REQUIRED),
+                invalid(r -> r.setDateDue(null), "dateDue", InspectionRequest.DATE_DUE_REQUIRED),
+                invalid(r -> r.setTarget("   "), "target", InspectionRequest.TARGET_REQUIRED),
+                invalid(r -> r.setCertifier("   "), "certifier", InspectionRequest.CERTIFIER_REQUIRED),
+                invalid(r -> r.setToleranceMeasured("   "), "toleranceMeasured", InspectionRequest.TOLERANCE_REQUIRED),
+                invalid(r -> r.setCertDoc("x".repeat(201)), "certDoc", InspectionRequest.CERT_DOC_SIZE));
     }
 
-    @Test
-    void createRejectsAMissingExecutionDate() throws Exception {
-        InspectionRequest request = validRequest();
-        request.setDateExecuted(null);
-
-        postInspection(request)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("dateExecuted"))
-                .andExpect(jsonPath("$.fields[0].message").value(InspectionRequest.DATE_EXECUTED_REQUIRED));
-        verifyNoInteractions(inspectionService);
+    private static Arguments invalid(Consumer<InspectionRequest> change, String field, String message) {
+        return Arguments.of(change, field, message);
     }
 
-    @Test
-    void createRejectsAMissingDueDate() throws Exception {
-        InspectionRequest request = validRequest();
-        request.setDateDue(null);
-
-        postInspection(request)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("dateDue"))
-                .andExpect(jsonPath("$.fields[0].message").value(InspectionRequest.DATE_DUE_REQUIRED));
-        verifyNoInteractions(inspectionService);
-    }
-
-    @Test
-    void createRejectsABlankTarget() throws Exception {
-        InspectionRequest request = validRequest();
-        request.setTarget("   ");
-
-        postInspection(request)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].message").value(InspectionRequest.TARGET_REQUIRED));
-        verifyNoInteractions(inspectionService);
-    }
-
-    @Test
-    void createRejectsABlankCertifier() throws Exception {
-        InspectionRequest request = validRequest();
-        request.setCertifier("   ");
-
-        postInspection(request)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].message").value(InspectionRequest.CERTIFIER_REQUIRED));
-        verifyNoInteractions(inspectionService);
-    }
-
-    @Test
-    void createRejectsABlankTolerance() throws Exception {
-        InspectionRequest request = validRequest();
-        request.setToleranceMeasured("   ");
-
-        postInspection(request)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].message").value(InspectionRequest.TOLERANCE_REQUIRED));
-        verifyNoInteractions(inspectionService);
-    }
-
-    @Test
-    void createRejectsATooLongCertificateDocument() throws Exception {
-        InspectionRequest request = validRequest();
-        request.setCertDoc("x".repeat(201));
-
-        postInspection(request)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].message").value(InspectionRequest.CERT_DOC_SIZE));
-        verifyNoInteractions(inspectionService);
-    }
-
-    @Test
-    void createReturnsConflictWhenTheCodeIsDuplicated() throws Exception {
-        when(inspectionService.create(any(Inspection.class)))
-                .thenThrow(new DuplicateInspectionCodeException("CAL-ONAC-2026-08"));
+    @ParameterizedTest
+    @MethodSource("createFailures")
+    void createReturnsTheStatusAndMessageOfTheServiceError(RuntimeException failure, HttpStatus expected,
+                                                           String error) throws Exception {
+        when(inspectionService.create(any(Inspection.class))).thenThrow(failure);
 
         postInspection(validRequest())
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error").value("Conflict"))
-                .andExpect(jsonPath("$.message").value(
-                        new DuplicateInspectionCodeException("CAL-ONAC-2026-08").getMessage()));
+                .andExpect(status().is(expected.value()))
+                .andExpect(jsonPath("$.error").value(error))
+                .andExpect(jsonPath("$.message").value(failure.getMessage()));
     }
 
-    @Test
-    void createReturnsBadRequestWhenTheDatesAreInvalid() throws Exception {
-        when(inspectionService.create(any(Inspection.class)))
-                .thenThrow(new InvalidInspectionException("The due date must be after the execution date"));
-
-        postInspection(validRequest())
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Invalid data"))
-                .andExpect(jsonPath("$.message").value("The due date must be after the execution date"));
+    static Stream<Arguments> createFailures() {
+        return Stream.of(
+                Arguments.of(new DuplicateInspectionCodeException("CAL-ONAC-2026-08"), HttpStatus.CONFLICT,
+                        "Conflict"),
+                Arguments.of(new InvalidInspectionException("The due date must be after the execution date"),
+                        HttpStatus.BAD_REQUEST, "Invalid data"));
     }
 
     // ---------- PUT ----------
@@ -284,19 +227,12 @@ class InspectionControllerTest {
                 .andExpect(jsonPath("$.length()").value(0));
     }
 
-    @Test
-    void searchRejectsAnInvalidCategory() throws Exception {
-        mockMvc.perform(get(URL).param("category", "OTRA"))
+    @ParameterizedTest
+    @CsvSource({"category, OTRA", "from, abc"})
+    void searchRejectsAnInvalidParameter(String parameter, String value) throws Exception {
+        mockMvc.perform(get(URL).param(parameter, value))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("The value of parameter 'category' is invalid"));
-        verifyNoInteractions(inspectionService);
-    }
-
-    @Test
-    void searchRejectsAnInvalidDate() throws Exception {
-        mockMvc.perform(get(URL).param("from", "abc"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("The value of parameter 'from' is invalid"));
+                .andExpect(jsonPath("$.message").value("The value of parameter '" + parameter + "' is invalid"));
         verifyNoInteractions(inspectionService);
     }
 

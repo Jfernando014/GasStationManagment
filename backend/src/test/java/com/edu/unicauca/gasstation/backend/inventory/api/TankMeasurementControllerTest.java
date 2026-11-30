@@ -12,6 +12,9 @@ import com.edu.unicauca.gasstation.backend.inventory.infrastructure.mappers.Tank
 import com.edu.unicauca.gasstation.backend.security.infrastructure.jwt.JwtAuthenticationFilter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -19,6 +22,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -27,6 +31,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static com.edu.unicauca.gasstation.backend.inventory.MeasurementTestData.measurement;
 import static com.edu.unicauca.gasstation.backend.inventory.MeasurementTestData.reading;
@@ -99,52 +104,30 @@ class TankMeasurementControllerTest {
         put(DATE, body(1L, "0")).andExpect(status().isOk());
     }
 
-    @Test
-    void saveRejectsANegativeHeight() throws Exception {
-        put(DATE, body(1L, "-1"))
+    @ParameterizedTest(name = "{0}: {2}")
+    @MethodSource("bodiesRejectedByTheDto")
+    void saveRejectsAnInvalidBody(String json, String field, String message) throws Exception {
+        put(DATE, json)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Invalid data"))
-                .andExpect(jsonPath("$.fields[0].field").value("readings[0].heightCm"))
-                .andExpect(jsonPath("$.fields[0].message").value(TankReadingRequest.HEIGHT_NOT_NEGATIVE));
+                .andExpect(jsonPath("$.fields[0].field").value(field))
+                .andExpect(jsonPath("$.fields[0].message").value(message));
         verifyNoInteractions(measurementService);
     }
 
-    @Test
-    void saveRejectsAMissingHeight() throws Exception {
-        put(DATE, body(1L, null))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("readings[0].heightCm"))
-                .andExpect(jsonPath("$.fields[0].message").value(TankReadingRequest.HEIGHT_REQUIRED));
-        verifyNoInteractions(measurementService);
+    static Stream<Arguments> bodiesRejectedByTheDto() {
+        String height = "readings[0].heightCm";
+        return Stream.of(
+                Arguments.of(oneReading("1", "-1"), height, TankReadingRequest.HEIGHT_NOT_NEGATIVE),
+                Arguments.of(oneReading("1", "null"), height, TankReadingRequest.HEIGHT_REQUIRED),
+                Arguments.of(oneReading("1", "55.55"), height, TankReadingRequest.HEIGHT_DIGITS),
+                Arguments.of(oneReading("null", "55"), "readings[0].tankId", TankReadingRequest.TANK_REQUIRED),
+                Arguments.of("{\"readings\":[]}", "readings", TankMeasurementRequest.READINGS_REQUIRED),
+                Arguments.of("{}", "readings", TankMeasurementRequest.READINGS_REQUIRED));
     }
 
-    @Test
-    void saveRejectsMoreThanOneDecimalInTheHeight() throws Exception {
-        put(DATE, body(1L, "55.55"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].message").value(TankReadingRequest.HEIGHT_DIGITS));
-        verifyNoInteractions(measurementService);
-    }
-
-    @Test
-    void saveRejectsAMissingTank() throws Exception {
-        put(DATE, body(null, "55"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("readings[0].tankId"))
-                .andExpect(jsonPath("$.fields[0].message").value(TankReadingRequest.TANK_REQUIRED));
-        verifyNoInteractions(measurementService);
-    }
-
-    @Test
-    void saveRejectsNoReadings() throws Exception {
-        put(DATE, "{\"readings\":[]}")
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("readings"))
-                .andExpect(jsonPath("$.fields[0].message").value(TankMeasurementRequest.READINGS_REQUIRED));
-        put(DATE, "{}")
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].message").value(TankMeasurementRequest.READINGS_REQUIRED));
-        verifyNoInteractions(measurementService);
+    private static String oneReading(String tankId, String heightCm) {
+        return "{\"readings\":[{\"tankId\":%s,\"heightCm\":%s}]}".formatted(tankId, heightCm);
     }
 
     @Test
@@ -165,46 +148,27 @@ class TankMeasurementControllerTest {
         verifyNoInteractions(measurementService);
     }
 
-    @Test
-    void saveReturnsBadRequestWhenTheServiceRejectsTheMeasurement() throws Exception {
-        when(measurementService.save(eq(DATE), anyList()))
-                .thenThrow(new InvalidTankMeasurementException("The measurement includes the same tank more than once"));
+    @ParameterizedTest
+    @MethodSource("saveFailures")
+    void saveReturnsTheStatusAndMessageOfTheServiceError(RuntimeException failure, HttpStatus expected,
+                                                         String error) throws Exception {
+        when(measurementService.save(eq(DATE), anyList())).thenThrow(failure);
 
         put(DATE, body(1L, "55"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Invalid data"))
-                .andExpect(jsonPath("$.message").value("The measurement includes the same tank more than once"));
+                .andExpect(status().is(expected.value()))
+                .andExpect(jsonPath("$.error").value(error))
+                .andExpect(jsonPath("$.message").value(failure.getMessage()));
     }
 
-    @Test
-    void saveReturnsBadRequestWhenTheHeightExceedsTheGaugeTable() throws Exception {
-        HeightExceedsGaugeException exception = new HeightExceedsGaugeException(new BigDecimal("238"));
-        when(measurementService.save(eq(DATE), anyList())).thenThrow(exception);
-
-        put(DATE, body(1L, "300"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Invalid data"))
-                .andExpect(jsonPath("$.message").value(exception.getMessage()));
-    }
-
-    @Test
-    void saveReturnsNotFoundForAnUnknownTank() throws Exception {
-        when(measurementService.save(eq(DATE), anyList())).thenThrow(new TankNotFoundException(99L));
-
-        put(DATE, body(99L, "55"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error").value("Not found"))
-                .andExpect(jsonPath("$.message").value(new TankNotFoundException(99L).getMessage()));
-    }
-
-    @Test
-    void saveReturnsConflictWhenTheTankHasNoGaugeTable() throws Exception {
-        when(measurementService.save(eq(DATE), anyList())).thenThrow(new TankWithoutGaugeTableException(1L));
-
-        put(DATE, body(1L, "55"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error").value("Conflict"))
-                .andExpect(jsonPath("$.message").value(new TankWithoutGaugeTableException(1L).getMessage()));
+    static Stream<Arguments> saveFailures() {
+        return Stream.of(
+                Arguments.of(new InvalidTankMeasurementException(
+                        "The measurement includes the same tank more than once"), HttpStatus.BAD_REQUEST,
+                        "Invalid data"),
+                Arguments.of(new HeightExceedsGaugeException(new BigDecimal("238")), HttpStatus.BAD_REQUEST,
+                        "Invalid data"),
+                Arguments.of(new TankNotFoundException(99L), HttpStatus.NOT_FOUND, "Not found"),
+                Arguments.of(new TankWithoutGaugeTableException(1L), HttpStatus.CONFLICT, "Conflict"));
     }
 
     // ---------- GET ----------

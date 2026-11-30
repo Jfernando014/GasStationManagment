@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -50,6 +51,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -119,22 +121,12 @@ class ProductStockServiceTest {
         verify(movementRepository, never()).saveAll(any());
     }
 
-    @Test
-    void initialStockRejectsAnOfficeThatWasAlreadyInitialized() {
+    @ParameterizedTest
+    @EnumSource(StockLocation.class)
+    void initialStockRejectsALocationThatWasAlreadyInitialized(StockLocation initialized) {
         givenUsableProduct();
-        when(movementRepository.existsInitial(1L, OFFICE)).thenReturn(true);
-
-        assertThatThrownBy(() -> service.registerInitial(1L, 1, 1, DATE))
-                .isInstanceOf(StockConflictException.class)
-                .hasMessage("The initial stock of the product was already registered");
-        verify(movementRepository, never()).saveAll(any());
-    }
-
-    @Test
-    void initialStockRejectsACounterThatWasAlreadyInitialized() {
-        givenUsableProduct();
-        when(movementRepository.existsInitial(1L, OFFICE)).thenReturn(false);
-        when(movementRepository.existsInitial(1L, COUNTER)).thenReturn(true);
+        when(movementRepository.existsInitial(eq(1L), any()))
+                .thenAnswer(invocation -> invocation.getArgument(1) == initialized);
 
         assertThatThrownBy(() -> service.registerInitial(1L, 1, 1, DATE))
                 .isInstanceOf(StockConflictException.class)
@@ -163,22 +155,16 @@ class ProductStockServiceTest {
                 .hasMessage("The product is inactive");
     }
 
-    @Test
-    void movementsRejectAFutureDate() {
+    @ParameterizedTest
+    @CsvSource({
+            "2026-08-06, The journal date cannot be in the future",
+            ", The journal date is required"})
+    void movementsRejectAnInvalidDate(LocalDate date, String message) {
         givenUsableProduct();
 
-        assertThatThrownBy(() -> service.registerEntry(1L, 5, DATE.plusDays(1), null))
+        assertThatThrownBy(() -> service.registerEntry(1L, 5, date, null))
                 .isInstanceOf(InvalidStockMovementException.class)
-                .hasMessage("The journal date cannot be in the future");
-    }
-
-    @Test
-    void movementsRejectAMissingDate() {
-        givenUsableProduct();
-
-        assertThatThrownBy(() -> service.registerEntry(1L, 5, null, null))
-                .isInstanceOf(InvalidStockMovementException.class)
-                .hasMessage("The journal date is required");
+                .hasMessage(message);
     }
 
     // ---------- entries ----------
@@ -298,31 +284,17 @@ class ProductStockServiceTest {
         verify(movementRepository, never()).saveAll(any());
     }
 
-    @Test
-    void adjustmentRejectsZero() {
+    @ParameterizedTest
+    @CsvSource({
+            "COUNTER, 0, Why, The adjustment cannot be zero",
+            "COUNTER, 2, '   ', The reason of the adjustment is required",
+            ", 2, Reason, The location is required"})
+    void adjustmentRejectsInvalidData(StockLocation location, int quantity, String reason, String message) {
         givenUsableProduct();
 
-        assertThatThrownBy(() -> service.registerAdjustment(1L, COUNTER, 0, DATE, "Why"))
+        assertThatThrownBy(() -> service.registerAdjustment(1L, location, quantity, DATE, reason))
                 .isInstanceOf(InvalidStockMovementException.class)
-                .hasMessage("The adjustment cannot be zero");
-    }
-
-    @Test
-    void adjustmentRequiresAReason() {
-        givenUsableProduct();
-
-        assertThatThrownBy(() -> service.registerAdjustment(1L, COUNTER, 2, DATE, "   "))
-                .isInstanceOf(InvalidStockMovementException.class)
-                .hasMessage("The reason of the adjustment is required");
-    }
-
-    @Test
-    void adjustmentRequiresALocation() {
-        givenUsableProduct();
-
-        assertThatThrownBy(() -> service.registerAdjustment(1L, null, 2, DATE, "Reason"))
-                .isInstanceOf(InvalidStockMovementException.class)
-                .hasMessage("The location is required");
+                .hasMessage(message);
     }
 
     // ---------- sales sync ----------

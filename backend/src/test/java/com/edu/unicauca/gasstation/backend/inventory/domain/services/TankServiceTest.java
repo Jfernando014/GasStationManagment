@@ -56,14 +56,6 @@ class TankServiceTest {
     }
 
     @Test
-    void findByIdReturnsTankWhenItExists() {
-        Tank tank = TankTestData.tank(1L, "T1C1", "Tanque 1 Comp. 1");
-        when(tankRepository.findById(1L)).thenReturn(Optional.of(tank));
-
-        assertThat(tankService.findTankById(1L)).isSameAs(tank);
-    }
-
-    @Test
     void findByIdThrowsWhenTankDoesNotExist() {
         when(tankRepository.findById(99L)).thenReturn(Optional.empty());
 

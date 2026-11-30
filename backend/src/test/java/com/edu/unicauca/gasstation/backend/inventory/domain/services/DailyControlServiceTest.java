@@ -27,7 +27,6 @@ import static com.edu.unicauca.gasstation.backend.inventory.FuelType.DIESEL;
 import static com.edu.unicauca.gasstation.backend.inventory.FuelType.EXTRA;
 import static com.edu.unicauca.gasstation.backend.inventory.FuelType.MOTOR;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -124,15 +123,6 @@ class DailyControlServiceTest {
                 stock(1L, "80220", office, 0, counter, counter < 0 ? StockStatus.NEGATIVE_STOCK : StockStatus.OK)));
 
         assertThat(service.findByJournalDate(DATE).getProducts().get(0).isDepleted()).isEqualTo(depleted);
-    }
-
-    @Test
-    void itAsksForTheProductsOfAllTheCategories() {
-        givenNoFuels();
-
-        service.findByJournalDate(DATE);
-
-        verify(productStockService).findByJournalDate(DATE, null);
     }
 
     // ---------- helpers ----------

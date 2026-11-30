@@ -20,6 +20,10 @@ import com.edu.unicauca.gasstation.backend.inventory.infrastructure.mappers.Prod
 import com.edu.unicauca.gasstation.backend.security.infrastructure.jwt.JwtAuthenticationFilter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -37,6 +41,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -93,46 +99,54 @@ class ProductStockControllerTest {
         postJson("/initial", initialRequest("0", "0")).andExpect(status().isCreated());
     }
 
-    @Test
-    void initialStockRejectsNegativeAndDecimalQuantities() throws Exception {
-        for (String invalid : List.of("-1", "2.5")) {
-            postJson("/initial", initialRequest(invalid, "5"))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.fields[0].field").value("officeQuantity"))
-                    .andExpect(jsonPath("$.fields[0].message").value(InitialStockRequest.INITIAL_INVALID));
-            postJson("/initial", initialRequest("5", invalid))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.fields[0].field").value("counterQuantity"));
-        }
+    // ---------- requests rejected by the DTO ----------
+
+    @ParameterizedTest(name = "{0}: {2}")
+    @MethodSource("requestsRejectedByTheDto")
+    void rejectsAnInvalidRequestBeforeReachingTheService(String path, Object request, String field, String message)
+            throws Exception {
+        postJson(path, request)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields[0].field").value(field))
+                .andExpect(jsonPath("$.fields[0].message").value(message));
         verifyNoInteractions(stockService);
     }
 
-    @Test
-    void initialStockRejectsAMissingQuantityProductOrDate() throws Exception {
-        InitialStockRequest noCounter = initialRequest("5", "5");
-        noCounter.setCounterQuantity(null);
-        postJson("/initial", noCounter)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].message").value(InitialStockRequest.INITIAL_INVALID));
-
-        InitialStockRequest noProduct = initialRequest("5", "5");
-        noProduct.setProductId(null);
-        postJson("/initial", noProduct)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].message").value(InitialStockRequest.PRODUCT_REQUIRED));
-
-        InitialStockRequest noDate = initialRequest("5", "5");
-        noDate.setJournalDate(null);
-        postJson("/initial", noDate)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].message").value(InitialStockRequest.DATE_REQUIRED));
-        verifyNoInteractions(stockService);
+    static Stream<Arguments> requestsRejectedByTheDto() {
+        String initial = InitialStockRequest.INITIAL_INVALID;
+        return Stream.of(
+                Arguments.of("/initial", initialRequest("-1", "5"), "officeQuantity", initial),
+                Arguments.of("/initial", initialRequest("2.5", "5"), "officeQuantity", initial),
+                Arguments.of("/initial", initialRequest("5", "-1"), "counterQuantity", initial),
+                Arguments.of("/initial", initialRequest("5", "2.5"), "counterQuantity", initial),
+                Arguments.of("/initial", with(initialRequest("5", "5"), r -> r.setCounterQuantity(null)),
+                        "counterQuantity", initial),
+                Arguments.of("/initial", with(initialRequest("5", "5"), r -> r.setProductId(null)),
+                        "productId", InitialStockRequest.PRODUCT_REQUIRED),
+                Arguments.of("/initial", with(initialRequest("5", "5"), r -> r.setJournalDate(null)),
+                        "journalDate", InitialStockRequest.DATE_REQUIRED),
+                Arguments.of("/entries", entryRequest("0"), "quantity", StockEntryRequest.QUANTITY_POSITIVE),
+                Arguments.of("/entries", entryRequest("-3"), "quantity", StockEntryRequest.QUANTITY_POSITIVE),
+                Arguments.of("/entries", entryRequest("2.5"), "quantity", StockEntryRequest.QUANTITY_DIGITS),
+                Arguments.of("/entries", entryRequest("1234567"), "quantity", StockEntryRequest.QUANTITY_DIGITS),
+                Arguments.of("/entries", with(entryRequest("30"), r -> r.setNote("x".repeat(201))),
+                        "note", StockEntryRequest.NOTE_SIZE),
+                Arguments.of("/transfers", transferRequest("0"), "quantity", StockTransferRequest.QUANTITY_POSITIVE),
+                Arguments.of("/adjustments", adjustmentRequest("-2", "   "),
+                        "reason", StockAdjustmentRequest.REASON_REQUIRED),
+                Arguments.of("/adjustments", adjustmentRequest("1.5", "Reason"),
+                        "quantity", StockAdjustmentRequest.QUANTITY_DIGITS),
+                Arguments.of("/adjustments", with(adjustmentRequest("2", "Reason"), r -> r.setLocation(null)),
+                        "location", StockAdjustmentRequest.LOCATION_REQUIRED));
     }
 
-    @Test
-    void initialStockRejectsAQuantityThatIsNotANumber() throws Exception {
-        postRaw("/initial", "{\"productId\":1,\"officeQuantity\":\"abc\",\"counterQuantity\":5,"
-                + "\"journalDate\":\"2026-08-05\"}")
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "/initial     | {'productId':1,'officeQuantity':'abc','counterQuantity':5,'journalDate':'2026-08-05'}",
+            "/adjustments | {'productId':1,'location':'BASEMENT','quantity':2,'journalDate':'2026-08-05','reason':'R'}"},
+            quoteCharacter = '"')
+    void rejectsABodyThatCannotBeRead(String path, String json) throws Exception {
+        postRaw(path, json.replace('\'', '"'))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Invalid data"));
         verifyNoInteractions(stockService);
@@ -172,32 +186,6 @@ class ProductStockControllerTest {
     }
 
     @Test
-    void entryRejectsInvalidQuantities() throws Exception {
-        for (String invalid : List.of("0", "-3")) {
-            postJson("/entries", entryRequest(invalid))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.fields[0].message").value(StockEntryRequest.QUANTITY_POSITIVE));
-        }
-        for (String invalid : List.of("2.5", "1234567")) {
-            postJson("/entries", entryRequest(invalid))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.fields[0].message").value(StockEntryRequest.QUANTITY_DIGITS));
-        }
-        verifyNoInteractions(stockService);
-    }
-
-    @Test
-    void entryRejectsATooLongNote() throws Exception {
-        StockEntryRequest request = entryRequest("30");
-        request.setNote("x".repeat(201));
-
-        postJson("/entries", request)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].message").value(StockEntryRequest.NOTE_SIZE));
-        verifyNoInteractions(stockService);
-    }
-
-    @Test
     void entryReturnsBadRequestWhenTheServiceRejectsIt() throws Exception {
         when(stockService.registerEntry(1L, 30, DATE, "Invoice 12"))
                 .thenThrow(new InvalidStockMovementException("The product is inactive"));
@@ -225,14 +213,6 @@ class ProductStockControllerTest {
     }
 
     @Test
-    void transferRejectsAQuantityThatIsNotPositive() throws Exception {
-        postJson("/transfers", transferRequest("0"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].message").value(StockTransferRequest.QUANTITY_POSITIVE));
-        verifyNoInteractions(stockService);
-    }
-
-    @Test
     void transferReturnsConflictWhenTheOfficeDoesNotHaveEnoughUnits() throws Exception {
         when(stockService.registerTransfer(1L, 10, DATE, "Restock"))
                 .thenThrow(new StockConflictException("The office does not have enough units for the transfer"));
@@ -254,38 +234,6 @@ class ProductStockControllerTest {
                 .andExpect(jsonPath("$.movementType").value("ADJUSTMENT"))
                 .andExpect(jsonPath("$.quantity").value(-2));
         verify(stockService).registerAdjustment(eq(1L), eq(StockLocation.COUNTER), eq(-2), eq(DATE), eq("Damaged"));
-    }
-
-    @Test
-    void adjustmentRequiresAReason() throws Exception {
-        postJson("/adjustments", adjustmentRequest("-2", "   "))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("reason"))
-                .andExpect(jsonPath("$.fields[0].message").value(StockAdjustmentRequest.REASON_REQUIRED));
-        verifyNoInteractions(stockService);
-    }
-
-    @Test
-    void adjustmentRejectsADecimalQuantityAndAMissingLocation() throws Exception {
-        postJson("/adjustments", adjustmentRequest("1.5", "Reason"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].message").value(StockAdjustmentRequest.QUANTITY_DIGITS));
-
-        StockAdjustmentRequest noLocation = adjustmentRequest("2", "Reason");
-        noLocation.setLocation(null);
-        postJson("/adjustments", noLocation)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].message").value(StockAdjustmentRequest.LOCATION_REQUIRED));
-        verifyNoInteractions(stockService);
-    }
-
-    @Test
-    void adjustmentRejectsAnUnknownLocation() throws Exception {
-        postRaw("/adjustments", "{\"productId\":1,\"location\":\"BASEMENT\",\"quantity\":2,"
-                + "\"journalDate\":\"2026-08-05\",\"reason\":\"Reason\"}")
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Invalid data"));
-        verifyNoInteractions(stockService);
     }
 
     @Test
@@ -376,7 +324,12 @@ class ProductStockControllerTest {
 
     // ---------- helpers ----------
 
-    private InitialStockRequest initialRequest(String office, String counter) {
+    private static <T> T with(T request, Consumer<T> change) {
+        change.accept(request);
+        return request;
+    }
+
+    private static InitialStockRequest initialRequest(String office, String counter) {
         InitialStockRequest request = new InitialStockRequest();
         request.setProductId(1L);
         request.setOfficeQuantity(new BigDecimal(office));
@@ -385,7 +338,7 @@ class ProductStockControllerTest {
         return request;
     }
 
-    private StockEntryRequest entryRequest(String quantity) {
+    private static StockEntryRequest entryRequest(String quantity) {
         StockEntryRequest request = new StockEntryRequest();
         request.setProductId(1L);
         request.setQuantity(new BigDecimal(quantity));
@@ -394,7 +347,7 @@ class ProductStockControllerTest {
         return request;
     }
 
-    private StockTransferRequest transferRequest(String quantity) {
+    private static StockTransferRequest transferRequest(String quantity) {
         StockTransferRequest request = new StockTransferRequest();
         request.setProductId(1L);
         request.setQuantity(new BigDecimal(quantity));
@@ -403,7 +356,7 @@ class ProductStockControllerTest {
         return request;
     }
 
-    private StockAdjustmentRequest adjustmentRequest(String quantity, String reason) {
+    private static StockAdjustmentRequest adjustmentRequest(String quantity, String reason) {
         StockAdjustmentRequest request = new StockAdjustmentRequest();
         request.setProductId(1L);
         request.setLocation(StockLocation.COUNTER);

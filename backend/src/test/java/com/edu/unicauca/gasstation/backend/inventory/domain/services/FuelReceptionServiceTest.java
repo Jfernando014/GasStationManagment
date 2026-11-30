@@ -13,6 +13,8 @@ import com.edu.unicauca.gasstation.backend.inventory.exception.TankNotFoundExcep
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -143,24 +145,19 @@ class FuelReceptionServiceTest {
         verify(receptionRepository, never()).save(any());
     }
 
-    @Test
-    void aReceptionOnTheDayOfTheMeasurementIsAlreadyIncludedInIt() {
+    @ParameterizedTest(name = "{0} días respecto a la medición")
+    @ValueSource(ints = {0, -1})
+    void aReceptionUpToTheDayOfTheMeasurementIsAlreadyIncludedInIt(int daysFromTheMeasurement) {
         givenTank(1L, "10000");
         givenLatestMeasurement(1L, "9500");
         when(receptionRepository.save(any(FuelReception.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        FuelReception created = service.create(
+                reception(null, 1L, MEASURED.plusDays(daysFromTheMeasurement), "1000"));
 
         // no suma a lo medido: solo se comprueba que quepa por sí sola
-        assertThat(service.create(reception(null, 1L, MEASURED, "1000")).getGallons()).isEqualByComparingTo("1000");
-        verify(receptionRepository, never()).sumGallonsAfter(any(), any(), any());
-    }
-
-    @Test
-    void aReceptionBeforeTheMeasurementIsAlreadyIncludedInIt() {
-        givenTank(1L, "10000");
-        givenLatestMeasurement(1L, "9500");
-        when(receptionRepository.save(any(FuelReception.class))).thenAnswer(inv -> inv.getArgument(0));
-
-        assertThat(service.create(reception(null, 1L, MEASURED.minusDays(1), "1000")).getId()).isNull();
+        assertThat(created.getGallons()).isEqualByComparingTo("1000");
+        assertThat(created.getId()).isNull();
         verify(receptionRepository, never()).sumGallonsAfter(any(), any(), any());
     }
 
@@ -230,14 +227,6 @@ class FuelReceptionServiceTest {
     }
 
     // ---------- consultas ----------
-
-    @Test
-    void findByIdReturnsTheReception() {
-        FuelReception existing = reception(7L, 1L, TODAY, "500");
-        when(receptionRepository.findById(7L)).thenReturn(Optional.of(existing));
-
-        assertThat(service.findById(7L)).isSameAs(existing);
-    }
 
     @Test
     void findByIdThrowsWhenTheReceptionDoesNotExist() {

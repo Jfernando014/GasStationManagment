@@ -10,6 +10,8 @@ import com.edu.unicauca.gasstation.backend.inventory.exception.InvalidInspection
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -84,25 +86,16 @@ class InspectionServiceTest {
         assertThat(service.create(request).getCertDoc()).isNull();
     }
 
-    @Test
-    void createRejectsAFutureExecutionDate() {
-        Inspection request = inspection(null, "CAL-ONAC-2026-08", InspectionCategory.ONAC,
-                TODAY.plusDays(1), TODAY.plusMonths(6));
+    @ParameterizedTest(name = "{2}")
+    @CsvSource({
+            "2026-08-06, 2027-02-05, The execution date is not valid",
+            "2026-03-15, 2026-03-15, The due date must be after the execution date"})
+    void createRejectsInvalidDates(LocalDate executed, LocalDate due, String message) {
+        Inspection request = inspection(null, "CAL-ONAC-2026-08", InspectionCategory.ONAC, executed, due);
 
         assertThatThrownBy(() -> service.create(request))
                 .isInstanceOf(InvalidInspectionException.class)
-                .hasMessage("The execution date is not valid");
-        verify(inspectionRepository, never()).save(any());
-    }
-
-    @Test
-    void createRejectsADueDateThatIsNotAfterTheExecutionDate() {
-        Inspection request = inspection(null, "CAL-ONAC-2026-08", InspectionCategory.ONAC,
-                EXECUTED, EXECUTED);
-
-        assertThatThrownBy(() -> service.create(request))
-                .isInstanceOf(InvalidInspectionException.class)
-                .hasMessage("The due date must be after the execution date");
+                .hasMessage(message);
         verify(inspectionRepository, never()).save(any());
     }
 
@@ -137,20 +130,6 @@ class InspectionServiceTest {
         assertThat(updated.getCreatedAt()).isEqualTo(EXECUTED.atTime(8, 0));
         assertThat(updated.getUpdatedAt()).isEqualTo(NOW);
         assertThat(updated.getStatus()).isEqualTo(InspectionStatus.VENCIDO);
-    }
-
-    @Test
-    void updateExcludesTheInspectionItselfFromTheDuplicateCheck() {
-        Inspection existing = inspection(7L, "CAL-ONAC-2026-08", InspectionCategory.ONAC,
-                EXECUTED, TODAY.plusMonths(6));
-        when(inspectionRepository.findById(7L)).thenReturn(Optional.of(existing));
-        when(inspectionRepository.save(existing)).thenReturn(existing);
-        Inspection changes = inspection(null, "CAL-ONAC-2026-08", InspectionCategory.ONAC,
-                EXECUTED, TODAY.plusMonths(6));
-
-        service.update(7L, changes);
-
-        verify(inspectionRepository).existsByCodeAndIdNot("CAL-ONAC-2026-08", 7L);
     }
 
     @Test

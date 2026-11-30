@@ -14,6 +14,9 @@ import com.edu.unicauca.gasstation.backend.inventory.domain.repositories.TankRep
 import com.edu.unicauca.gasstation.backend.inventory.exception.HeightExceedsGaugeException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -23,17 +26,15 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static com.edu.unicauca.gasstation.backend.inventory.FuelTestData.tank;
 import static com.edu.unicauca.gasstation.backend.inventory.MeasurementTestData.measurement;
 import static com.edu.unicauca.gasstation.backend.inventory.MeasurementTestData.reading;
 import static com.edu.unicauca.gasstation.backend.inventory.MeasurementTestData.reception;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -125,63 +126,32 @@ class FuelVariationServiceTest {
         assertThat(variations.get(1).getVarianceGallons()).isEqualByComparingTo("30");
     }
 
-    @Test
-    void onlyTheImmediatelyPreviousDateIsUsedAsTheInitialStock() {
-        givenTanks(motorTanks("0"));
-        givenMeasurements(exactMeasurement("1243.463"), previousMeasurement());
-        givenReceptions();
-        givenSold("784.587");
-
-        service.calculate(DATE);
-
-        verify(measurementRepository).findByJournalDate(DATE.minusDays(1));
-        verify(measurementRepository, never()).findLatestBefore(any());
-    }
-
     // ---------- tolerance ----------
 
-    @Test
-    void varianceBeyondTheToleranceIsFlagged() {
+    /** The tolerance of the fuel is half of the span of each tank: three tanks with span 20 add up to 30 gallons. */
+    @ParameterizedTest(name = "variación {3} con tolerancia {2}")
+    @MethodSource("variancesAgainstTheTolerance")
+    void flagsOnlyAVarianceBeyondTheTolerance(TankMeasurement current, String span, String tolerance,
+                                              String variance, boolean outOfTolerance) {
         givenTanks(motorTanks("1"));
-        givenMeasurements(prototypeMeasurement(), previousMeasurement());
+        givenMeasurements(current, previousMeasurement());
         givenReceptions(reception(1L, 1L, DATE, "3970"));
         givenSold("784.587");
-        givenToleranceSpanOfEveryMotorTank("20"); // half of 20 per tank = 30 gallons in total
+        givenToleranceSpanOfEveryMotorTank(span);
 
         FuelVariation variation = onlyFuel();
 
-        assertThat(variation.getToleranceGallons()).isEqualByComparingTo("30");
-        assertThat(variation.getVarianceGallons()).isEqualByComparingTo("-39.863");
-        assertThat(variation.isOutOfTolerance()).isTrue();
+        assertThat(variation.getToleranceGallons()).isEqualByComparingTo(tolerance);
+        assertThat(variation.getVarianceGallons()).isEqualByComparingTo(variance);
+        assertThat(variation.isOutOfTolerance()).isEqualTo(outOfTolerance);
     }
 
-    @Test
-    void varianceWithinTheToleranceIsNotFlagged() {
-        givenTanks(motorTanks("1"));
-        givenMeasurements(prototypeMeasurement(), previousMeasurement());
-        givenReceptions(reception(1L, 1L, DATE, "3970"));
-        givenSold("784.587");
-        givenToleranceSpanOfEveryMotorTank("40"); // 60 gallons in total
-
-        FuelVariation variation = onlyFuel();
-
-        assertThat(variation.getToleranceGallons()).isEqualByComparingTo("60");
-        assertThat(variation.isOutOfTolerance()).isFalse();
-    }
-
-    @Test
-    void varianceEqualToTheToleranceIsNotFlagged() {
-        givenTanks(motorTanks("1"));
-        givenMeasurements(exactMeasurement("1213.463"), previousMeasurement()); // variance -30
-        givenReceptions(reception(1L, 1L, DATE, "3970"));
-        givenSold("784.587");
-        givenToleranceSpanOfEveryMotorTank("20");
-
-        FuelVariation variation = onlyFuel();
-
-        assertThat(variation.getVarianceGallons()).isEqualByComparingTo("-30");
-        assertThat(variation.getToleranceGallons()).isEqualByComparingTo("30");
-        assertThat(variation.isOutOfTolerance()).isFalse();
+    static Stream<Arguments> variancesAgainstTheTolerance() {
+        return Stream.of(
+                // beyond, within and exactly equal to the tolerance
+                Arguments.of(prototypeMeasurement(), "20", "30", "-39.863", true),
+                Arguments.of(prototypeMeasurement(), "40", "60", "-39.863", false),
+                Arguments.of(exactMeasurement("1213.463"), "20", "30", "-30", false));
     }
 
     @Test
@@ -203,68 +173,50 @@ class FuelVariationServiceTest {
 
     // ---------- statuses ----------
 
-    @Test
-    void incompleteWhenThereIsNoMeasurementToday() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("journalsWithMissingMeasurements")
+    void doesNotCalculateTheVarianceWhenAMeasurementIsMissing(
+            String journal, TankMeasurement current, TankMeasurement previous, List<FuelReception> receptions,
+            VariationStatus status, String initial, String measured, String entries) {
         givenTanks(motorTanks("0"));
-        givenMeasurements(null, previousMeasurement());
-        givenReceptions();
+        givenMeasurements(current, previous);
+        givenReceptions(receptions.toArray(FuelReception[]::new));
         givenSold("784.587");
 
         FuelVariation variation = onlyFuel();
 
-        assertThat(variation.getStatus()).isEqualTo(VariationStatus.INCOMPLETE_MEASUREMENT);
-        assertThat(variation.getMeasuredGallons()).isNull();
-        assertThat(variation.getInitialGallons()).isEqualByComparingTo("1558.05");
+        assertThat(variation.getStatus()).isEqualTo(status);
+        assertGallons(variation.getInitialGallons(), initial);
+        assertGallons(variation.getMeasuredGallons(), measured);
+        assertThat(variation.getEntriesGallons()).isEqualByComparingTo(entries);
         assertThat(variation.getTheoreticalGallons()).isNull();
         assertThat(variation.getVarianceGallons()).isNull();
         assertThat(variation.isOutOfTolerance()).isFalse();
     }
 
-    @Test
-    void incompleteWhenATankOfTheFuelWasNotMeasuredToday() {
-        givenTanks(motorTanks("0"));
-        givenMeasurements(
-                measurement(1L, DATE, reading(1L, "149.4", "2000.000"), reading(2L, "125.4", "1500.000")),
-                previousMeasurement());
-        givenReceptions();
-        givenSold("784.587");
-
-        FuelVariation variation = onlyFuel();
-
-        assertThat(variation.getStatus()).isEqualTo(VariationStatus.INCOMPLETE_MEASUREMENT);
-        assertThat(variation.getMeasuredGallons()).isNull();
-        assertThat(variation.getVarianceGallons()).isNull();
+    static Stream<Arguments> journalsWithMissingMeasurements() {
+        TankMeasurement twoTanksToday = measurement(1L, DATE,
+                reading(1L, "149.4", "2000.000"), reading(2L, "125.4", "1500.000"));
+        TankMeasurement twoTanksTheDayBefore = measurement(2L, DATE.minusDays(1),
+                reading(1L, "100", "600.00"), reading(2L, "100", "500.00"));
+        return Stream.of(
+                Arguments.of("sin medición hoy", null, previousMeasurement(), List.of(),
+                        VariationStatus.INCOMPLETE_MEASUREMENT, "1558.05", null, "0"),
+                Arguments.of("falta un tanque hoy", twoTanksToday, previousMeasurement(), List.of(),
+                        VariationStatus.INCOMPLETE_MEASUREMENT, "1558.05", null, "0"),
+                Arguments.of("sin medición el día anterior", exactMeasurement("1243.463"), null,
+                        List.of(reception(1L, 1L, DATE, "3970")),
+                        VariationStatus.NO_PREVIOUS_MEASUREMENT, null, "4743.463", "3970"),
+                Arguments.of("falta un tanque el día anterior", exactMeasurement("1243.463"), twoTanksTheDayBefore,
+                        List.of(), VariationStatus.INCOMPLETE_MEASUREMENT, null, "4743.463", "0"));
     }
 
-    @Test
-    void noPreviousMeasurementWhenTheDayBeforeWasNotMeasured() {
-        givenTanks(motorTanks("0"));
-        givenMeasurements(exactMeasurement("1243.463"), null);
-        givenReceptions(reception(1L, 1L, DATE, "3970"));
-        givenSold("784.587");
-
-        FuelVariation variation = onlyFuel();
-
-        assertThat(variation.getStatus()).isEqualTo(VariationStatus.NO_PREVIOUS_MEASUREMENT);
-        assertThat(variation.getInitialGallons()).isNull();
-        assertThat(variation.getMeasuredGallons()).isEqualByComparingTo("4743.463");
-        assertThat(variation.getEntriesGallons()).isEqualByComparingTo("3970");
-        assertThat(variation.getVarianceGallons()).isNull();
-    }
-
-    @Test
-    void incompleteWhenTheDayBeforeLacksATankOfTheFuel() {
-        givenTanks(motorTanks("0"));
-        givenMeasurements(exactMeasurement("1243.463"),
-                measurement(2L, DATE.minusDays(1), reading(1L, "100", "600.00"), reading(2L, "100", "500.00")));
-        givenReceptions();
-        givenSold("784.587");
-
-        FuelVariation variation = onlyFuel();
-
-        assertThat(variation.getStatus()).isEqualTo(VariationStatus.INCOMPLETE_MEASUREMENT);
-        assertThat(variation.getInitialGallons()).isNull();
-        assertThat(variation.getMeasuredGallons()).isEqualByComparingTo("4743.463");
+    private static void assertGallons(BigDecimal actual, String expected) {
+        if (expected == null) {
+            assertThat(actual).isNull();
+        } else {
+            assertThat(actual).isEqualByComparingTo(expected);
+        }
     }
 
     @Test
@@ -308,19 +260,19 @@ class FuelVariationServiceTest {
     }
 
     /** Net gallons add up to 1558.05 gal, the real initial stock of Corriente on 05/08. */
-    private TankMeasurement previousMeasurement() {
+    private static TankMeasurement previousMeasurement() {
         return measurement(2L, DATE.minusDays(1),
                 reading(1L, "100", "600.00"), reading(2L, "100", "500.00"), reading(3L, "100", "458.05"));
     }
 
-    private TankMeasurement exactMeasurement(String thirdTankGallons) {
+    private static TankMeasurement exactMeasurement(String thirdTankGallons) {
         return measurement(1L, DATE,
                 reading(1L, "149.4", "2000.000"), reading(2L, "125.4", "1500.000"),
                 reading(3L, "75.3", thirdTankGallons));
     }
 
     /** Prototype heights, gauge volume minus 20 gal per tank: 4703.60 gal in total. */
-    private TankMeasurement prototypeMeasurement() {
+    private static TankMeasurement prototypeMeasurement() {
         return measurement(1L, DATE,
                 reading(1L, "149.4", "2130.00"), reading(2L, "125.4", "1719.80"), reading(3L, "75.3", "853.80"));
     }

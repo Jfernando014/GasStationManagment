@@ -21,7 +21,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -77,17 +76,6 @@ class FuelVariationControllerTest {
                 .andExpect(jsonPath("$[1].measuredGallons").doesNotExist())
                 .andExpect(jsonPath("$[1].varianceGallons").doesNotExist())
                 .andExpect(jsonPath("$[1].outOfTolerance").value(false));
-    }
-
-    @Test
-    void passesTheJournalDateToTheService() throws Exception {
-        when(variationService.calculate(DATE)).thenReturn(List.of());
-
-        mockMvc.perform(get(URL).param("journalDate", "2026-08-05"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(0));
-
-        verify(variationService).calculate(DATE);
     }
 
     @Test

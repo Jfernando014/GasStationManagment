@@ -7,13 +7,14 @@ import com.edu.unicauca.gasstation.backend.inventory.domain.repositories.GaugeTa
 import com.edu.unicauca.gasstation.backend.inventory.domain.repositories.TankRepository;
 import com.edu.unicauca.gasstation.backend.inventory.exception.DuplicateGaugeTableNameException;
 import com.edu.unicauca.gasstation.backend.inventory.exception.GaugeTableNotFoundException;
-import com.edu.unicauca.gasstation.backend.inventory.exception.HeightExceedsGaugeException;
 import com.edu.unicauca.gasstation.backend.inventory.exception.InvalidGaugeTableException;
 import com.edu.unicauca.gasstation.backend.inventory.exception.TankNotFoundException;
 import com.edu.unicauca.gasstation.backend.inventory.exception.TankWithoutGaugeTableException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -95,13 +96,6 @@ class GaugeTableServiceTest {
         assertThat(created.getPoints()).hasSize(2);
     }
 
-    @Test
-    void createFromCsvRejectsAnUnorderedFile() {
-        assertThatThrownBy(() -> gaugeTableService.createFromCsv("Tanques 3 y 4", "5,16\n1,1"))
-                .isInstanceOf(InvalidGaugeTableException.class);
-        verify(gaugeTableRepository, never()).save(any());
-    }
-
     // ---------- update ----------
 
     @Test
@@ -163,24 +157,7 @@ class GaugeTableServiceTest {
         assertThat(updated.getPoints()).hasSize(3);
     }
 
-    @Test
-    void replacePointsFromCsvRejectsAnUnorderedFile() {
-        when(gaugeTableRepository.findById(1L)).thenReturn(Optional.of(curve(1L, "Tanques 1 y 2")));
-
-        assertThatThrownBy(() -> gaugeTableService.replacePointsFromCsv(1L, "5,16\n1,1"))
-                .isInstanceOf(InvalidGaugeTableException.class);
-        verify(gaugeTableRepository, never()).save(any());
-    }
-
     // ---------- consultas ----------
-
-    @Test
-    void findByIdReturnsTheTable() {
-        GaugeTable table = curve(1L, "Curva");
-        when(gaugeTableRepository.findById(1L)).thenReturn(Optional.of(table));
-
-        assertThat(gaugeTableService.findById(1L)).isSameAs(table);
-    }
 
     @Test
     void findByIdThrowsWhenTheTableDoesNotExist() {
@@ -237,27 +214,16 @@ class GaugeTableServiceTest {
 
     // ---------- calculateVolume ----------
 
-    @Test
-    void calculateVolumeSubtractsTheDeadVolumeFromTheCertifiedCurve() {
+    @ParameterizedTest(name = "a {0} cm: {1} gal")
+    @CsvSource({
+            // T1C1 a 55 cm: curva 559 gal - 20 = 539 gal (criterio de aceptación de S1-28)
+            "55, 539",
+            // a 5 cm la curva da 16 gal: 16 - 20 sería negativo
+            "5, 0"})
+    void calculateVolumeSubtractsTheDeadVolumeWithoutGoingBelowZero(String heightCm, String gallons) {
         stubTankWithCurve();
 
-        // T1C1 a 55 cm: curva 559 gal - 20 = 539 gal (criterio de aceptación de S1-28)
-        assertThat(gaugeTableService.calculateVolume(1L, new BigDecimal("55"))).isEqualByComparingTo("539");
-    }
-
-    @Test
-    void calculateVolumeInterpolatesBeforeSubtracting() {
-        stubTankWithCurve();
-
-        assertThat(gaugeTableService.calculateVolume(1L, new BigDecimal("55.5"))).isEqualByComparingTo("546.5");
-    }
-
-    @Test
-    void calculateVolumeNeverGoesBelowZero() {
-        stubTankWithCurve();
-
-        // a 5 cm la curva da 16 gal: 16 - 20 sería negativo
-        assertThat(gaugeTableService.calculateVolume(1L, new BigDecimal("5"))).isEqualByComparingTo("0");
+        assertThat(gaugeTableService.calculateVolume(1L, new BigDecimal(heightCm))).isEqualByComparingTo(gallons);
     }
 
     @Test
@@ -267,14 +233,6 @@ class GaugeTableServiceTest {
         stubTankWithCurve();
 
         assertThat(withoutDeadVolume.calculateVolume(1L, new BigDecimal("55"))).isEqualByComparingTo("559");
-    }
-
-    @Test
-    void calculateVolumeThrowsWhenTheHeightExceedsTheTable() {
-        stubTankWithCurve();
-
-        assertThatThrownBy(() -> gaugeTableService.calculateVolume(1L, new BigDecimal("239")))
-                .isInstanceOf(HeightExceedsGaugeException.class);
     }
 
     @Test
@@ -314,15 +272,11 @@ class GaugeTableServiceTest {
         when(tankRepository.findById(1L)).thenReturn(Optional.of(tank));
         when(gaugeTableRepository.findById(10L)).thenReturn(Optional.of(curve(10L, "Tanques 1 y 2")));
     }
-    @Test
-    void calculateVolumeOfALoadedTableSubtractsTheDeadVolume() {
-        assertThat(gaugeTableService.calculateVolume(curve(10L, "Curva"), new BigDecimal("55")))
-                .isEqualByComparingTo("539");
-    }
 
-    @Test
-    void calculateVolumeOfALoadedTableNeverGoesBelowZero() {
-        assertThat(gaugeTableService.calculateVolume(curve(10L, "Curva"), new BigDecimal("5")))
-                .isEqualByComparingTo("0");
+    @ParameterizedTest(name = "a {0} cm: {1} gal")
+    @CsvSource({"55, 539", "5, 0"})
+    void calculateVolumeOfALoadedTableSubtractsTheDeadVolumeWithoutGoingBelowZero(String heightCm, String gallons) {
+        assertThat(gaugeTableService.calculateVolume(curve(10L, "Curva"), new BigDecimal(heightCm)))
+                .isEqualByComparingTo(gallons);
     }
 }

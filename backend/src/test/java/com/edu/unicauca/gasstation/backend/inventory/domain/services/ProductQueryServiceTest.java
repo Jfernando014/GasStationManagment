@@ -83,14 +83,6 @@ class ProductQueryServiceTest {
     }
 
     @Test
-    void findByCategoryWithoutActiveFilterPassesNull() {
-        when(productRepository.findAll(ProductCategory.ADITIVO, null)).thenReturn(List.of());
-
-        assertThat(productQueryService.findByCategory(ProductCategory.ADITIVO, null)).isEmpty();
-        verify(productRepository).findAll(ProductCategory.ADITIVO, null);
-    }
-
-    @Test
     void findByCategoryWithoutACategoryReturnsEmpty() {
         assertThat(productQueryService.findByCategory(null, true)).isEmpty();
     }

@@ -14,7 +14,12 @@ import com.edu.unicauca.gasstation.backend.inventory.exception.TankNotFoundExcep
 import com.edu.unicauca.gasstation.backend.inventory.exception.TankWithoutGaugeTableException;
 import com.edu.unicauca.gasstation.backend.inventory.infrastructure.mappers.GaugeTableMapperImpl;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -22,15 +27,20 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.ResultMatcher;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -103,29 +113,27 @@ class GaugeTableControllerTest {
                 .andExpect(jsonPath("$.tanks[0].code").value("T1C1"));
     }
 
-    @Test
-    void createRejectsABlankName() throws Exception {
+    @ParameterizedTest
+    @MethodSource("requestsRejectedByTheDto")
+    void createRejectsAnInvalidRequest(Consumer<GaugeTableRequest> change, String field, String message)
+            throws Exception {
         GaugeTableRequest request = validRequest();
-        request.setName(" ");
+        change.accept(request);
 
         postTable(request)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Invalid data"))
-                .andExpect(jsonPath("$.fields[0].field").value("name"))
-                .andExpect(jsonPath("$.fields[0].message").value(GaugeTableRequest.NAME_REQUIRED));
+                .andExpect(jsonPath("$.fields[0].field").value(field))
+                .andExpect(jsonPath("$.fields[0].message").value(message));
         verifyNoInteractions(gaugeTableService);
     }
 
-    @Test
-    void createRejectsMissingPoints() throws Exception {
-        GaugeTableRequest request = validRequest();
-        request.setPoints(null);
-
-        postTable(request)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("points"))
-                .andExpect(jsonPath("$.fields[0].message").value(GaugeTableRequest.POINTS_REQUIRED));
-        verifyNoInteractions(gaugeTableService);
+    static Stream<Arguments> requestsRejectedByTheDto() {
+        Consumer<GaugeTableRequest> blankName = request -> request.setName(" ");
+        Consumer<GaugeTableRequest> noPoints = request -> request.setPoints(null);
+        return Stream.of(
+                Arguments.of(Named.of("nombre en blanco", blankName), "name", GaugeTableRequest.NAME_REQUIRED),
+                Arguments.of(Named.of("sin puntos", noPoints), "points", GaugeTableRequest.POINTS_REQUIRED));
     }
 
     @Test
@@ -243,19 +251,18 @@ class GaugeTableControllerTest {
                 .andExpect(jsonPath("$.id").value(1));
     }
 
-    @Test
-    void updateReturnsNotFoundWhenTheTableDoesNotExist() throws Exception {
-        when(gaugeTableService.update(eq(99L), any(GaugeTable.class))).thenThrow(new GaugeTableNotFoundException(99L));
+    @ParameterizedTest
+    @MethodSource("updateFailures")
+    void updateReturnsTheStatusOfTheServiceError(RuntimeException failure, HttpStatus expected) throws Exception {
+        when(gaugeTableService.update(eq(1L), any(GaugeTable.class))).thenThrow(failure);
 
-        putTable(99L, validRequest()).andExpect(status().isNotFound());
+        putTable(1L, validRequest()).andExpect(status().is(expected.value()));
     }
 
-    @Test
-    void updateReturnsConflictWhenAnotherTableUsesTheName() throws Exception {
-        when(gaugeTableService.update(eq(1L), any(GaugeTable.class)))
-                .thenThrow(new DuplicateGaugeTableNameException("Tanques 1 y 2"));
-
-        putTable(1L, validRequest()).andExpect(status().isConflict());
+    static Stream<Arguments> updateFailures() {
+        return Stream.of(
+                Arguments.of(new GaugeTableNotFoundException(1L), HttpStatus.NOT_FOUND),
+                Arguments.of(new DuplicateGaugeTableNameException("Tanques 1 y 2"), HttpStatus.CONFLICT));
     }
 
     @Test
@@ -318,83 +325,62 @@ class GaugeTableControllerTest {
 
     // ---------- GET /tanks/{tankId}/volume ----------
 
-    @Test
-    void volumeReturnsTheCalculatedGallons() throws Exception {
-        when(gaugeTableService.calculateVolume(1L, new BigDecimal("55"))).thenReturn(new BigDecimal("539.00"));
+    @ParameterizedTest(name = "a {0} cm: {1} gal")
+    @CsvSource({"55, 539.00", "55.5, 546.50"})
+    void volumeReturnsTheCalculatedGallons(String heightCm, String gallons) throws Exception {
+        when(gaugeTableService.calculateVolume(1L, new BigDecimal(heightCm))).thenReturn(new BigDecimal(gallons));
 
-        mockMvc.perform(get(BASE_URL + "/tanks/1/volume").param("heightCm", "55"))
+        mockMvc.perform(get(BASE_URL + "/tanks/1/volume").param("heightCm", heightCm))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tankId").value(1))
-                .andExpect(jsonPath("$.heightCm").value(55))
-                .andExpect(jsonPath("$.volumeGallons").value(539.0));
+                .andExpect(jsonPath("$.heightCm").value(Double.parseDouble(heightCm)))
+                .andExpect(jsonPath("$.volumeGallons").value(Double.parseDouble(gallons)));
     }
 
-    @Test
-    void volumeAcceptsAHeightWithOneDecimal() throws Exception {
-        when(gaugeTableService.calculateVolume(1L, new BigDecimal("55.5"))).thenReturn(new BigDecimal("546.50"));
+    @ParameterizedTest(name = "heightCm={0}")
+    @MethodSource("invalidHeights")
+    void volumeRejectsAnInvalidHeight(String heightCm, String message, ResultMatcher fieldErrors) throws Exception {
+        MockHttpServletRequestBuilder request = get(BASE_URL + "/tanks/1/volume");
+        if (heightCm != null) {
+            request.param("heightCm", heightCm);
+        }
 
-        mockMvc.perform(get(BASE_URL + "/tanks/1/volume").param("heightCm", "55.5"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.volumeGallons").value(546.5));
-    }
-
-    @Test
-    void volumeRejectsANegativeHeight() throws Exception {
-        mockMvc.perform(get(BASE_URL + "/tanks/1/volume").param("heightCm", "-1"))
+        mockMvc.perform(request)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Invalid data"))
-                .andExpect(jsonPath("$.message").value("One or more parameters failed validation"))
-                .andExpect(jsonPath("$.fields[0].field").value("heightCm"))
-                .andExpect(jsonPath("$.fields[0].message").value("The height cannot be negative"));
+                .andExpect(jsonPath("$.message").value(message))
+                .andExpect(fieldErrors);
         verifyNoInteractions(gaugeTableService);
     }
 
-    @Test
-    void volumeRejectsAMissingHeight() throws Exception {
-        mockMvc.perform(get(BASE_URL + "/tanks/1/volume"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Invalid data"))
-                .andExpect(jsonPath("$.message").value("The required parameter is missing 'heightCm'"));
-        verifyNoInteractions(gaugeTableService);
+    static Stream<Arguments> invalidHeights() {
+        ResultMatcher noFields = jsonPath("$.fields").doesNotExist();
+        return Stream.of(
+                Arguments.of("-1", "One or more parameters failed validation", ResultMatcher.matchAll(
+                        jsonPath("$.fields[0].field").value("heightCm"),
+                        jsonPath("$.fields[0].message").value("The height cannot be negative"))),
+                Arguments.of(null, "The required parameter is missing 'heightCm'", noFields),
+                Arguments.of("abc", "The value of parameter 'heightCm' is invalid", noFields));
     }
 
-    @Test
-    void volumeRejectsANonNumericHeight() throws Exception {
-        mockMvc.perform(get(BASE_URL + "/tanks/1/volume").param("heightCm", "abc"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("The value of parameter 'heightCm' is invalid"));
-        verifyNoInteractions(gaugeTableService);
-    }
-
-    @Test
-    void volumeReturnsBadRequestWhenTheHeightExceedsTheTable() throws Exception {
-        when(gaugeTableService.calculateVolume(1L, new BigDecimal("300")))
-                .thenThrow(new HeightExceedsGaugeException(new BigDecimal("238")));
-
-        mockMvc.perform(get(BASE_URL + "/tanks/1/volume").param("heightCm", "300"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Invalid data"))
-                .andExpect(jsonPath("$.message").value(new HeightExceedsGaugeException(new BigDecimal("238")).getMessage()));
-    }
-
-    @Test
-    void volumeReturnsNotFoundWhenTheTankDoesNotExist() throws Exception {
-        when(gaugeTableService.calculateVolume(99L, new BigDecimal("55"))).thenThrow(new TankNotFoundException(99L));
-
-        mockMvc.perform(get(BASE_URL + "/tanks/99/volume").param("heightCm", "55"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error").value("Not found"));
-    }
-
-    @Test
-    void volumeReturnsConflictWhenTheTankHasNoGaugeTable() throws Exception {
-        when(gaugeTableService.calculateVolume(1L, new BigDecimal("55")))
-                .thenThrow(new TankWithoutGaugeTableException(1L));
+    @ParameterizedTest
+    @MethodSource("volumeFailures")
+    void volumeReturnsTheStatusAndMessageOfTheServiceError(RuntimeException failure, HttpStatus expected,
+                                                           String error) throws Exception {
+        when(gaugeTableService.calculateVolume(1L, new BigDecimal("55"))).thenThrow(failure);
 
         mockMvc.perform(get(BASE_URL + "/tanks/1/volume").param("heightCm", "55"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error").value("Conflict"))
-                .andExpect(jsonPath("$.message").value(new TankWithoutGaugeTableException(1L).getMessage()));
+                .andExpect(status().is(expected.value()))
+                .andExpect(jsonPath("$.error").value(error))
+                .andExpect(jsonPath("$.message").value(failure.getMessage()));
+    }
+
+    static Stream<Arguments> volumeFailures() {
+        return Stream.of(
+                Arguments.of(new HeightExceedsGaugeException(new BigDecimal("238")), HttpStatus.BAD_REQUEST,
+                        "Invalid data"),
+                Arguments.of(new TankNotFoundException(1L), HttpStatus.NOT_FOUND, "Not found"),
+                Arguments.of(new TankWithoutGaugeTableException(1L), HttpStatus.CONFLICT, "Conflict"));
     }
 
     // ---------- DELETE /gauge-tables/{id} ----------
