@@ -1,20 +1,12 @@
 package com.edu.unicauca.gasstation.backend.inventory.infrastructure.persistence.adapters;
 
 import com.edu.unicauca.gasstation.backend.inventory.domain.models.AutonomyThreshold;
-import com.edu.unicauca.gasstation.backend.inventory.infrastructure.persistence.mappers.AutonomyThresholdPersistenceMapper;
+import com.edu.unicauca.gasstation.backend.testsupport.MigratedSchemaJpaTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.test.context.TestPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -23,19 +15,10 @@ import java.time.LocalDateTime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@TestPropertySource(properties = "server.port=0")
-@Import({AutonomyThresholdRepositoryAdapter.class, AutonomyThresholdPersistenceMapper.class})
-@Testcontainers
-class AutonomyThresholdRepositoryAdapterTest {
+class AutonomyThresholdRepositoryAdapterTest extends MigratedSchemaJpaTestBase {
 
     private static final LocalDate AUG_1 = LocalDate.of(2026, 8, 1);
     private static final LocalDate SEP_1 = LocalDate.of(2026, 9, 1);
-
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
 
     @Autowired
     private AutonomyThresholdRepositoryAdapter adapter;

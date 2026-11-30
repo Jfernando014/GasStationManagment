@@ -4,19 +4,11 @@ import com.edu.unicauca.gasstation.backend.inventory.domain.models.AlertStatus;
 import com.edu.unicauca.gasstation.backend.inventory.domain.models.AlertType;
 import com.edu.unicauca.gasstation.backend.inventory.domain.models.AutonomyLevel;
 import com.edu.unicauca.gasstation.backend.inventory.domain.models.InventoryAlert;
-import com.edu.unicauca.gasstation.backend.inventory.infrastructure.persistence.mappers.InventoryAlertPersistenceMapper;
+import com.edu.unicauca.gasstation.backend.testsupport.MigratedSchemaJpaTestBase;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.test.context.TestPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -30,20 +22,11 @@ import static com.edu.unicauca.gasstation.backend.inventory.FuelType.MOTOR;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@TestPropertySource(properties = "server.port=0")
-@Import({InventoryAlertRepositoryAdapter.class, InventoryAlertPersistenceMapper.class})
-@Testcontainers
-class InventoryAlertRepositoryAdapterTest {
+class InventoryAlertRepositoryAdapterTest extends MigratedSchemaJpaTestBase {
 
     private static final LocalDate AUG_1 = LocalDate.of(2026, 8, 1);
     private static final LocalDate AUG_3 = LocalDate.of(2026, 8, 3);
     private static final LocalDate AUG_5 = LocalDate.of(2026, 8, 5);
-
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
 
     @Autowired
     private InventoryAlertRepositoryAdapter adapter;

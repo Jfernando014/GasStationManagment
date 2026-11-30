@@ -3,20 +3,11 @@ package com.edu.unicauca.gasstation.backend.inventory.infrastructure.persistence
 import com.edu.unicauca.gasstation.backend.inventory.TankTestData;
 import com.edu.unicauca.gasstation.backend.inventory.domain.models.FuelReception;
 import com.edu.unicauca.gasstation.backend.inventory.domain.models.Tank;
-import com.edu.unicauca.gasstation.backend.inventory.infrastructure.persistence.mappers.FuelReceptionPersistenceMapper;
-import com.edu.unicauca.gasstation.backend.inventory.infrastructure.persistence.mappers.TankPersistenceMapper;
+import com.edu.unicauca.gasstation.backend.testsupport.HibernateSchemaJpaTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.TestPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -24,22 +15,12 @@ import java.time.LocalDateTime;
 import static com.edu.unicauca.gasstation.backend.inventory.MeasurementTestData.reception;
 import static org.assertj.core.api.Assertions.assertThat;
 
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@TestPropertySource(properties = {"server.port=0", "spring.jpa.hibernate.ddl-auto=create-drop"})
-@Import({FuelReceptionRepositoryAdapter.class, FuelReceptionPersistenceMapper.class,
-        TankRepositoryAdapter.class, TankPersistenceMapper.class})
-@Testcontainers
-class FuelReceptionRepositoryAdapterTest {
+class FuelReceptionRepositoryAdapterTest extends HibernateSchemaJpaTestBase {
 
     private static final LocalDate AUG_1 = LocalDate.of(2026, 8, 1);
     private static final LocalDate AUG_5 = LocalDate.of(2026, 8, 5);
     private static final LocalDate AUG_6 = LocalDate.of(2026, 8, 6);
     private static final LocalDate AUG_10 = LocalDate.of(2026, 8, 10);
-
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
 
     @Autowired
     private FuelReceptionRepositoryAdapter adapter;

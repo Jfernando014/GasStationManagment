@@ -2,19 +2,11 @@ package com.edu.unicauca.gasstation.backend.inventory.infrastructure.persistence
 
 import com.edu.unicauca.gasstation.backend.inventory.domain.models.GaugePoint;
 import com.edu.unicauca.gasstation.backend.inventory.domain.models.GaugeTable;
-import com.edu.unicauca.gasstation.backend.inventory.infrastructure.persistence.mappers.GaugeTablePersistenceMapper;
+import com.edu.unicauca.gasstation.backend.testsupport.HibernateSchemaJpaTestBase;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.test.context.TestPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -25,16 +17,7 @@ import static com.edu.unicauca.gasstation.backend.inventory.GaugeTestData.table;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@TestPropertySource(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
-@Import({GaugeTableRepositoryAdapter.class, GaugeTablePersistenceMapper.class})
-@Testcontainers
-class GaugeTableRepositoryAdapterTest {
-
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+class GaugeTableRepositoryAdapterTest extends HibernateSchemaJpaTestBase {
 
     @Autowired
     private GaugeTableRepositoryAdapter adapter;

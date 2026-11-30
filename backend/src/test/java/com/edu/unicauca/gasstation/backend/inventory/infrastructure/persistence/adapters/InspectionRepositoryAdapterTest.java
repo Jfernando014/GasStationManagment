@@ -2,20 +2,12 @@ package com.edu.unicauca.gasstation.backend.inventory.infrastructure.persistence
 
 import com.edu.unicauca.gasstation.backend.inventory.InspectionCategory;
 import com.edu.unicauca.gasstation.backend.inventory.domain.models.Inspection;
-import com.edu.unicauca.gasstation.backend.inventory.infrastructure.persistence.mappers.InspectionPersistenceMapper;
+import com.edu.unicauca.gasstation.backend.testsupport.HibernateSchemaJpaTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.test.context.TestPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.LocalDate;
 
@@ -23,12 +15,7 @@ import static com.edu.unicauca.gasstation.backend.inventory.InspectionTestData.i
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@TestPropertySource(properties = {"server.port=0", "spring.jpa.hibernate.ddl-auto=create-drop"})
-@Import({InspectionRepositoryAdapter.class, InspectionPersistenceMapper.class})
-@Testcontainers
-class InspectionRepositoryAdapterTest {
+class InspectionRepositoryAdapterTest extends HibernateSchemaJpaTestBase {
 
     private static final LocalDate FEB_18 = LocalDate.of(2026, 2, 18);
     private static final LocalDate MAR_15 = LocalDate.of(2026, 3, 15);
@@ -38,10 +25,6 @@ class InspectionRepositoryAdapterTest {
     private static final LocalDate OCT_10 = LocalDate.of(2026, 10, 10);
     private static final LocalDate FEB_18_2027 = LocalDate.of(2027, 2, 18);
     private static final LocalDate MAY_12_2027 = LocalDate.of(2027, 5, 12);
-
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
 
     @Autowired
     private InspectionRepositoryAdapter adapter;
