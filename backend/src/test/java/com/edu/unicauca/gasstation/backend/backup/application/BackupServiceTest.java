@@ -28,6 +28,8 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -100,23 +102,14 @@ class BackupServiceTest {
         Files.deleteIfExists(objFile.path());
     }
 
-    @Test
-    void importBackupRequiresTheConfirmationPhrase() {
-        assertThatThrownBy(() -> atrService.importBackup(InputStream.nullInputStream(), 10L,
-                "backup.dump", "NO", "admin", "127.0.0.1"))
+    @ParameterizedTest(name = "{2}")
+    @CsvSource({"10, NO, CONFIRMATION_REQUIRED", "2048, RESTAURAR, FILE_TOO_LARGE"})
+    void importBackupRejectsTheRequestBeforeRestoring(long size, String phrase, BackupException.Reason reason) {
+        assertThatThrownBy(() -> atrService.importBackup(InputStream.nullInputStream(), size,
+                "backup.dump", phrase, "admin", "127.0.0.1"))
                 .isInstanceOf(BackupException.class)
                 .extracting(prmException -> ((BackupException) prmException).getReason())
-                .isEqualTo(BackupException.Reason.CONFIRMATION_REQUIRED);
-        verify(atrExecutor, never()).restore(any());
-    }
-
-    @Test
-    void importBackupRejectsAFileLargerThanTheLimit() {
-        assertThatThrownBy(() -> atrService.importBackup(InputStream.nullInputStream(), 2_048L,
-                "backup.dump", "RESTAURAR", "admin", "127.0.0.1"))
-                .isInstanceOf(BackupException.class)
-                .extracting(prmException -> ((BackupException) prmException).getReason())
-                .isEqualTo(BackupException.Reason.FILE_TOO_LARGE);
+                .isEqualTo(reason);
         verify(atrExecutor, never()).restore(any());
     }
 
