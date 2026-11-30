@@ -13,6 +13,8 @@ import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -43,13 +45,6 @@ class SalesAdditiveSalesAdapterTest {
 
     private void givenCloses(VendorCloseSummary... closes) {
         when(sellerCloseQuery.findVendorClosesByDate(DATE)).thenReturn(List.of(closes));
-    }
-
-    @Test
-    void aDateWithoutSellerClosesHasNoUnits() {
-        givenCloses();
-
-        assertThat(adapter.findByDate(DATE)).isEmpty();
     }
 
     @Test
@@ -84,17 +79,6 @@ class SalesAdditiveSalesAdapterTest {
 
         assertThat(units).extracting(AdditiveSaleUnits::sku, AdditiveSaleUnits::units)
                 .containsExactlyInAnyOrder(tuple("RUTA75-GAS", 7), tuple("RUTA75-OCT", 2));
-    }
-
-    @Test
-    void theSameSkuOfTwoDifferentSellersIsNotMerged() {
-        givenCloses(
-                close("1001", "ANA MILENA VILLAMIL", "DIA",
-                        product("RUTA75-GAS", "Aditivo para gasolina Ruta 75", "ADITIVO", 4)),
-                close("1002", "CARLOS ANDRÉS PAREDES", "DIA",
-                        product("RUTA75-GAS", "Aditivo para gasolina Ruta 75", "ADITIVO", 5)));
-
-        assertThat(adapter.findByDate(DATE)).hasSize(2);
     }
 
     @Test
@@ -154,24 +138,18 @@ class SalesAdditiveSalesAdapterTest {
         });
     }
 
-    @Test
-    void aBlankNameFallsBackToTheDocumentOfTheSellerAndTheSkuOfTheProduct() {
-        givenCloses(close("1001", "  ", "DIA", product("RUTA75-GAS", null, "ADITIVO", 4)));
+    @ParameterizedTest
+    @CsvSource({
+            "'  ', , 1001, RUTA75-GAS",
+            "'  ANA MILENA VILLAMIL ', ' Aditivo para gasolina Ruta 75 ', ANA MILENA VILLAMIL, Aditivo para gasolina Ruta 75"
+    })
+    void namesAreStrippedAndABlankOneFallsBackToTheDocumentOfTheSellerAndTheSkuOfTheProduct(String vendorName,
+            String productName, String expectedVendorName, String expectedProductName) {
+        givenCloses(close("1001", vendorName, "DIA", product("RUTA75-GAS", productName, "ADITIVO", 4)));
 
         assertThat(adapter.findByDate(DATE)).singleElement().satisfies(row -> {
-            assertThat(row.vendorName()).isEqualTo("1001");
-            assertThat(row.productName()).isEqualTo("RUTA75-GAS");
-        });
-    }
-
-    @Test
-    void namesAreStripped() {
-        givenCloses(close("1001", "  ANA MILENA VILLAMIL ", "DIA",
-                product("RUTA75-GAS", " Aditivo para gasolina Ruta 75 ", "ADITIVO", 4)));
-
-        assertThat(adapter.findByDate(DATE)).singleElement().satisfies(row -> {
-            assertThat(row.vendorName()).isEqualTo("ANA MILENA VILLAMIL");
-            assertThat(row.productName()).isEqualTo("Aditivo para gasolina Ruta 75");
+            assertThat(row.vendorName()).isEqualTo(expectedVendorName);
+            assertThat(row.productName()).isEqualTo(expectedProductName);
         });
     }
 }

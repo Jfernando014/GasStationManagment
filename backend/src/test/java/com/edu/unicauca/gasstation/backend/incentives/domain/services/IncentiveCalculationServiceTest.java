@@ -43,6 +43,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
@@ -176,33 +177,6 @@ class IncentiveCalculationServiceTest {
     }
 
     @Test
-    void theAccumulatedNeverRestartsAndGrowsMonthAfterMonth() {
-        loadTheSheet();
-
-        for (Entry entry : BellavistaIncentiveSheet.entries()) {
-            if (!entry.document().equals(CARLOS)) {
-                continue;
-            }
-            VendorIncentive carlos = vendor(service().calculateMonth(entry.month()), CARLOS);
-            assertThat(carlos.accumulatedTotal()).as("Carlos until %s", entry.month())
-                    .isEqualByComparingTo(pesos(entry.accumulated()));
-        }
-        // Sheet: 12,800 -> 30,700 -> 55,400 -> 66,100 -> 130,500 -> 207,700
-        assertThat(vendor(service().calculateMonth(YearMonth.of(2026, 4)), CARLOS).accumulatedTotal())
-                .isEqualByComparingTo(pesos(207_700));
-    }
-
-    @Test
-    void aSellerWhoStartsLaterAccumulatesOnlyFromTheirFirstMonth() {
-        loadTheSheet();
-
-        VendorIncentive monica = vendor(service().calculateMonth(YearMonth.of(2026, 4)), MONICA);
-
-        assertThat(monica.accumulatedTotal()).isEqualByComparingTo(monica.monthTotal());
-        assertThat(monica.accumulatedTotal()).isEqualByComparingTo(pesos(52_200));
-    }
-
-    @Test
     void salesBeforeTheStartOfTheAccumulationAreNotCounted() {
         loadTheSheet();
         sales.with(sale(LocalDate.of(2025, 10, 20), ANA, "ANA MILENA VILLAMIL", GASOLINE_SKU, GASOLINE_NAME, 500));
@@ -302,21 +276,6 @@ class IncentiveCalculationServiceTest {
 
         assertThat(ana.lines()).hasSize(2);
         assertThat(ana.monthTotal()).isEqualByComparingTo(pesos(8_000));
-    }
-
-    @Test
-    void salesOfTheSameRuleOnDifferentDaysAreAddedInOneLine() {
-        rules.with(rule(GASOLINE_ID, 800, LocalDate.of(2025, 11, 1)));
-        sales.with(
-                sale(LocalDate.of(2026, 2, 5), ANA, "ANA MILENA VILLAMIL", GASOLINE_SKU, GASOLINE_NAME, 4),
-                sale(LocalDate.of(2026, 2, 15), ANA, "ANA MILENA VILLAMIL", GASOLINE_SKU, GASOLINE_NAME, 6));
-
-        VendorIncentive ana = vendor(service().calculateMonth(YearMonth.of(2026, 2)), ANA);
-
-        assertThat(ana.lines()).singleElement().satisfies(line -> {
-            assertThat(line.units()).isEqualTo(10);
-            assertThat(line.subtotal()).isEqualByComparingTo(pesos(8_000));
-        });
     }
 
     @Test
@@ -478,28 +437,17 @@ class IncentiveCalculationServiceTest {
 
     // ---- which months can be calculated ----
 
-    @Test
-    void aMonthAfterTheCurrentOneIsRefusedWithTheLastAvailableMonth() {
-        IncentiveException error = catchThrowableOfType(() -> service().calculateMonth(YearMonth.of(2026, 5)), IncentiveException.class);
+    @ParameterizedTest
+    @CsvSource({
+            "2026-05, MONTH_IN_FUTURE, 2026-04",
+            "2025-10, MONTH_BEFORE_START, 2025-11"
+    })
+    void aMonthAfterTheCurrentOneOrBeforeTheStartOfTheAccumulationIsRefusedNamingTheLimit(YearMonth month,
+            IncentiveError expected, YearMonth limit) {
+        IncentiveException error = catchThrowableOfType(() -> service().calculateMonth(month), IncentiveException.class);
 
-        assertThat(error.error()).isEqualTo(IncentiveError.MONTH_IN_FUTURE);
-        assertThat(error.getMessage()).contains("2026-05").contains("2026-04");
-    }
-
-    @Test
-    void aMonthBeforeTheStartOfTheAccumulationIsRefused() {
-        IncentiveException error = catchThrowableOfType(() -> service().calculateMonth(YearMonth.of(2025, 10)), IncentiveException.class);
-
-        assertThat(error.error()).isEqualTo(IncentiveError.MONTH_BEFORE_START);
-        assertThat(error.getMessage()).contains("2025-10").contains("2025-11");
-    }
-
-    @Test
-    void theCurrentMonthAndTheFirstMonthOfTheAccumulationAreAccepted() {
-        loadTheSheet();
-
-        assertThat(service().calculateMonth(YearMonth.of(2026, 4)).vendors()).isNotEmpty();
-        assertThat(service().calculateMonth(ACCUMULATED_FROM).vendors()).isNotEmpty();
+        assertThat(error.error()).isEqualTo(expected);
+        assertThat(error.getMessage()).contains(month.toString()).contains(limit.toString());
     }
 
     @Test

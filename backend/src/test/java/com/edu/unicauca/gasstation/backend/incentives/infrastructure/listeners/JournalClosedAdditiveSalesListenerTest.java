@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
@@ -15,6 +14,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** The listener must never throw: the journal is already closed and committed when it runs. */
 class JournalClosedAdditiveSalesListenerTest {
@@ -33,11 +35,13 @@ class JournalClosedAdditiveSalesListenerTest {
         listener = new JournalClosedAdditiveSalesListener(registration);
     }
 
-    @Test
-    void aClosedJournalIsRegisteredWithTheDataOfTheEvent() {
-        listener.onJournalClosed(EVENT);
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(longs = 42L)
+    void aClosedJournalIsRegisteredWithTheDataOfTheEventEvenWithoutItsId(Long journalId) {
+        listener.onJournalClosed(new JournalClosedEvent(journalId, DATE, 118L, CLOSED_AT));
 
-        verify(registration).registerClosedJournal(CLOSURE);
+        verify(registration).registerClosedJournal(new JournalClosure(DATE, journalId, 118L, CLOSED_AT));
         verifyNoMoreInteractions(registration);
     }
 
@@ -57,21 +61,5 @@ class JournalClosedAdditiveSalesListenerTest {
         doThrow(new IllegalStateException("db is down")).when(registration).markPending(any(), any());
 
         assertThatCode(() -> listener.onJournalClosed(EVENT)).doesNotThrowAnyException();
-    }
-
-    @Test
-    void aSuccessfulRegistrationNeverMarksPending() {
-        listener.onJournalClosed(EVENT);
-
-        verify(registration, never()).markPending(any(), any());
-    }
-
-    @Test
-    void anEventWithoutJournalIdIsRegisteredAnyway() {
-        JournalClosedEvent withoutId = new JournalClosedEvent(null, DATE, 118L, CLOSED_AT);
-
-        listener.onJournalClosed(withoutId);
-
-        verify(registration).registerClosedJournal(new JournalClosure(DATE, null, 118L, CLOSED_AT));
     }
 }

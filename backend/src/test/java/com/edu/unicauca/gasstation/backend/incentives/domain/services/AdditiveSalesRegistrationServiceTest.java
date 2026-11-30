@@ -9,6 +9,7 @@ import static com.edu.unicauca.gasstation.backend.incentives.IncentiveTestData.s
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -30,8 +31,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Storing the additive units of a closed journal and the state of the date. The transactions (a new one for each
@@ -175,27 +180,22 @@ class AdditiveSalesRegistrationServiceTest {
         assertThat(failed.updatedAt()).isEqualTo(Instant.parse("2026-04-19T10:00:00Z"));
     }
 
-    @Test
-    void aFailureWithoutMessageIsRecordedWithTheNameOfTheException() {
-        JournalSync result = service.markPending(CLOSING, new NullPointerException());
-
-        assertThat(result.lastError()).isEqualTo("NullPointerException");
+    static Stream<Arguments> failuresAndTheReasonRecorded() {
+        // incentive_journal_sync.last_error is VARCHAR(500)
+        return Stream.of(
+                arguments(new NullPointerException(), "NullPointerException"),
+                arguments(new IllegalStateException("   "), "IllegalStateException"),
+                arguments(new IllegalStateException("  con espacios  "), "con espacios"),
+                arguments(new IllegalStateException("z".repeat(900)), "z".repeat(500 - "...".length()) + "..."));
     }
 
-    @Test
-    void aBlankMessageIsTreatedAsNoMessage() {
-        JournalSync result = service.markPending(CLOSING, new IllegalStateException("   "));
+    @ParameterizedTest
+    @MethodSource("failuresAndTheReasonRecorded")
+    void theReasonRecordedIsTheStrippedMessageCutTo500CharactersOrTheNameOfTheException(RuntimeException cause,
+            String expected) {
+        JournalSync result = service.markPending(CLOSING, cause);
 
-        assertThat(result.lastError()).isEqualTo("IllegalStateException");
-    }
-
-    @Test
-    void theMessageIsStrippedAndALongOneIsCutTo500Characters() {
-        JournalSync stripped = service.markPending(CLOSING, new IllegalStateException("  con espacios  "));
-        JournalSync cut = service.markPending(CLOSING, new IllegalStateException("z".repeat(900)));
-
-        assertThat(stripped.lastError()).isEqualTo("con espacios");
-        assertThat(cut.lastError()).hasSize(500).endsWith("...");
+        assertThat(result.lastError()).isEqualTo(expected);
     }
 
     // ---- reprocessing ----

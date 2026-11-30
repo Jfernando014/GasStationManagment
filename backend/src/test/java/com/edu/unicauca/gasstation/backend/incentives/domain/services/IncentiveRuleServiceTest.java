@@ -10,6 +10,7 @@ import static com.edu.unicauca.gasstation.backend.incentives.IncentiveTestData.r
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -32,9 +33,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** Creation, listing and history of the incentive rules, and the rule of the last closed journal. */
@@ -69,46 +75,32 @@ class IncentiveRuleServiceTest {
 
     // ---- the validity must be after the last closed journal ----
 
-    @Test
-    void aValidityBeforeTheLastClosedJournalIsRefusedAndNothingIsStored() {
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-02-01", "2026-02-10"})
+    void aValidityNotAfterTheLastClosedJournalIsRefusedAndNothingIsStored(LocalDate validFrom) {
         lastClosed = Optional.of(LocalDate.of(2026, 2, 10));
 
         IncentiveException error = failureOf(() ->
-                service.create(GASOLINE_ID, BigDecimal.valueOf(900), LocalDate.of(2026, 2, 1), null));
+                service.create(GASOLINE_ID, BigDecimal.valueOf(900), validFrom, null));
 
         assertThat(error.error()).isEqualTo(IncentiveError.VALID_FROM_NOT_AFTER_LAST_CLOSED);
         assertThat(error.getMessage()).contains("2026-02-10");
         assertThat(rules.all()).isEmpty();
     }
 
-    @Test
-    void aValidityEqualToTheLastClosedJournalIsRefusedToo() {
-        lastClosed = Optional.of(LocalDate.of(2026, 2, 10));
+    @ParameterizedTest
+    @CsvSource({
+            "2026-02-10, 2026-02-11",
+            ", 2025-01-01"
+    })
+    void aValidityAfterTheLastClosedJournalOrWithoutAnyClosedJournalIsAccepted(LocalDate lastClosedDate,
+            LocalDate validFrom) {
+        lastClosed = Optional.ofNullable(lastClosedDate);
 
-        IncentiveException error = failureOf(() ->
-                service.create(GASOLINE_ID, BigDecimal.valueOf(900), LocalDate.of(2026, 2, 10), null));
-
-        assertThat(error.error()).isEqualTo(IncentiveError.VALID_FROM_NOT_AFTER_LAST_CLOSED);
-        assertThat(rules.all()).isEmpty();
-    }
-
-    @Test
-    void aValidityTheDayAfterTheLastClosedJournalIsAccepted() {
-        lastClosed = Optional.of(LocalDate.of(2026, 2, 10));
-
-        CreateRuleResult result = service.create(GASOLINE_ID, BigDecimal.valueOf(900), LocalDate.of(2026, 2, 11), null);
+        CreateRuleResult result = service.create(GASOLINE_ID, BigDecimal.valueOf(900), validFrom, null);
 
         assertThat(result.created()).isTrue();
-        assertThat(rules.all()).extracting(IncentiveRule::validFrom).containsExactly(LocalDate.of(2026, 2, 11));
-    }
-
-    @Test
-    void withoutAnyClosedJournalEveryValidityIsAccepted() {
-        lastClosed = Optional.empty();
-
-        CreateRuleResult result = service.create(GASOLINE_ID, BigDecimal.valueOf(900), LocalDate.of(2025, 1, 1), null);
-
-        assertThat(result.created()).isTrue();
+        assertThat(rules.all()).extracting(IncentiveRule::validFrom).containsExactly(validFrom);
     }
 
     @Test
@@ -151,21 +143,14 @@ class IncentiveRuleServiceTest {
     }
 
     @ParameterizedTest
+    @NullSource
     @ValueSource(strings = {"-1", "100001", "800.5", "0.5", "-0.01"})
-    void aValueThatIsNotAWholeNumberOfPesosBetweenZeroAndTheLimitIsRefused(String value) {
+    void aMissingValueOrOneThatIsNotAWholeNumberOfPesosBetweenZeroAndTheLimitIsRefused(BigDecimal value) {
         IncentiveException error = failureOf(() ->
-                service.create(GASOLINE_ID, new BigDecimal(value), LocalDate.of(2026, 5, 1), null));
+                service.create(GASOLINE_ID, value, LocalDate.of(2026, 5, 1), null));
 
         assertThat(error.error()).isEqualTo(IncentiveError.INVALID_VALUE_PER_UNIT);
         assertThat(rules.all()).isEmpty();
-    }
-
-    @Test
-    void aMissingValueIsRefused() {
-        IncentiveException error = failureOf(() ->
-                service.create(GASOLINE_ID, null, LocalDate.of(2026, 5, 1), null));
-
-        assertThat(error.error()).isEqualTo(IncentiveError.INVALID_VALUE_PER_UNIT);
     }
 
     @ParameterizedTest
@@ -281,40 +266,28 @@ class IncentiveRuleServiceTest {
 
     // ---- warnings that do not block ----
 
-    @Test
-    void aValueAboveHalfOfTheSalePriceWarnsButTheRuleIsCreated() {
-        // The gasoline additive sells at $4,500: half is $2,250
-        CreateRuleResult result = service.create(GASOLINE_ID, BigDecimal.valueOf(2_300), LocalDate.of(2026, 5, 1), null);
+    static Stream<Arguments> rulesAndTheirWarnings() {
+        LocalDate firstOfMay = LocalDate.of(2026, 5, 1);
+        LocalDate midMay = LocalDate.of(2026, 5, 15);
+        return Stream.of(
+                arguments(2_300, firstOfMay, List.of(RuleWarning.Code.UNUSUALLY_HIGH_VALUE)),
+                arguments(2_250, firstOfMay, List.of()),
+                arguments(900, midMay, List.of(RuleWarning.Code.VALID_FROM_NOT_FIRST_DAY)),
+                arguments(3_000, midMay, List.of(RuleWarning.Code.UNUSUALLY_HIGH_VALUE,
+                        RuleWarning.Code.VALID_FROM_NOT_FIRST_DAY)));
+    }
+
+    // The gasoline additive sells at $4,500: half is $2,250
+    @ParameterizedTest
+    @MethodSource("rulesAndTheirWarnings")
+    void aRuleIsCreatedWithTheWarningsThatItsValueAndValidityDeserve(int value, LocalDate validFrom,
+            List<RuleWarning.Code> expected) {
+        CreateRuleResult result = service.create(GASOLINE_ID, BigDecimal.valueOf(value), validFrom, null);
 
         assertThat(result.created()).isTrue();
-        assertThat(result.warnings()).extracting(RuleWarning::code)
-                .containsExactly(RuleWarning.Code.UNUSUALLY_HIGH_VALUE);
-        assertThat(result.warnings().get(0).message()).contains("50 %");
-    }
-
-    @Test
-    void exactlyHalfOfTheSalePriceDoesNotWarn() {
-        CreateRuleResult result = service.create(GASOLINE_ID, BigDecimal.valueOf(2_250), LocalDate.of(2026, 5, 1), null);
-
-        assertThat(result.warnings()).isEmpty();
-    }
-
-    @Test
-    void aValidityThatIsNotTheFirstDayOfTheMonthWarns() {
-        CreateRuleResult result = service.create(GASOLINE_ID, BigDecimal.valueOf(900), LocalDate.of(2026, 5, 15), null);
-
-        assertThat(result.created()).isTrue();
-        assertThat(result.warnings()).extracting(RuleWarning::code)
-                .containsExactly(RuleWarning.Code.VALID_FROM_NOT_FIRST_DAY);
-    }
-
-    @Test
-    void bothWarningsCanComeTogether() {
-        CreateRuleResult result = service.create(GASOLINE_ID, BigDecimal.valueOf(3_000), LocalDate.of(2026, 5, 15), null);
-
-        assertThat(result.warnings()).extracting(RuleWarning::code)
-                .containsExactlyInAnyOrder(RuleWarning.Code.UNUSUALLY_HIGH_VALUE,
-                        RuleWarning.Code.VALID_FROM_NOT_FIRST_DAY);
+        assertThat(result.warnings()).extracting(RuleWarning::code).containsExactlyInAnyOrderElementsOf(expected);
+        assertThat(result.warnings()).filteredOn(warning -> warning.code() == RuleWarning.Code.UNUSUALLY_HIGH_VALUE)
+                .allSatisfy(warning -> assertThat(warning.message()).contains("50 %"));
     }
 
     @Test

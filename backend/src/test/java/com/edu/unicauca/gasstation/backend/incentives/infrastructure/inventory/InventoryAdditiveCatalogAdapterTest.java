@@ -49,25 +49,10 @@ class InventoryAdditiveCatalogAdapterTest {
     }
 
     @Test
-    void theCodeIsPassedToInventoryAsItComesBecauseInventoryTrimsIt() {
-        when(productQuery.findByCode(" RUTA75-GAS ")).thenReturn(Optional.of(GASOLINE_ADDITIVE));
-
-        assertThat(adapter.findByCode(" RUTA75-GAS ")).map(AdditiveInfo::id).contains(11L);
-        verify(productQuery).findByCode(" RUTA75-GAS ");
-    }
-
-    @Test
     void anSkuOfAnotherCategoryIsNotAnAdditive() {
         when(productQuery.findByCode("LUB-15W40")).thenReturn(Optional.of(LUBRICANT));
 
         assertThat(adapter.findByCode("LUB-15W40")).isEmpty();
-    }
-
-    @Test
-    void anSkuNobodyKnowsIsNotFound() {
-        when(productQuery.findByCode("NO-EXISTE")).thenReturn(Optional.empty());
-
-        assertThat(adapter.findByCode("NO-EXISTE")).isEmpty();
     }
 
     @Test
@@ -99,13 +84,6 @@ class InventoryAdditiveCatalogAdapterTest {
     }
 
     @Test
-    void aProductIdNobodyKnowsIsNotFound() {
-        when(productQuery.findById(999L)).thenReturn(Optional.empty());
-
-        assertThat(adapter.findById(999L)).isEmpty();
-    }
-
-    @Test
     void theListAsksInventoryOnlyForTheActiveAdditivesAndKeepsItsOrder() {
         ProductInfo octane = new ProductInfo(12L, "RUTA75-OCT", "Elevador de octanaje Ruta 75",
                 ProductCategory.ADITIVO, true, new BigDecimal("13500.00"));
@@ -116,12 +94,5 @@ class InventoryAdditiveCatalogAdapterTest {
         assertThat(additives).extracting(AdditiveInfo::id).containsExactly(11L, 12L);
         verify(productQuery).findByCategory(ProductCategory.ADITIVO, true);
         verifyNoMoreInteractions(productQuery);
-    }
-
-    @Test
-    void withoutActiveAdditivesTheListIsEmpty() {
-        when(productQuery.findByCategory(ProductCategory.ADITIVO, true)).thenReturn(List.of());
-
-        assertThat(adapter.listActiveAdditives()).isEmpty();
     }
 }

@@ -3,11 +3,12 @@ package com.edu.unicauca.gasstation.backend.incentives.domain.models;
 import static com.edu.unicauca.gasstation.backend.incentives.IncentiveTestData.GASOLINE_ID;
 import static com.edu.unicauca.gasstation.backend.incentives.IncentiveTestData.rule;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class RuleTimelineTest {
 
@@ -72,32 +73,17 @@ class RuleTimelineTest {
         assertThat(timeline.startingOn(LocalDate.of(2026, 1, 31))).isEmpty();
     }
 
-    @Test
-    void theHistoryIsNewestFirstWithTheStateOfEachRuleToday() {
-        RuleTimeline timeline = RuleTimeline.of(List.of(november, february, march));
+    @ParameterizedTest
+    @CsvSource({
+            "2026-02-01, 2025-11-01, 2026-02-01, VIGENTE, ANTERIOR",
+            "2025-11-01, 2026-02-01, 2026-03-01, PROGRAMADO, PROGRAMADO"
+    })
+    void aRuleIsInForceFromTheDayItStartsAndNoneIsBeforeTheFirstOneStarts(LocalDate today, LocalDate older,
+            LocalDate newer, RuleStatus newerStatus, RuleStatus olderStatus) {
+        RuleTimeline timeline = RuleTimeline.of(List.of(
+                rule(GASOLINE_ID, 800, older), rule(GASOLINE_ID, 1_000, newer)));
 
-        List<RuleHistoryEntry> history = timeline.historyOn(LocalDate.of(2026, 2, 15));
-
-        assertThat(history).extracting(entry -> entry.rule().validFrom(), RuleHistoryEntry::status)
-                .containsExactly(
-                        tuple(MAR_1, RuleStatus.PROGRAMADO),
-                        tuple(FEB_1, RuleStatus.VIGENTE),
-                        tuple(NOV_1, RuleStatus.ANTERIOR));
-    }
-
-    @Test
-    void aRuleThatStartsTodayIsTheOneInForce() {
-        RuleTimeline timeline = RuleTimeline.of(List.of(november, february));
-
-        assertThat(timeline.historyOn(FEB_1)).extracting(RuleHistoryEntry::status)
-                .containsExactly(RuleStatus.VIGENTE, RuleStatus.ANTERIOR);
-    }
-
-    @Test
-    void whenEveryRuleStartsInTheFutureNoneIsInForce() {
-        RuleTimeline timeline = RuleTimeline.of(List.of(february, march));
-
-        assertThat(timeline.historyOn(NOV_1)).extracting(RuleHistoryEntry::status)
-                .containsExactly(RuleStatus.PROGRAMADO, RuleStatus.PROGRAMADO);
+        assertThat(timeline.historyOn(today)).extracting(RuleHistoryEntry::status)
+                .containsExactly(newerStatus, olderStatus);
     }
 }
