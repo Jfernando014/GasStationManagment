@@ -32,9 +32,11 @@ import com.edu.unicauca.gasstation.backend.statistics.exception.ShiftSaleHistory
 import com.edu.unicauca.gasstation.backend.statistics.exception.ShiftSaleHistoryIntegrationException.Code;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -192,9 +194,10 @@ class ShiftSaleHistoryWorkerDocumentLookupTest {
 
     // ---- what is never looked up ----
 
-    @Test
-    void aFullUuidIsUsedDirectlyAndTheDirectoryIsNotAsked() {
-        givenCloses(WORKER_A.toString());
+    @ParameterizedTest
+    @MethodSource("fullUuids")
+    void aFullUuidInAnyCaseIsUsedDirectlyAndTheDirectoryIsNotAsked(String identifier) {
+        givenCloses(identifier);
         givenStaff(member(WORKER_A, "DIA", "TITULAR"));
         persist();
 
@@ -204,16 +207,8 @@ class ShiftSaleHistoryWorkerDocumentLookupTest {
         verifyNoInteractions(workers);
     }
 
-    @Test
-    void aFullUuidInUpperCaseIsAlsoUsedDirectly() {
-        givenCloses(WORKER_A.toString().toUpperCase());
-        givenStaff(member(WORKER_A, "DIA", "TITULAR"));
-        persist();
-
-        service.registerClosedJournal(JOURNAL);
-
-        assertThat(saved().getFirst().workerId()).isEqualTo(WORKER_A);
-        verifyNoInteractions(workers);
+    static Stream<String> fullUuids() {
+        return Stream.of(WORKER_A.toString(), WORKER_A.toString().toUpperCase());
     }
 
     @ParameterizedTest
