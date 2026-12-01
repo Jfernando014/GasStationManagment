@@ -9,6 +9,8 @@ import com.edu.unicauca.gasstation.backend.sales.exception.JournalNotFoundExcept
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -111,27 +113,13 @@ class JournalServiceTest {
         verify(journalRepository, never()).save(any());
     }
 
-    @Test
-    @DisplayName("Should save trimmed observations on an open journal")
-    void updatesObservationsOnOpenJournal() {
-        Journal openJournal = Journal.builder()
-                .id(10L)
-                .date(LocalDate.of(2026, 11, 24))
-                .consecutive(300L)
-                .status(JournalStatus.OPEN)
-                .build();
-        when(journalRepository.findById(10L)).thenReturn(Optional.of(openJournal));
-        when(journalRepository.save(any(Journal.class))).thenAnswer(inv -> inv.getArgument(0));
-
-        Journal saved = journalService.updateObservations(10L, "  Surtidor 2 calibrado en la mañana.  ");
-
-        assertThat(saved.getObservations()).isEqualTo("Surtidor 2 calibrado en la mañana.");
-        verify(journalRepository).save(openJournal);
-    }
-
-    @Test
-    @DisplayName("Should clear observations to null when blank text is sent")
-    void clearsObservationsWhenBlank() {
+    @ParameterizedTest(name = "'{0}' se guarda como {1}")
+    @CsvSource({
+            "'  Surtidor 2 calibrado en la mañana.  ', Surtidor 2 calibrado en la mañana.",
+            // blank text clears the observations
+            "'   ',                                   "})
+    @DisplayName("Should save trimmed observations on an open journal and clear them when blank")
+    void savesTrimmedObservationsOnOpenJournal(String sent, String stored) {
         Journal openJournal = Journal.builder()
                 .id(10L)
                 .date(LocalDate.of(2026, 11, 24))
@@ -142,9 +130,10 @@ class JournalServiceTest {
         when(journalRepository.findById(10L)).thenReturn(Optional.of(openJournal));
         when(journalRepository.save(any(Journal.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Journal saved = journalService.updateObservations(10L, "   ");
+        Journal saved = journalService.updateObservations(10L, sent);
 
-        assertThat(saved.getObservations()).isNull();
+        assertThat(saved.getObservations()).isEqualTo(stored);
+        verify(journalRepository).save(openJournal);
     }
 
     @Test
@@ -191,38 +180,16 @@ class JournalServiceTest {
                 .isInstanceOf(JournalNotFoundException.class);
     }
 
-    @Test
-    @DisplayName("Should save trimmed observations on a specific step of an open journal")
-    void updatesStepObservationsOnOpenJournal() {
-        JournalStep step2 = JournalStep.builder()
-                .id(20L)
-                .stepNumber(2)
-                .name("Cierre por vendedor")
-                .status(StepStatus.PENDING)
-                .build();
-        Journal openJournal = Journal.builder()
-                .id(10L)
-                .date(LocalDate.of(2026, 11, 24))
-                .consecutive(300L)
-                .status(JournalStatus.OPEN)
-                .steps(List.of(step2))
-                .build();
-        when(journalRepository.findById(10L)).thenReturn(Optional.of(openJournal));
-        when(journalRepository.save(any(Journal.class))).thenAnswer(inv -> inv.getArgument(0));
-
-        Journal saved = journalService.updateStepObservations(10L, 2, "  Turno de apoyo entró a las 10:00.  ");
-
-        assertThat(saved.getSteps().get(0).getObservations()).isEqualTo("Turno de apoyo entró a las 10:00.");
-        verify(journalRepository).save(openJournal);
-    }
-
-    @Test
-    @DisplayName("Should clear step observations to null when blank text is sent")
-    void clearsStepObservationsWhenBlank() {
-        JournalStep step3 = JournalStep.builder()
-                .id(30L)
-                .stepNumber(3)
-                .name("Medios electrónicos")
+    @ParameterizedTest(name = "paso {0}: '{1}' se guarda como {2}")
+    @CsvSource({
+            "2, '  Turno de apoyo entró a las 10:00.  ', Turno de apoyo entró a las 10:00.",
+            "3, '   ',                                   "})
+    @DisplayName("Should save trimmed observations on a step of an open journal and clear them when blank")
+    void savesTrimmedStepObservationsOnOpenJournal(int stepNumber, String sent, String stored) {
+        JournalStep step = JournalStep.builder()
+                .id(10L * stepNumber)
+                .stepNumber(stepNumber)
+                .name("Paso " + stepNumber)
                 .status(StepStatus.PENDING)
                 .observations("Nota previa")
                 .build();
@@ -231,14 +198,15 @@ class JournalServiceTest {
                 .date(LocalDate.of(2026, 11, 24))
                 .consecutive(300L)
                 .status(JournalStatus.OPEN)
-                .steps(List.of(step3))
+                .steps(List.of(step))
                 .build();
         when(journalRepository.findById(10L)).thenReturn(Optional.of(openJournal));
         when(journalRepository.save(any(Journal.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Journal saved = journalService.updateStepObservations(10L, 3, "   ");
+        Journal saved = journalService.updateStepObservations(10L, stepNumber, sent);
 
-        assertThat(saved.getSteps().get(0).getObservations()).isNull();
+        assertThat(saved.getSteps().get(0).getObservations()).isEqualTo(stored);
+        verify(journalRepository).save(openJournal);
     }
 
     @Test

@@ -22,28 +22,19 @@ class WorkerTest {
     }
 
     @ParameterizedTest(name = "\"{0}\" -> \"{1}\"")
-    @CsvSource(delimiter = '|', value = {
+    @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+            // spaces, case, accents and hyphens
             "  ana    milena   VILLAMIL  | Ana Milena Villamil",
             "JOSÉ ñuñez                  | José Ñuñez",
-            "maría-josé torre-gómez      | María-José Torre-Gómez"
-    })
-    void normalizesSpacesCaseAccentsAndHyphens(String input, String expected) {
-        assertThat(new Worker(input, "0012345678", TITULAR_ROLE_ID).getFullName()).isEqualTo(expected);
-    }
-
-    @ParameterizedTest(name = "\"{0}\" -> \"{1}\"")
-    @CsvSource(delimiter = '|', value = {
+            "maría-josé torre-gómez      | María-José Torre-Gómez",
+            // connectors stay in lower case except as first word
             "maría DEL pilar DE LA torre | María del Pilar de la Torre",
-            "de la cruz ana              | De la Cruz Ana"
+            "de la cruz ana              | De la Cruz Ana",
+            // current behavior: an apostrophe does not capitalize the following letter ("O'brien", not "O'Brien")
+            "liam o'brien                | Liam O'brien"
     })
-    void keepsConnectorsInLowerCaseExceptAsFirstWord(String input, String expected) {
+    void normalizesTheFullName(String input, String expected) {
         assertThat(new Worker(input, "0012345678", TITULAR_ROLE_ID).getFullName()).isEqualTo(expected);
-    }
-
-    @Test
-    void apostropheDoesNotCapitalizeTheFollowingLetter() {
-        // Current behavior: only the first letter of the word is capitalized ("O'brien", not "O'Brien")
-        assertThat(new Worker("liam o'brien", "0012345678", TITULAR_ROLE_ID).getFullName()).isEqualTo("Liam O'brien");
     }
 
     @Test

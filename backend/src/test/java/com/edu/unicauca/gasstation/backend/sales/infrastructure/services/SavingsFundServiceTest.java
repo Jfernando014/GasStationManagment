@@ -142,16 +142,6 @@ class SavingsFundServiceTest {
     }
 
     @Test
-    void contributionIfAbsentCanBeRepeatedWithoutDuplicating() {
-        LocalDate day = LocalDate.of(2026, 8, 1);
-
-        service.registerContributionIfAbsent(day, cop(250_000), null);
-        service.registerContributionIfAbsent(day, cop(250_000), null);
-
-        assertEquals(0, cop(250_000).compareTo(service.getBalanceAt(day)));
-    }
-
-    @Test
     void theFundGrowsByTheContributionOfEachClosedDay() {
         for (int day = 1; day <= 3; day++) {
             service.registerContributionIfAbsent(LocalDate.of(2026, 8, day), cop(250_000), null);

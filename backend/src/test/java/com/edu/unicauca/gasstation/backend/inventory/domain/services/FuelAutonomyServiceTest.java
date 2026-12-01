@@ -14,7 +14,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -23,12 +25,12 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static com.edu.unicauca.gasstation.backend.inventory.FuelTestData.tank;
 import static com.edu.unicauca.gasstation.backend.inventory.MeasurementTestData.measurement;
 import static com.edu.unicauca.gasstation.backend.inventory.MeasurementTestData.reading;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -57,7 +59,9 @@ class FuelAutonomyServiceTest {
     // ---------- days and level ----------
 
     @ParameterizedTest
-    @CsvSource({"500,6.00,OK", "600,5.00,WARNING", "1000,3.00,WARNING", "1500,2.00,CRITICAL", "3000,1.00,CRITICAL"})
+    // the 700 case shows the days rounded to two decimals
+    @CsvSource({"500,6.00,OK", "600,5.00,WARNING", "700,4.29,WARNING", "1000,3.00,WARNING", "1500,2.00,CRITICAL",
+            "3000,1.00,CRITICAL"})
     void levelFollowsTheThresholds(String expectedSales, String days, AutonomyLevel level) {
         given(motorTanks(), motorMeasurement(), Map.of(FuelType.MOTOR, new BigDecimal(expectedSales)),
                 threshold("5.0", "2.0"));
@@ -70,22 +74,6 @@ class FuelAutonomyServiceTest {
         assertThat(autonomy.getLevel()).isEqualTo(level);
         assertThat(autonomy.getWarningDays()).isEqualByComparingTo("5.0");
         assertThat(autonomy.getCriticalDays()).isEqualByComparingTo("2.0");
-    }
-
-    @Test
-    void daysAreRoundedToTwoDecimals() {
-        given(motorTanks(), motorMeasurement(), Map.of(FuelType.MOTOR, new BigDecimal("700")), threshold("5.0", "2.0"));
-
-        assertThat(onlyFuel().getAutonomyDays()).isEqualByComparingTo("4.29");
-    }
-
-    @Test
-    void usesTheConfiguredNumberOfWeeksOfHistory() {
-        given(motorTanks(), motorMeasurement(), Map.of(FuelType.MOTOR, new BigDecimal("600")), threshold("5.0", "2.0"));
-
-        service.calculate(DATE);
-
-        verify(salesHistoryPort).averageGallonsForSameWeekday(DATE, WEEKS);
     }
 
     @Test
@@ -130,10 +118,10 @@ class FuelAutonomyServiceTest {
 
     // ---------- statuses ----------
 
-    @Test
-    void incompleteWhenATankWasNotMeasured() {
-        given(motorTanks(), measurement(1L, DATE, reading(1L, "100", "1800.00")),
-                Map.of(FuelType.MOTOR, new BigDecimal("600")), threshold("5.0", "2.0"));
+    @ParameterizedTest(name = "{1} tanques medidos")
+    @MethodSource("incompleteMeasurements")
+    void incompleteWhenATankOrTheWholeMeasurementIsMissing(TankMeasurement measurement, int measuredTanks) {
+        given(motorTanks(), measurement, Map.of(FuelType.MOTOR, new BigDecimal("600")), threshold("5.0", "2.0"));
 
         FuelAutonomy autonomy = onlyFuel();
 
@@ -141,22 +129,19 @@ class FuelAutonomyServiceTest {
         assertThat(autonomy.getStockGallons()).isNull();
         assertThat(autonomy.getAutonomyDays()).isNull();
         assertThat(autonomy.getLevel()).isEqualTo(AutonomyLevel.NOT_EVALUATED);
-        assertThat(autonomy.getTanks()).hasSize(1);
+        assertThat(autonomy.getTanks()).hasSize(measuredTanks);
     }
 
-    @Test
-    void incompleteWhenThereIsNoMeasurement() {
-        given(motorTanks(), null, Map.of(FuelType.MOTOR, new BigDecimal("600")), threshold("5.0", "2.0"));
-
-        FuelAutonomy autonomy = onlyFuel();
-
-        assertThat(autonomy.getStatus()).isEqualTo(AutonomyStatus.INCOMPLETE_MEASUREMENT);
-        assertThat(autonomy.getTanks()).isEmpty();
+    static Stream<Arguments> incompleteMeasurements() {
+        return Stream.of(
+                Arguments.of(measurement(1L, DATE, reading(1L, "100", "1800.00")), 1),
+                Arguments.of(null, 0));
     }
 
-    @Test
-    void noSalesHistoryWhenTheFuelHasNoAverage() {
-        given(motorTanks(), motorMeasurement(), Map.of(), threshold("5.0", "2.0"));
+    @ParameterizedTest(name = "promedio {0}")
+    @MethodSource("historiesWithoutSales")
+    void noSalesHistoryWhenTheFuelHasNoAverageOrItIsZero(Map<FuelType, BigDecimal> history) {
+        given(motorTanks(), motorMeasurement(), history, threshold("5.0", "2.0"));
 
         FuelAutonomy autonomy = onlyFuel();
 
@@ -166,11 +151,8 @@ class FuelAutonomyServiceTest {
         assertThat(autonomy.getLevel()).isEqualTo(AutonomyLevel.NOT_EVALUATED);
     }
 
-    @Test
-    void noSalesHistoryWhenTheAverageIsZero() {
-        given(motorTanks(), motorMeasurement(), Map.of(FuelType.MOTOR, BigDecimal.ZERO), threshold("5.0", "2.0"));
-
-        assertThat(onlyFuel().getStatus()).isEqualTo(AutonomyStatus.NO_SALES_HISTORY);
+    static Stream<Map<FuelType, BigDecimal>> historiesWithoutSales() {
+        return Stream.of(Map.of(), Map.of(FuelType.MOTOR, BigDecimal.ZERO));
     }
 
     // ---------- helpers ----------

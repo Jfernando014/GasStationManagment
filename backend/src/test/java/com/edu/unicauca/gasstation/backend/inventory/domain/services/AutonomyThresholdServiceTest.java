@@ -64,38 +64,18 @@ class AutonomyThresholdServiceTest {
         assertThat(created.getValidFrom()).isEqualTo(FROM);
     }
 
-    @Test
-    void createRejectsAMissingValidityDate() {
-        assertThatThrownBy(() -> service.create(threshold(null, "5", "2")))
+    @ParameterizedTest(name = "desde {0}, aviso {1}, crítico {2}")
+    @CsvSource({
+            ",           5,  2, The validity date is required",
+            "2026-08-01,  ,  2, The warning and critical thresholds are required",
+            "2026-08-01, 5,   , The warning and critical thresholds are required",
+            "2026-08-01, 5,  0, The critical threshold must be greater than zero",
+            "2026-08-01, 5,  5, The critical threshold must be lower than the warning threshold",
+            "2026-08-01, 5,  6, The critical threshold must be lower than the warning threshold"})
+    void createRejectsInvalidThresholds(LocalDate validFrom, String warning, String critical, String message) {
+        assertThatThrownBy(() -> service.create(threshold(validFrom, warning, critical)))
                 .isInstanceOf(InvalidAutonomyThresholdException.class)
-                .hasMessage("The validity date is required");
-        verifyNoInteractions(repository);
-    }
-
-    @Test
-    void createRejectsMissingThresholds() {
-        assertThatThrownBy(() -> service.create(threshold(FROM, null, "2")))
-                .isInstanceOf(InvalidAutonomyThresholdException.class)
-                .hasMessage("The warning and critical thresholds are required");
-        assertThatThrownBy(() -> service.create(threshold(FROM, "5", null)))
-                .isInstanceOf(InvalidAutonomyThresholdException.class);
-        verifyNoInteractions(repository);
-    }
-
-    @Test
-    void createRejectsACriticalThresholdThatIsNotGreaterThanZero() {
-        assertThatThrownBy(() -> service.create(threshold(FROM, "5", "0")))
-                .isInstanceOf(InvalidAutonomyThresholdException.class)
-                .hasMessage("The critical threshold must be greater than zero");
-        verifyNoInteractions(repository);
-    }
-
-    @ParameterizedTest
-    @CsvSource({"5,5", "5,6"})
-    void createRejectsACriticalThresholdThatIsNotLowerThanTheWarning(String warning, String critical) {
-        assertThatThrownBy(() -> service.create(threshold(FROM, warning, critical)))
-                .isInstanceOf(InvalidAutonomyThresholdException.class)
-                .hasMessage("The critical threshold must be lower than the warning threshold");
+                .hasMessage(message);
         verifyNoInteractions(repository);
     }
 

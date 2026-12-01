@@ -11,6 +11,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -23,75 +25,25 @@ class VendorCloseCalculationEngineTest {
         engine = new VendorCloseCalculationEngine();
     }
 
-    @Test
-    @DisplayName("August 5, 2026 - Mónica (12-7) computes exact total delivered and discrepancy of +$13.13 (Sobra)")
-    void monicaClose_computesExactAugust5Data_withSobra13_13() {
-        LocalDate date = LocalDate.of(2026, 8, 5);
-        BigDecimal cash = new BigDecimal("2373000.00");
-        BigDecimal ga = BigDecimal.ZERO;
-        BigDecimal credibanco = new BigDecimal("1166042.00");
-        BigDecimal qr = new BigDecimal("351000.00");
-        BigDecimal redemptions = BigDecimal.ZERO;
-        BigDecimal dominusTirilla = new BigDecimal("3890028.87");
-        BigDecimal zeroTolerance = BigDecimal.ZERO;
-
+    /** Columns: vendor, shift, cash, credibanco, qr, motor, diesel, basket, tirilla, delivered, discrepancy. */
+    @ParameterizedTest(name = "{0} ({1}): entrega {9}, sobrante {10}")
+    @CsvSource({
+            "Mónica D., 12-7,  2373000.00, 1166042.00, 351000.00, 150.500, 80.200,  45000.00, 3890028.87, 3890042.00, 13.13",
+            "Carlos P., DIA6,  1847000.00, 2296042.00, 143000.00, 180.100, 95.000,  60000.00, 4285510.58, 4286042.00, 531.42",
+            "Wiltom C., NOCHE, 3310000.00, 2228616.00, 424000.00, 240.000, 120.500, 80000.00, 5961277.95, 5962616.00, 1338.05"})
+    @DisplayName("August 5, 2026 - each vendor close computes the exact total delivered and its surplus (Sobra)")
+    void vendorCloseComputesExactAugust5Data(String vendor, String shift, BigDecimal cash, BigDecimal credibanco,
+                                             BigDecimal qr, BigDecimal motor, BigDecimal diesel, BigDecimal basket,
+                                             BigDecimal tirilla, BigDecimal delivered, BigDecimal discrepancy) {
         VendorShiftClose close = engine.calculateVendorClose(
-                UUID.randomUUID(), date, "1001", "Mónica D.", "12-7", 1,
-                cash, ga, credibanco, qr, redemptions,
-                new BigDecimal("150.500"), new BigDecimal("80.200"), BigDecimal.ZERO, BigDecimal.ZERO,
-                new BigDecimal("45000.00"), dominusTirilla, zeroTolerance, List.of()
+                UUID.randomUUID(), LocalDate.of(2026, 8, 5), "1001", vendor, shift, 1,
+                cash, BigDecimal.ZERO, credibanco, qr, BigDecimal.ZERO,
+                motor, diesel, BigDecimal.ZERO, BigDecimal.ZERO,
+                basket, tirilla, BigDecimal.ZERO, List.of()
         );
 
-        assertThat(close.totalDelivered()).isEqualByComparingTo("3890042.00");
-        assertThat(close.realDiscrepancy()).isEqualByComparingTo("13.13");
-        assertThat(close.resultStatus()).isEqualTo(DiscrepancyStatus.SOBRA);
-    }
-
-    @Test
-    @DisplayName("August 5, 2026 - Carlos (DIA6) computes exact total delivered and discrepancy of +$531.42 (Sobra)")
-    void carlosClose_computesExactAugust5Data_withSobra531_42() {
-        LocalDate date = LocalDate.of(2026, 8, 5);
-        BigDecimal cash = new BigDecimal("1847000.00");
-        BigDecimal ga = BigDecimal.ZERO;
-        BigDecimal credibanco = new BigDecimal("2296042.00");
-        BigDecimal qr = new BigDecimal("143000.00");
-        BigDecimal redemptions = BigDecimal.ZERO;
-        BigDecimal dominusTirilla = new BigDecimal("4285510.58");
-        BigDecimal zeroTolerance = BigDecimal.ZERO;
-
-        VendorShiftClose close = engine.calculateVendorClose(
-                UUID.randomUUID(), date, "1002", "Carlos P.", "DIA6", 1,
-                cash, ga, credibanco, qr, redemptions,
-                new BigDecimal("180.100"), new BigDecimal("95.000"), BigDecimal.ZERO, BigDecimal.ZERO,
-                new BigDecimal("60000.00"), dominusTirilla, zeroTolerance, List.of()
-        );
-
-        assertThat(close.totalDelivered()).isEqualByComparingTo("4286042.00");
-        assertThat(close.realDiscrepancy()).isEqualByComparingTo("531.42");
-        assertThat(close.resultStatus()).isEqualTo(DiscrepancyStatus.SOBRA);
-    }
-
-    @Test
-    @DisplayName("August 5, 2026 - Wiltom (NOCHE) computes exact total delivered and discrepancy of +$1338.05 (Sobra)")
-    void wiltomClose_computesExactAugust5Data_withSobra1338_05() {
-        LocalDate date = LocalDate.of(2026, 8, 5);
-        BigDecimal cash = new BigDecimal("3310000.00");
-        BigDecimal ga = BigDecimal.ZERO;
-        BigDecimal credibanco = new BigDecimal("2228616.00");
-        BigDecimal qr = new BigDecimal("424000.00");
-        BigDecimal redemptions = BigDecimal.ZERO;
-        BigDecimal dominusTirilla = new BigDecimal("5961277.95");
-        BigDecimal zeroTolerance = BigDecimal.ZERO;
-
-        VendorShiftClose close = engine.calculateVendorClose(
-                UUID.randomUUID(), date, "1003", "Wiltom C.", "NOCHE", 1,
-                cash, ga, credibanco, qr, redemptions,
-                new BigDecimal("240.000"), new BigDecimal("120.500"), BigDecimal.ZERO, BigDecimal.ZERO,
-                new BigDecimal("80000.00"), dominusTirilla, zeroTolerance, List.of()
-        );
-
-        assertThat(close.totalDelivered()).isEqualByComparingTo("5962616.00");
-        assertThat(close.realDiscrepancy()).isEqualByComparingTo("1338.05");
+        assertThat(close.totalDelivered()).isEqualByComparingTo(delivered);
+        assertThat(close.realDiscrepancy()).isEqualByComparingTo(discrepancy);
         assertThat(close.resultStatus()).isEqualTo(DiscrepancyStatus.SOBRA);
     }
 

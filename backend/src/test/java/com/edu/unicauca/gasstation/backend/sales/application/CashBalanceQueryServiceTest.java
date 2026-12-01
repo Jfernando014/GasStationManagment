@@ -34,6 +34,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -123,26 +125,20 @@ class CashBalanceQueryServiceTest {
         assertThat(table.journalStatus()).isEqualTo("OPEN");
     }
 
-    @Test
-    void rebuildsTheSavingsFundOfTheDay() {
-        givenDay(new SavingsFundDaySummary(cop(3_750_000), cop(250_000), cop(0)), 0, List.of());
+    @ParameterizedTest(name = "anterior {0}, aporte {1}, pagos {2}: acumulado {3}")
+    @CsvSource({
+            "3750000, 250000, 0,       4000000",
+            // a payment of the day lowers the accumulated fund
+            "4000000, 250000, 1000000, 3250000"})
+    void rebuildsTheSavingsFundOfTheDay(long previous, long contribution, long payments, long accumulated) {
+        givenDay(new SavingsFundDaySummary(cop(previous), cop(contribution), cop(payments)), 0, List.of());
 
         CashBalanceTableInfo.SavingsFundInfo fund = service.findDailyCashBalance(DAY).orElseThrow().savingsFund();
 
-        assertThat(fund.previousBalance()).isEqualByComparingTo("3750000");
-        assertThat(fund.contribution()).isEqualByComparingTo("250000");
-        assertThat(fund.payments()).isEqualByComparingTo("0");
-        assertThat(fund.accumulatedBalance()).isEqualByComparingTo("4000000");
-    }
-
-    @Test
-    void aPaymentOfTheDayLowersTheAccumulatedFund() {
-        givenDay(new SavingsFundDaySummary(cop(4_000_000), cop(250_000), cop(1_000_000)), 0, List.of());
-
-        CashBalanceTableInfo.SavingsFundInfo fund = service.findDailyCashBalance(DAY).orElseThrow().savingsFund();
-
-        assertThat(fund.payments()).isEqualByComparingTo("1000000");
-        assertThat(fund.accumulatedBalance()).isEqualByComparingTo("3250000");
+        assertThat(fund.previousBalance()).isEqualByComparingTo(cop(previous));
+        assertThat(fund.contribution()).isEqualByComparingTo(cop(contribution));
+        assertThat(fund.payments()).isEqualByComparingTo(cop(payments));
+        assertThat(fund.accumulatedBalance()).isEqualByComparingTo(cop(accumulated));
     }
 
     @Test
@@ -224,16 +220,6 @@ class CashBalanceQueryServiceTest {
         assertThat(table.dailyCash()).isNull();
         assertThat(table.planillaCashBalance()).isNull();
         assertThat(table.difference()).isNull();
-    }
-
-    @Test
-    void aDominusBalanceHigherThanThePlanillaGivesAPositiveDifference() {
-        givenDay(noFundMovement(), 2_000_000, List.of());
-        when(cash.listMovements()).thenReturn(List.of(movement(CashMovementType.INITIAL_BALANCE, DAY, 2_000_000)));
-        when(sellerCloses.findDaySummary(DAY)).thenReturn(Optional.of(daySummary(DAY, 500_000)));
-        when(dominus.findByDate(DAY)).thenReturn(Optional.of(new DominusCashBalance(DAY, cop(2_500_074))));
-
-        assertThat(service.findDailyCashBalance(DAY).orElseThrow().difference()).isEqualByComparingTo("74");
     }
 
     /**

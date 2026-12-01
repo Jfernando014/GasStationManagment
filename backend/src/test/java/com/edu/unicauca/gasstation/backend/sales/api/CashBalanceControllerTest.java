@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -22,9 +23,14 @@ import com.edu.unicauca.gasstation.backend.sales.exception.CashBalanceNotEditabl
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
@@ -32,6 +38,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 @ExtendWith(MockitoExtension.class)
@@ -116,50 +123,39 @@ class CashBalanceControllerTest {
         verify(service).saveDominusBalance(DAY, new BigDecimal("24629469"));
     }
 
-    @Test
-    void putWithoutTheAdminAuthorityIs403AndStoresNothing() throws Exception {
-        mockMvc.perform(put(URL + "/dominus")
-                        .principal(authenticated("READ_ONLY"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"accumulatedBalance\":1}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+    @ParameterizedTest
+    @MethodSource("requestsWithoutPermission")
+    void onlyAnAdminMayChangeTheDominusBalance(MockHttpServletRequestBuilder request, int status, String code)
+            throws Exception {
+        mockMvc.perform(request)
+                .andExpect(status().is(status))
+                .andExpect(jsonPath("$.code").value(code));
 
-        verify(service, never()).saveDominusBalance(any(), any());
+        verifyNoInteractions(service);
     }
 
-    @Test
-    void putWithoutAuthenticationIs401AndStoresNothing() throws Exception {
-        mockMvc.perform(put(URL + "/dominus")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"accumulatedBalance\":1}"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
-
-        verify(service, never()).saveDominusBalance(any(), any());
+    static Stream<Arguments> requestsWithoutPermission() {
+        return Stream.of(
+                Arguments.of(putDominus("{\"accumulatedBalance\":1}").principal(authenticated("READ_ONLY")),
+                        403, "ACCESS_DENIED"),
+                Arguments.of(putDominus("{\"accumulatedBalance\":1}"), 401, "AUTHENTICATION_REQUIRED"),
+                Arguments.of(delete(URL + "/dominus").principal(authenticated("READ_ONLY")), 403, "ACCESS_DENIED"),
+                Arguments.of(delete(URL + "/dominus"), 401, "AUTHENTICATION_REQUIRED"));
     }
 
-    @Test
-    void putWithMissingFiguresIs400AndListsTheInvalidFields() throws Exception {
-        mockMvc.perform(put(URL + "/dominus")
-                        .principal(authenticated("ADMIN"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
+    private static MockHttpServletRequestBuilder putDominus(String body) {
+        return put(URL + "/dominus").contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"accumulatedBalance\":1.234}"})
+    void putWithMissingOrTooPreciseFiguresIs400AndListsTheInvalidFields(String body) throws Exception {
+        mockMvc.perform(putDominus(body).principal(authenticated("ADMIN")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.errors[0].field").value("accumulatedBalance"));
 
         verify(service, never()).saveDominusBalance(any(), any());
-    }
-
-    @Test
-    void putWithMoreThanTwoDecimalsIs400() throws Exception {
-        mockMvc.perform(put(URL + "/dominus")
-                        .principal(authenticated("ADMIN"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"accumulatedBalance\":1.234}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("accumulatedBalance"));
     }
 
     @Test
@@ -193,24 +189,6 @@ class CashBalanceControllerTest {
                 .andExpect(status().isNoContent());
 
         verify(service).resetDominusBalance(DAY);
-    }
-
-    @Test
-    void deleteWithoutTheAdminAuthorityIs403AndResetsNothing() throws Exception {
-        mockMvc.perform(delete(URL + "/dominus").principal(authenticated("READ_ONLY")))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
-
-        verify(service, never()).resetDominusBalance(any());
-    }
-
-    @Test
-    void deleteWithoutAuthenticationIs401AndResetsNothing() throws Exception {
-        mockMvc.perform(delete(URL + "/dominus"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
-
-        verify(service, never()).resetDominusBalance(any());
     }
 
     @Test

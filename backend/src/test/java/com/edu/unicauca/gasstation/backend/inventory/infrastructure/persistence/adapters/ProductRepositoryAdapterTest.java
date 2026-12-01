@@ -3,34 +3,19 @@ package com.edu.unicauca.gasstation.backend.inventory.infrastructure.persistence
 import com.edu.unicauca.gasstation.backend.inventory.ProductCategory;
 import com.edu.unicauca.gasstation.backend.inventory.ProductTestData;
 import com.edu.unicauca.gasstation.backend.inventory.domain.models.Product;
-import com.edu.unicauca.gasstation.backend.inventory.infrastructure.persistence.mappers.ProductPersistenceMapper;
+import com.edu.unicauca.gasstation.backend.testsupport.HibernateSchemaJpaTestBase;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.test.context.TestPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@TestPropertySource(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
-@Import({ProductRepositoryAdapter.class, ProductPersistenceMapper.class})
-@Testcontainers
-class ProductRepositoryAdapterTest {
-
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+class ProductRepositoryAdapterTest extends HibernateSchemaJpaTestBase {
 
     @Autowired
     private ProductRepositoryAdapter adapter;
@@ -109,36 +94,18 @@ class ProductRepositoryAdapterTest {
 
     // ---------- findAll: las 4 combinaciones de filtros (null = no filtrar) ----------
 
-    @Test
-    void findAllWithoutFiltersReturnsEveryProductOrderedByName() {
+    @ParameterizedTest(name = "categoría {0}, activo {1}: {2}")
+    @CsvSource({
+            ",            ,      'Aceite A, Aceite B, Aditivo C'",
+            "LUBRICANTE,  ,      'Aceite A, Aceite B'",
+            ",            true,  'Aceite A, Aditivo C'",
+            ",            false, Aceite B",
+            "LUBRICANTE,  true,  Aceite A",
+            "ADITIVO,     false, ''"})
+    void findAllFiltersByCategoryAndActiveOrderingByName(ProductCategory category, Boolean active, String expected) {
         saveCatalog();
 
-        assertThat(names(adapter.findAll(null, null)))
-                .containsExactly("Aceite A", "Aceite B", "Aditivo C");
-    }
-
-    @Test
-    void findAllFiltersByCategoryOnly() {
-        saveCatalog();
-
-        assertThat(names(adapter.findAll(ProductCategory.LUBRICANTE, null)))
-                .containsExactly("Aceite A", "Aceite B");
-    }
-
-    @Test
-    void findAllFiltersByActiveOnly() {
-        saveCatalog();
-
-        assertThat(names(adapter.findAll(null, true))).containsExactly("Aceite A", "Aditivo C");
-        assertThat(names(adapter.findAll(null, false))).containsExactly("Aceite B");
-    }
-
-    @Test
-    void findAllFiltersByCategoryAndActive() {
-        saveCatalog();
-
-        assertThat(names(adapter.findAll(ProductCategory.LUBRICANTE, true))).containsExactly("Aceite A");
-        assertThat(adapter.findAll(ProductCategory.ADITIVO, false)).isEmpty();
+        assertThat(String.join(", ", names(adapter.findAll(category, active)))).isEqualTo(expected);
     }
 
     // ---------- helpers ----------

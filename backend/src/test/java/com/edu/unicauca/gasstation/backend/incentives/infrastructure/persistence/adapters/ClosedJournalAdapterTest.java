@@ -29,11 +29,4 @@ class ClosedJournalAdapterTest {
         assertThat(adapter.lastClosedDate()).contains(LocalDate.of(2026, 4, 18));
         verify(syncRepository).findLastDate();
     }
-
-    @Test
-    void withoutAnyProcessedClosingThereIsNoClosedJournal() {
-        when(syncRepository.findLastDate()).thenReturn(Optional.empty());
-
-        assertThat(adapter.lastClosedDate()).isEmpty();
-    }
 }

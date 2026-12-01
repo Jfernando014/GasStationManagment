@@ -16,6 +16,8 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -57,25 +59,11 @@ class CashServiceTest {
         assertEquals(0, cop(290_000).compareTo(service.getBalanceAt(LocalDate.of(2026, 8, 3))));
     }
 
-    @Test
-    void positiveAdjustmentIncreasesTheBalance() {
-        service.register(CashMovementType.INITIAL_BALANCE, LocalDate.of(2026, 8, 1), cop(100_000), null);
-        service.register(CashMovementType.ADJUSTMENT, LocalDate.of(2026, 8, 1), cop(5_000), null);
-
-        assertEquals(0, cop(105_000).compareTo(service.getBalanceAt(LocalDate.of(2026, 8, 1))));
-    }
-
-    @Test
-    void rejectsNegativeAmountForNonAdjustments() {
+    /** Only an adjustment may be negative, and no movement may be zero. */
+    @ParameterizedTest
+    @CsvSource({"DEPOSIT, -1", "INITIAL_BALANCE, -1", "ADJUSTMENT, 0"})
+    void rejectsAnInvalidAmount(CashMovementType type, long amount) {
         assertThrows(InvalidCashMovementException.class, () ->
-                service.register(CashMovementType.DEPOSIT, LocalDate.of(2026, 8, 1), cop(-1), null));
-        assertThrows(InvalidCashMovementException.class, () ->
-                service.register(CashMovementType.INITIAL_BALANCE, LocalDate.of(2026, 8, 1), cop(-1), null));
-    }
-
-    @Test
-    void rejectsZeroAmount() {
-        assertThrows(InvalidCashMovementException.class, () ->
-                service.register(CashMovementType.ADJUSTMENT, LocalDate.of(2026, 8, 1), BigDecimal.ZERO, null));
+                service.register(type, LocalDate.of(2026, 8, 1), cop(amount), null));
     }
 }

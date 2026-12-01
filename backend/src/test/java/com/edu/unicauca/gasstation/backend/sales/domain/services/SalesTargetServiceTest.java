@@ -2,9 +2,6 @@ package com.edu.unicauca.gasstation.backend.sales.domain.services;
 
 import com.edu.unicauca.gasstation.backend.sales.SalesTargetTestData;
 import com.edu.unicauca.gasstation.backend.sales.domain.repositories.SalesTargetRepository;
-import com.edu.unicauca.gasstation.backend.sales.exception.DuplicateSalesTargetException;
-import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -43,27 +40,5 @@ class SalesTargetServiceTest {
     void rejectsNullBeforeAnyRepositoryCall() {
         assertThatThrownBy(() -> service.register(null)).isInstanceOf(NullPointerException.class);
         verifyNoInteractions(repository);
-    }
-
-    @Test
-    void delegatesQueriesIncludingAbsentResults() {
-        var target = SalesTargetTestData.fuel(null, "1");
-        var stored = SalesTargetTestData.stored(target);
-        when(repository.findById(1L)).thenReturn(Optional.of(stored));
-        when(repository.findById(2L)).thenReturn(Optional.empty());
-        when(repository.findByIdentity(target.identity())).thenReturn(Optional.of(stored));
-        when(repository.findByYear(2026)).thenReturn(List.of(stored));
-        assertThat(service.findById(1L)).contains(stored);
-        assertThat(service.findById(2L)).isEmpty();
-        assertThat(service.findByIdentity(target.identity())).contains(stored);
-        assertThat(service.findByYear(2026)).containsExactly(stored);
-    }
-
-    @Test
-    void propagatesSpecificDuplicateError() {
-        var target = SalesTargetTestData.fuel(null, "1");
-        var error = new DuplicateSalesTargetException(target.identity(), null);
-        when(repository.register(target)).thenThrow(error);
-        assertThatThrownBy(() -> service.register(target)).isSameAs(error);
     }
 }

@@ -7,8 +7,12 @@ import com.edu.unicauca.gasstation.backend.statistics.domain.repositories.ShiftS
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.modulith.events.EventPublication;
 import org.springframework.modulith.events.IncompleteEventPublications;
@@ -58,25 +62,22 @@ class ShiftSaleHistoryRecoveryServiceTest {
         verify(publications).resubmitIncompletePublications(any());
     }
 
-    @Test
-    void completesItsOwnPublicationWhenPendingRecoveryAlreadySucceeded() {
-        when(history.findProcessing(DATE)).thenReturn(Optional.of(processed(1)));
+    /** Replayed when the day is already processed or has no marker; not when it is still pending in this pass. */
+    @ParameterizedTest
+    @MethodSource("processingStates")
+    void replaysItsOwnPublicationUnlessTheDateIsStillPending(Optional<JournalSalesProcessing> state,
+                                                             boolean replayed) {
+        when(history.findProcessing(DATE)).thenReturn(state);
 
-        assertThat(replayFilter().test(publication(ShiftSaleHistoryRecoveryService.LISTENER_ID, event()))).isTrue();
+        assertThat(replayFilter().test(publication(ShiftSaleHistoryRecoveryService.LISTENER_ID, event())))
+                .isEqualTo(replayed);
     }
 
-    @Test
-    void replaysItsDurablePublicationWhenEvenThePendingMarkerCouldNotBeWritten() {
-        when(history.findProcessing(DATE)).thenReturn(Optional.empty());
-
-        assertThat(replayFilter().test(publication(ShiftSaleHistoryRecoveryService.LISTENER_ID, event()))).isTrue();
-    }
-
-    @Test
-    void doesNotAttemptAFailedPendingDateTwiceDuringTheSamePass() {
-        when(history.findProcessing(DATE)).thenReturn(Optional.of(pending()));
-
-        assertThat(replayFilter().test(publication(ShiftSaleHistoryRecoveryService.LISTENER_ID, event()))).isFalse();
+    static Stream<Arguments> processingStates() {
+        return Stream.of(
+                Arguments.of(Optional.of(processed(1)), true),
+                Arguments.of(Optional.empty(), true),
+                Arguments.of(Optional.of(pending()), false));
     }
 
     @Test

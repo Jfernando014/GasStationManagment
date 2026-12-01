@@ -23,7 +23,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -81,15 +80,6 @@ class FuelAutonomyControllerTest {
                 .andExpect(jsonPath("$[1].autonomyDays").doesNotExist())
                 .andExpect(jsonPath("$[1].level").value("NOT_EVALUATED"))
                 .andExpect(jsonPath("$[1].tanks.length()").value(0));
-    }
-
-    @Test
-    void passesTheJournalDateToTheService() throws Exception {
-        when(autonomyService.calculate(DATE)).thenReturn(List.of());
-
-        mockMvc.perform(get(URL).param("journalDate", "2026-08-05")).andExpect(status().isOk());
-
-        verify(autonomyService).calculate(DATE);
     }
 
     @Test

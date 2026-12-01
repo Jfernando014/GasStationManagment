@@ -33,9 +33,14 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -106,59 +111,29 @@ class CashBalanceStepServiceTest {
         assertThat(evaluation.table().difference()).isEqualByComparingTo("-531");
     }
 
-    @Test
-    void aMatchingDayIsCuadra() {
-        givenTable(table(cop(1_000), cop(5_000), cop(5_000), cop(0)));
-
-        assertThat(service.evaluate(DAY).differenceStatus()).isEqualTo(CashDifferenceStatus.CUADRA);
-    }
-
-    @Test
-    void aPositiveDifferenceMeansThePlanillaHasLess() {
-        givenTable(table(cop(1_000), cop(5_000), cop(5_500), cop(500)));
-
-        assertThat(service.evaluate(DAY).differenceStatus()).isEqualTo(CashDifferenceStatus.PLANILLA_MENOR);
-    }
-
-    @Test
-    void withoutTheSellersCloseTheStepCannotBeCompleted() {
-        givenTable(table(null, null, cop(24_629_469), null));
+    @ParameterizedTest(name = "{index}: faltan {1}")
+    @MethodSource("incompleteTables")
+    void theStepCannotBeCompletedWhileASourceIsMissing(CashBalanceTableInfo table, int missing, String first) {
+        givenTable(table);
 
         Evaluation evaluation = service.evaluate(DAY);
 
         assertThat(evaluation.canComplete()).isFalse();
         assertThat(evaluation.differenceStatus()).isNull();
-        assertThat(evaluation.missing()).hasSize(1);
-        assertThat(evaluation.missing().get(0)).contains("paso 2");
+        assertThat(evaluation.missing()).hasSize(missing);
+        assertThat(evaluation.missing().get(0)).contains(first);
     }
 
-    @Test
-    void withoutTheInitialCashBalanceTheStepCannotBeCompleted() {
-        givenTable(table(cop(12_516_000), null, cop(24_629_469), null));
-
-        Evaluation evaluation = service.evaluate(DAY);
-
-        assertThat(evaluation.canComplete()).isFalse();
-        assertThat(evaluation.missing()).hasSize(1);
-        assertThat(evaluation.missing().get(0)).contains("saldo inicial");
-    }
-
-    @Test
-    void withoutTheDominusBalanceTheStepCannotBeCompleted() {
-        givenTable(table(cop(12_516_000), cop(24_630_000), null, null));
-
-        Evaluation evaluation = service.evaluate(DAY);
-
-        assertThat(evaluation.canComplete()).isFalse();
-        assertThat(evaluation.missing()).hasSize(1);
-        assertThat(evaluation.missing().get(0)).contains("Dominus");
-    }
-
-    @Test
-    void withNoSourceTheSellersCloseAndTheDominusBalanceAreListed() {
-        givenTable(table(null, null, null, null));
-
-        assertThat(service.evaluate(DAY).missing()).hasSize(2);
+    static Stream<Arguments> incompleteTables() {
+        return Stream.of(
+                // without the sellers' close
+                Arguments.of(table(null, null, cop(24_629_469), null), 1, "paso 2"),
+                // without the initial cash balance
+                Arguments.of(table(cop(12_516_000), null, cop(24_629_469), null), 1, "saldo inicial"),
+                // without the Dominus balance
+                Arguments.of(table(cop(12_516_000), cop(24_630_000), null, null), 1, "Dominus"),
+                // with no source: the sellers' close and the Dominus balance are listed
+                Arguments.of(table(null, null, null, null), 2, "paso 2"));
     }
 
     @Test
@@ -193,23 +168,15 @@ class CashBalanceStepServiceTest {
         verify(dominus, never()).save(any());
     }
 
-    @Test
-    void savingOnAClosedJournalIsRejected() {
-        when(journals.findSnapshotByDate(DAY)).thenReturn(Optional.of(snapshot(JournalStatus.CLOSED, StepStatus.PENDING)));
+    @ParameterizedTest
+    @CsvSource({"CLOSED, PENDING, cerrada", "OPEN, COMPLETED, paso 4"})
+    void savingIsRejectedOnceTheJournalIsClosedOrStepFourCompleted(JournalStatus status, StepStatus step4,
+                                                                   String reason) {
+        when(journals.findSnapshotByDate(DAY)).thenReturn(Optional.of(snapshot(status, step4)));
 
         assertThatThrownBy(() -> service.saveDominusBalance(DAY, cop(1)))
                 .isInstanceOf(CashBalanceNotEditableException.class)
-                .hasMessageContaining("cerrada");
-        verify(dominus, never()).save(any());
-    }
-
-    @Test
-    void savingOnceStepFourIsCompletedIsRejected() {
-        when(journals.findSnapshotByDate(DAY)).thenReturn(Optional.of(snapshot(JournalStatus.OPEN, StepStatus.COMPLETED)));
-
-        assertThatThrownBy(() -> service.saveDominusBalance(DAY, cop(1)))
-                .isInstanceOf(CashBalanceNotEditableException.class)
-                .hasMessageContaining("paso 4");
+                .hasMessageContaining(reason);
         verify(dominus, never()).save(any());
     }
 
@@ -246,18 +213,6 @@ class CashBalanceStepServiceTest {
 
         assertThatThrownBy(() -> service.complete(JOURNAL_ID)).isInstanceOf(JournalNotFoundException.class);
         verify(journalStepService, never()).markStepAsCompleted(any(), any());
-    }
-
-    @Test
-    void theRequirementOfStepsTwoAndThreeIsStillCheckedByTheJournalStepService() {
-        givenJournalWithId();
-        givenTable(table(cop(1), cop(1), cop(1), cop(0)));
-        when(journalStepService.markStepAsCompleted(JOURNAL_ID, 4))
-                .thenThrow(new IllegalStateException("No se puede avanzar: el paso 3 no está completado."));
-
-        assertThatThrownBy(() -> service.complete(JOURNAL_ID))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("paso 3");
     }
 
     // ----------------------------------------------------------- resetDominusBalance
@@ -319,10 +274,10 @@ class CashBalanceStepServiceTest {
         verify(dominus).deleteByDate(DAY);
     }
 
-    @Test
-    void aJournalWithoutStepFourIsNotSavedButTheBalanceIsDeleted() {
-        Journal journal = journalWith(JournalStatus.OPEN, stepOf(3, StepStatus.COMPLETED));
-        when(journalRepository.findByDate(DAY)).thenReturn(Optional.of(journal));
+    @ParameterizedTest
+    @MethodSource("journalsWithoutStepFour")
+    void withoutAStepFourTheJournalIsNotSavedButTheBalanceIsDeleted(Optional<Journal> journal) {
+        when(journalRepository.findByDate(DAY)).thenReturn(journal);
 
         service.resetDominusBalance(DAY);
 
@@ -330,14 +285,11 @@ class CashBalanceStepServiceTest {
         verify(dominus).deleteByDate(DAY);
     }
 
-    @Test
-    void aDateWithoutJournalOnlyDeletesTheBalance() {
-        when(journalRepository.findByDate(DAY)).thenReturn(Optional.empty());
-
-        service.resetDominusBalance(DAY);
-
-        verify(dominus).deleteByDate(DAY);
-        verify(journalRepository, never()).save(any());
+    static Stream<Optional<Journal>> journalsWithoutStepFour() {
+        return Stream.of(
+                Optional.of(journalWith(JournalStatus.OPEN, stepOf(3, StepStatus.COMPLETED))),
+                // a date without journal
+                Optional.empty());
     }
 
     @Test

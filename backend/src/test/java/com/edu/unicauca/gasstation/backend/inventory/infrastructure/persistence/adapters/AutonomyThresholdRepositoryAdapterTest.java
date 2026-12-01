@@ -1,41 +1,27 @@
 package com.edu.unicauca.gasstation.backend.inventory.infrastructure.persistence.adapters;
 
 import com.edu.unicauca.gasstation.backend.inventory.domain.models.AutonomyThreshold;
-import com.edu.unicauca.gasstation.backend.inventory.infrastructure.persistence.mappers.AutonomyThresholdPersistenceMapper;
+import com.edu.unicauca.gasstation.backend.testsupport.MigratedSchemaJpaTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.test.context.TestPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@TestPropertySource(properties = "server.port=0")
-@Import({AutonomyThresholdRepositoryAdapter.class, AutonomyThresholdPersistenceMapper.class})
-@Testcontainers
-class AutonomyThresholdRepositoryAdapterTest {
+class AutonomyThresholdRepositoryAdapterTest extends MigratedSchemaJpaTestBase {
 
     private static final LocalDate AUG_1 = LocalDate.of(2026, 8, 1);
     private static final LocalDate SEP_1 = LocalDate.of(2026, 9, 1);
-
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
 
     @Autowired
     private AutonomyThresholdRepositoryAdapter adapter;
@@ -67,22 +53,18 @@ class AutonomyThresholdRepositoryAdapterTest {
         assertThat(found.getCreatedAt()).isEqualTo(LocalDateTime.of(2026, 8, 5, 10, 0));
     }
 
-    @Test
-    void findEffectiveOnReturnsTheLatestThresholdNotAfterTheDate() {
-        AutonomyThreshold found = adapter.findEffectiveOn(LocalDate.of(2026, 8, 31)).orElseThrow();
+    /** The latest threshold that is not after the date, which includes the validity date itself. */
+    @ParameterizedTest(name = "el {0} rige el umbral del {1}")
+    @CsvSource({
+            "2026-08-31, 2026-08-01, 5.0",
+            "2026-09-01, 2026-09-01, 7.0",
+            // before the first validity there is none
+            "2026-07-31,           ,    "})
+    void findEffectiveOnReturnsTheThresholdInForceOnTheDate(LocalDate date, LocalDate validFrom, BigDecimal warning) {
+        Optional<AutonomyThreshold> found = adapter.findEffectiveOn(date);
 
-        assertThat(found.getValidFrom()).isEqualTo(AUG_1);
-        assertThat(found.getWarningDays()).isEqualByComparingTo("5.0");
-    }
-
-    @Test
-    void findEffectiveOnIsInclusiveOnTheValidityDate() {
-        assertThat(adapter.findEffectiveOn(SEP_1).orElseThrow().getWarningDays()).isEqualByComparingTo("7.0");
-    }
-
-    @Test
-    void findEffectiveOnReturnsEmptyBeforeTheFirstValidity() {
-        assertThat(adapter.findEffectiveOn(LocalDate.of(2026, 7, 31))).isEmpty();
+        assertThat(found.map(AutonomyThreshold::getValidFrom)).isEqualTo(Optional.ofNullable(validFrom));
+        found.ifPresent(threshold -> assertThat(threshold.getWarningDays()).isEqualByComparingTo(warning));
     }
 
     @Test
@@ -96,15 +78,14 @@ class AutonomyThresholdRepositoryAdapterTest {
         assertThat(adapter.findAll()).extracting(AutonomyThreshold::getValidFrom).containsExactly(SEP_1, AUG_1);
     }
 
-    @Test
-    void theDatabaseRejectsAnotherThresholdWithTheSameValidityDate() {
-        assertThatThrownBy(() -> adapter.save(threshold(AUG_1, "9.0", "4.0")))
-                .isInstanceOf(DataIntegrityViolationException.class);
-    }
-
-    @Test
-    void theDatabaseRejectsACriticalThresholdThatIsNotLowerThanTheWarning() {
-        assertThatThrownBy(() -> adapter.save(threshold(LocalDate.of(2026, 11, 1), "2.0", "5.0")))
+    @ParameterizedTest(name = "desde {0}, aviso {1}, crítico {2}")
+    @CsvSource({
+            // another threshold with the same validity date
+            "2026-08-01, 9.0, 4.0",
+            // a critical threshold that is not lower than the warning
+            "2026-11-01, 2.0, 5.0"})
+    void theDatabaseRejectsAThresholdThatBreaksItsRules(LocalDate validFrom, String warning, String critical) {
+        assertThatThrownBy(() -> adapter.save(threshold(validFrom, warning, critical)))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 

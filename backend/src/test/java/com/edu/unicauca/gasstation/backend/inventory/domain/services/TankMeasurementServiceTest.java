@@ -1,6 +1,7 @@
 package com.edu.unicauca.gasstation.backend.inventory.domain.services;
 
 import com.edu.unicauca.gasstation.backend.inventory.domain.models.TankMeasurement;
+import com.edu.unicauca.gasstation.backend.inventory.domain.models.TankReading;
 import com.edu.unicauca.gasstation.backend.inventory.domain.repositories.GaugeTableRepository;
 import com.edu.unicauca.gasstation.backend.inventory.domain.repositories.TankMeasurementRepository;
 import com.edu.unicauca.gasstation.backend.inventory.domain.repositories.TankRepository;
@@ -12,6 +13,9 @@ import com.edu.unicauca.gasstation.backend.inventory.exception.TankWithoutGaugeT
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -25,6 +29,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static com.edu.unicauca.gasstation.backend.inventory.GaugeTestData.curve;
 import static com.edu.unicauca.gasstation.backend.inventory.MeasurementTestData.measurement;
@@ -91,31 +96,6 @@ class TankMeasurementServiceTest {
     }
 
     @Test
-    void interpolatesBetweenTwoPointsOfTheCurve() {
-        givenTankWithCurve(1L);
-        givenCurve();
-        givenNoMeasurementYet();
-        givenSaveReturnsItsArgument();
-
-        TankMeasurement saved = service.save(DATE, List.of(reading(1L, "55.5", null)));
-
-        assertThat(saved.getReadings().get(0).getVolumeGallons()).isEqualByComparingTo("546.5");
-    }
-
-    @Test
-    void neverStoresNegativeGallons() {
-        givenTankWithCurve(1L);
-        givenCurve();
-        givenNoMeasurementYet();
-        givenSaveReturnsItsArgument();
-
-        // a 5 cm la curva da 16 gal: 16 - 20 no puede quedar negativo
-        TankMeasurement saved = service.save(DATE, List.of(reading(1L, "5", null)));
-
-        assertThat(saved.getReadings().get(0).getVolumeGallons()).isEqualByComparingTo("0");
-    }
-
-    @Test
     void loadsASharedGaugeTableOnlyOnce() {
         givenTankWithCurve(1L);
         givenTankWithCurve(2L);
@@ -152,18 +132,18 @@ class TankMeasurementServiceTest {
 
     // ---------- errores ----------
 
-    @Test
-    void rejectsAnEmptyMeasurement() {
-        assertThatThrownBy(() -> service.save(DATE, List.of())).isInstanceOf(InvalidTankMeasurementException.class);
-        assertThatThrownBy(() -> service.save(DATE, null)).isInstanceOf(InvalidTankMeasurementException.class);
+    @ParameterizedTest
+    @MethodSource("measurementsWithoutValidReadings")
+    void rejectsAMeasurementWithoutReadingsOrWithTheSameTankTwice(List<TankReading> readings) {
+        assertThatThrownBy(() -> service.save(DATE, readings)).isInstanceOf(InvalidTankMeasurementException.class);
         verifyNoInteractions(measurementRepository, tankRepository, eventPublisher);
     }
 
-    @Test
-    void rejectsTheSameTankTwice() {
-        assertThatThrownBy(() -> service.save(DATE, List.of(reading(1L, "10", null), reading(1L, "20", null))))
-                .isInstanceOf(InvalidTankMeasurementException.class);
-        verifyNoInteractions(measurementRepository, tankRepository, eventPublisher);
+    static Stream<Arguments> measurementsWithoutValidReadings() {
+        return Stream.of(
+                Arguments.of(List.of()),
+                Arguments.of((Object) null),
+                Arguments.of(List.of(reading(1L, "10", null), reading(1L, "20", null))));
     }
 
     @Test

@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.edu.unicauca.gasstation.backend.sales.domain.models.CashDifferenceStatus;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class CashBalanceCalculatorTest {
 
@@ -20,30 +22,18 @@ class CashBalanceCalculatorTest {
         assertThat(planilla).isEqualByComparingTo("24630000");
     }
 
-    @Test
-    void augustFirstGivesMinus531AndThePlanillaHasMoreCashThanDominus() {
-        BigDecimal planilla = CashBalanceCalculator.planillaBalance(cop("12114000"), cop("12516000"));
+    @ParameterizedTest(name = "Dominus {0} contra planilla {1}: {3}")
+    @CsvSource({
+            // 01/08: the planilla has more cash than Dominus
+            "24629469,  24630000, -531, PLANILLA_MAYOR",
+            "24630500,  24630000,  500, PLANILLA_MENOR",
+            "500000.00, 500000,      0, CUADRA"})
+    void theDifferenceIsDominusLessThePlanillaAndItsSignGivesTheStatus(
+            BigDecimal dominus, BigDecimal planilla, String expected, CashDifferenceStatus status) {
+        BigDecimal difference = CashBalanceCalculator.difference(dominus, planilla);
 
-        BigDecimal difference = CashBalanceCalculator.difference(cop("24629469"), planilla);
-
-        assertThat(difference).isEqualByComparingTo("-531");
-        assertThat(CashBalanceCalculator.statusOf(difference)).isEqualTo(CashDifferenceStatus.PLANILLA_MAYOR);
-    }
-
-    @Test
-    void aPlanillaWithLessCashThanDominusGivesAPositiveDifference() {
-        BigDecimal difference = CashBalanceCalculator.difference(cop("24630500"), cop("24630000"));
-
-        assertThat(difference).isEqualByComparingTo("500");
-        assertThat(CashBalanceCalculator.statusOf(difference)).isEqualTo(CashDifferenceStatus.PLANILLA_MENOR);
-    }
-
-    @Test
-    void equalBalancesMatch() {
-        BigDecimal difference = CashBalanceCalculator.difference(cop("500000.00"), cop("500000"));
-
-        assertThat(difference).isEqualByComparingTo("0");
-        assertThat(CashBalanceCalculator.statusOf(difference)).isEqualTo(CashDifferenceStatus.CUADRA);
+        assertThat(difference).isEqualByComparingTo(expected);
+        assertThat(CashBalanceCalculator.statusOf(difference)).isEqualTo(status);
     }
 
     @Test

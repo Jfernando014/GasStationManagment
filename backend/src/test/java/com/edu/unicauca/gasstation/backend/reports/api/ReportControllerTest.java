@@ -28,8 +28,12 @@ import com.edu.unicauca.gasstation.backend.reports.infrastructure.export.Variati
 import java.io.IOException;
 import java.security.Principal;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -74,39 +78,24 @@ class ReportControllerTest {
                 .build();
     }
 
-    @Test
-    void adminDownloadsVariationExcel() throws Exception {
-        MvcResult result = mvc.perform(get(BASE + "variation/2026-08-01").principal(user("ADMIN")))
+    @ParameterizedTest(name = "{0}: {2}")
+    @MethodSource("downloads")
+    void adminDownloadsEachReport(String url, String contentType, String fileName) throws Exception {
+        MvcResult result = mvc.perform(get(BASE + url).principal(user("ADMIN")))
                 .andExpect(status().isOk())
-                .andExpect(content().contentType(ReportController.XLSX))
+                .andExpect(content().contentType(contentType))
                 .andReturn();
 
-        assertTrue(result.getResponse().getHeader(HttpHeaders.CONTENT_DISPOSITION)
-                .contains("variacion-2026-08-01.xlsx"));
+        assertTrue(result.getResponse().getHeader(HttpHeaders.CONTENT_DISPOSITION).contains(fileName));
     }
 
-    @Test
-    void adminDownloadsDominusComplementExcel() throws Exception {
-        MvcResult result = mvc.perform(get(BASE + "dominus-complement/2026-08-01").principal(user("ADMIN")))
-                .andExpect(status().isOk())
-                .andExpect(content().contentType(ReportController.XLSX))
-                .andReturn();
-
-        assertTrue(result.getResponse().getHeader(HttpHeaders.CONTENT_DISPOSITION)
-                .contains("complemento-dominus-2026-08-01.xlsx"));
-    }
-
-    @Test
-    void adminDownloadsBalancePowerPoint() throws Exception {
-        MvcResult result = mvc.perform(get(BASE + "balance")
-                        .param("from", "2026-08-01").param("to", "2026-08-02")
-                        .principal(user("ADMIN")))
-                .andExpect(status().isOk())
-                .andExpect(content().contentType(ReportController.PPTX))
-                .andReturn();
-
-        assertTrue(result.getResponse().getHeader(HttpHeaders.CONTENT_DISPOSITION)
-                .contains("balance-operativo-2026-08-01_2026-08-02.pptx"));
+    static Stream<Arguments> downloads() {
+        return Stream.of(
+                Arguments.of("variation/2026-08-01", ReportController.XLSX, "variacion-2026-08-01.xlsx"),
+                Arguments.of("dominus-complement/2026-08-01", ReportController.XLSX,
+                        "complemento-dominus-2026-08-01.xlsx"),
+                Arguments.of("balance?from=2026-08-01&to=2026-08-02", ReportController.PPTX,
+                        "balance-operativo-2026-08-01_2026-08-02.pptx"));
     }
 
     @Test

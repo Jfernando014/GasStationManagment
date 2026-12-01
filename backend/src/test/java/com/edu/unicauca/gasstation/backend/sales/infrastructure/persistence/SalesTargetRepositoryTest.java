@@ -4,42 +4,30 @@ import com.edu.unicauca.gasstation.backend.sales.SalesTargetTestData;
 import com.edu.unicauca.gasstation.backend.sales.domain.models.*;
 import com.edu.unicauca.gasstation.backend.sales.domain.services.SalesTargetService;
 import com.edu.unicauca.gasstation.backend.sales.exception.DuplicateSalesTargetException;
-import com.edu.unicauca.gasstation.backend.sales.infrastructure.persistence.adapters.SalesTargetRepositoryAdapter;
-import com.edu.unicauca.gasstation.backend.sales.infrastructure.persistence.mappers.SalesTargetPersistenceMapper;
+import com.edu.unicauca.gasstation.backend.testsupport.MigratedSchemaJpaTestBase;
 import java.math.BigDecimal;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.assertj.core.api.Assertions.*;
 
-@DataJpaTest(showSql = false, properties = {"spring.jpa.hibernate.ddl-auto=validate", "server.port=0", "spring.jpa.show-sql=false"})
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Testcontainers
-@Import({SalesTargetService.class, SalesTargetRepositoryAdapter.class, SalesTargetPersistenceMapper.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-class SalesTargetRepositoryTest {
-    @Container
-    @ServiceConnection
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+class SalesTargetRepositoryTest extends MigratedSchemaJpaTestBase {
     @Autowired SalesTargetService service;
     @Autowired JdbcTemplate jdbc;
 
+    // This class commits, so it also leaves the shared database empty for the others
     @BeforeEach
+    @AfterEach
     void emptyTargets() { jdbc.execute("TRUNCATE TABLE sales_targets"); }
 
     @Test

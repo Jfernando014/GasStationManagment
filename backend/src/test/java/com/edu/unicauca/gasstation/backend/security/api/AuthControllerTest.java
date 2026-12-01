@@ -13,8 +13,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.security.Principal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -61,7 +64,7 @@ class AuthControllerTest {
     private AuthenticationProvider authenticationProvider;
 
     @Test
-    @DisplayName("POST /api/v1/auth/login should return 200 OK with token when credentials are correct")
+    @DisplayName("POST /api/v1/auth/login is public and returns 200 OK with token when credentials are correct")
     void loginReturnsOkWithTokenWhenCredentialsAreCorrect() throws Exception {
         AuthRequest request = AuthRequest.builder()
                 .username("admin")
@@ -81,16 +84,16 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.token").value("valid.jwt.token"));
     }
 
-    @Test
-    @DisplayName("POST /api/v1/auth/login should return 401 Unauthorized when credentials are bad")
-    void loginReturns401UnauthorizedWhenCredentialsAreBad() throws Exception {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("loginFailures")
+    @DisplayName("POST /api/v1/auth/login should return 401 Unauthorized on bad credentials or unknown user")
+    void loginReturns401Unauthorized(RuntimeException failure) throws Exception {
         AuthRequest request = AuthRequest.builder()
                 .username("admin")
                 .password("wrongPassword")
                 .build();
 
-        when(authService.login(any(AuthRequest.class)))
-                .thenThrow(new BadCredentialsException("Bad credentials"));
+        when(authService.login(any(AuthRequest.class))).thenThrow(failure);
 
         mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -98,38 +101,10 @@ class AuthControllerTest {
                 .andExpect(status().isUnauthorized());
     }
 
-    @Test
-    @DisplayName("POST /api/v1/auth/login should return 401 Unauthorized when user is not found")
-    void loginReturns401UnauthorizedWhenUserNotFound() throws Exception {
-        AuthRequest request = AuthRequest.builder()
-                .username("unknown")
-                .password("password")
-                .build();
-
-        when(authService.login(any(AuthRequest.class)))
-                .thenThrow(new UsernameNotFoundException("User not found"));
-
-        mockMvc.perform(post("/api/v1/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    @DisplayName("POST /api/v1/auth/login should be accessible without Authorization header")
-    void loginIsPermittedWithoutAuthorizationHeader() throws Exception {
-        AuthRequest request = AuthRequest.builder()
-                .username("admin")
-                .password("admin123")
-                .build();
-
-        when(authService.login(any(AuthRequest.class)))
-                .thenReturn(AuthResponse.builder().token("jwt").build());
-
-        mockMvc.perform(post("/api/v1/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isOk());
+    static Stream<RuntimeException> loginFailures() {
+        return Stream.of(
+                new BadCredentialsException("Bad credentials"),
+                new UsernameNotFoundException("User not found"));
     }
 
     @Test

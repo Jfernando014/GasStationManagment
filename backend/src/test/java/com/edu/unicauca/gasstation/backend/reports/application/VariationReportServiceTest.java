@@ -9,7 +9,11 @@ import com.edu.unicauca.gasstation.backend.reports.domain.models.ReportDay;
 import com.edu.unicauca.gasstation.backend.reports.domain.models.VariationReport;
 import com.edu.unicauca.gasstation.backend.reports.exception.ReportNoDataException;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Tests the VARIACIÓN report construction and its no-data rule.
@@ -35,12 +39,13 @@ class VariationReportServiceTest {
         assertEquals(2, report.alertCount());
     }
 
-    @Test
-    void failsWithTheExactNoDataMessageWhenTheDayDoesNotExist() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("daysWithoutData")
+    void failsWithTheExactNoDataMessage(String situation, Optional<ReportDay> found) {
         ReportDataService data = new ReportDataService(null, null, null, null) {
             @Override
             public Optional<ReportDay> findDay(java.time.LocalDate date) {
-                return Optional.empty();
+                return found;
             }
         };
 
@@ -50,18 +55,13 @@ class VariationReportServiceTest {
         assertEquals("No hay información suficiente para generar el reporte de esta fecha", exception.getMessage());
     }
 
-    @Test
-    void failsWithTheExactNoDataMessageWhenTheDayHasNoVariations() {
-        ReportDataService data = new ReportDataService(null, null, null, null) {
-            @Override
-            public Optional<ReportDay> findDay(java.time.LocalDate date) {
-                ReportDay day = liveDay();
-                return Optional.of(new ReportDay(day.date(), day.source(), day.totalGallons(),
-                        day.totalDelivered(), day.totalCash(), day.totalBasket(), day.totalDiscrepancy(),
-                        day.fuelSales(), day.vendors(), java.util.List.of(), day.cash(), day.alertCount()));
-            }
-        };
-
-        assertThrows(ReportNoDataException.class, () -> new VariationReportService(data).build(DATE));
+    static Stream<Arguments> daysWithoutData() {
+        ReportDay day = liveDay();
+        ReportDay withoutVariations = new ReportDay(day.date(), day.source(), day.totalGallons(),
+                day.totalDelivered(), day.totalCash(), day.totalBasket(), day.totalDiscrepancy(),
+                day.fuelSales(), day.vendors(), java.util.List.of(), day.cash(), day.alertCount());
+        return Stream.of(
+                Arguments.of("the day does not exist", Optional.empty()),
+                Arguments.of("the day has no variations", Optional.of(withoutVariations)));
     }
 }

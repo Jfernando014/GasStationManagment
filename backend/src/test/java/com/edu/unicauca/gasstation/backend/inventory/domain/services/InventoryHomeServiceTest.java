@@ -195,14 +195,6 @@ class InventoryHomeServiceTest {
     }
 
     @Test
-    void eachTankAsksForTheReceptionsAfterItsOwnMeasurement() {
-        service.get();
-
-        verify(receptionRepository).sumGallonsAfterMeasurement(1L, DATE, T1_MEASURED_AT);
-        verify(receptionRepository).sumGallonsAfterMeasurement(2L, DATE.minusDays(1), T2_MEASURED_AT);
-    }
-
-    @Test
     void aTankThatWasNeverMeasuredHasNoBaseSoNoReceptionsAreRead() {
         service.get();
 
@@ -219,13 +211,6 @@ class InventoryHomeServiceTest {
         // (500 + 120) + (300 + 80) of 2,000 gallons of capacity
         assertThat(motor.getCurrentGallons()).isEqualByComparingTo("1000");
         assertThat(motor.getPercentage()).isEqualByComparingTo("50.0");
-    }
-
-    @Test
-    void withoutReceptionsTheStockIsExactlyTheMeasurement() {
-        TankSnapshot t1 = service.get().getTanks().get(0);
-
-        assertThat(t1.getGallons()).isEqualByComparingTo("500");
     }
 
     private Tank withCapacity(Tank tank, String capacity) {

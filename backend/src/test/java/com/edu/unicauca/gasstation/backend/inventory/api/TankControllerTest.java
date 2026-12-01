@@ -11,6 +11,9 @@ import com.edu.unicauca.gasstation.backend.inventory.infrastructure.mappers.Tank
 import com.edu.unicauca.gasstation.backend.security.infrastructure.jwt.JwtAuthenticationFilter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -26,6 +29,8 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -74,52 +79,33 @@ class TankControllerTest {
                 .andExpect(jsonPath("$.fuelType").value("MOTOR"));
     }
 
-    @Test
-    void createTankRejectsNonPositiveCapacity() throws Exception {
+    @ParameterizedTest(name = "{1}: {2}")
+    @MethodSource("requestsRejectedByTheDto")
+    void createTankRejectsAnInvalidRequest(Consumer<TankRequest> change, String field, String message)
+            throws Exception {
         TankRequest request = validRequest();
-        request.setMaxCapacityGallons(new BigDecimal("-5"));
+        change.accept(request);
 
         postTank(request)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("maxCapacityGallons"))
-                .andExpect(jsonPath("$.fields[0].message").value("The capacity must be a positive numerical value"));
+                .andExpect(jsonPath("$.fields[0].field").value(field))
+                .andExpect(jsonPath("$.fields[0].message").value(message));
         verifyNoInteractions(tankService);
     }
 
-    @Test
-    void createTankRejectsBlankName() throws Exception {
-        TankRequest request = validRequest();
-        request.setName("");
-
-        postTank(request)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("name"))
-                .andExpect(jsonPath("$.fields[0].message").value("The NAME and CAPACITY fields are required"));
-        verifyNoInteractions(tankService);
+    static Stream<Arguments> requestsRejectedByTheDto() {
+        String required = "The NAME and CAPACITY fields are required";
+        return Stream.of(
+                invalid(r -> r.setMaxCapacityGallons(new BigDecimal("-5")), "maxCapacityGallons",
+                        "The capacity must be a positive numerical value"),
+                invalid(r -> r.setName(""), "name", required),
+                invalid(r -> r.setMaxCapacityGallons(null), "maxCapacityGallons", required),
+                invalid(r -> r.setToleranceCm(new BigDecimal("-1")), "toleranceCm",
+                        "The tolerance must be a numeric value greater than or equal to zero"));
     }
 
-    @Test
-    void createTankRejectsMissingCapacity() throws Exception {
-        TankRequest request = validRequest();
-        request.setMaxCapacityGallons(null);
-
-        postTank(request)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("maxCapacityGallons"))
-                .andExpect(jsonPath("$.fields[0].message").value("The NAME and CAPACITY fields are required"));
-        verifyNoInteractions(tankService);
-    }
-
-    @Test
-    void createTankRejectsNegativeTolerance() throws Exception {
-        TankRequest request = validRequest();
-        request.setToleranceCm(new BigDecimal("-1"));
-
-        postTank(request)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("toleranceCm"))
-                .andExpect(jsonPath("$.fields[0].message").value("The tolerance must be a numeric value greater than or equal to zero"));
-        verifyNoInteractions(tankService);
+    private static Arguments invalid(Consumer<TankRequest> change, String field, String message) {
+        return Arguments.of(change, field, message);
     }
 
     @Test

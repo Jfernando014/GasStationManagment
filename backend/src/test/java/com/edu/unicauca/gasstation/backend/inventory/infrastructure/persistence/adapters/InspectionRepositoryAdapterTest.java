@@ -2,33 +2,23 @@ package com.edu.unicauca.gasstation.backend.inventory.infrastructure.persistence
 
 import com.edu.unicauca.gasstation.backend.inventory.InspectionCategory;
 import com.edu.unicauca.gasstation.backend.inventory.domain.models.Inspection;
-import com.edu.unicauca.gasstation.backend.inventory.infrastructure.persistence.mappers.InspectionPersistenceMapper;
+import com.edu.unicauca.gasstation.backend.testsupport.HibernateSchemaJpaTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.test.context.TestPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import static com.edu.unicauca.gasstation.backend.inventory.InspectionTestData.inspection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@TestPropertySource(properties = {"server.port=0", "spring.jpa.hibernate.ddl-auto=create-drop"})
-@Import({InspectionRepositoryAdapter.class, InspectionPersistenceMapper.class})
-@Testcontainers
-class InspectionRepositoryAdapterTest {
+class InspectionRepositoryAdapterTest extends HibernateSchemaJpaTestBase {
 
     private static final LocalDate FEB_18 = LocalDate.of(2026, 2, 18);
     private static final LocalDate MAR_15 = LocalDate.of(2026, 3, 15);
@@ -38,10 +28,6 @@ class InspectionRepositoryAdapterTest {
     private static final LocalDate OCT_10 = LocalDate.of(2026, 10, 10);
     private static final LocalDate FEB_18_2027 = LocalDate.of(2027, 2, 18);
     private static final LocalDate MAY_12_2027 = LocalDate.of(2027, 5, 12);
-
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
 
     @Autowired
     private InspectionRepositoryAdapter adapter;
@@ -138,43 +124,23 @@ class InspectionRepositoryAdapterTest {
 
     // ---------- search ----------
 
-    @Test
-    void searchWithoutFiltersReturnsEverythingWithTheNearestDueDateFirst() {
-        assertThat(adapter.search(null, null, null)).extracting(Inspection::getCode)
-                .containsExactly("CAL-ONAC-2026-08", "CAL-ONAC-2026-09",
-                        "HERM-TK-2026-01", "AMB-CRC-2026-01");
-    }
+    /** Filters by category and execution date, both limits included, with the nearest due date first. */
+    @ParameterizedTest(name = "{0}, ejecutadas desde {1} hasta {2}: {3}")
+    @CsvSource({
+            ",       ,           ,           CAL-ONAC-2026-08 CAL-ONAC-2026-09 HERM-TK-2026-01 AMB-CRC-2026-01",
+            "ONAC,   ,           ,           CAL-ONAC-2026-08 CAL-ONAC-2026-09",
+            ",       2026-03-15, 2026-04-10, CAL-ONAC-2026-08 CAL-ONAC-2026-09",
+            ",       2026-04-10, ,           CAL-ONAC-2026-09 AMB-CRC-2026-01",
+            ",       ,           2026-04-10, CAL-ONAC-2026-08 CAL-ONAC-2026-09 HERM-TK-2026-01",
+            "ONAC,   2026-04-10, ,           CAL-ONAC-2026-09",
+            "BOMBAS, ,           ,",
+            ",       2030-01-01, ,"})
+    void searchFiltersByCategoryAndExecutionDate(InspectionCategory category, LocalDate from, LocalDate to,
+                                                 String codes) {
+        List<String> expected = codes == null ? List.of() : List.of(codes.split(" "));
 
-    @Test
-    void searchFiltersByCategory() {
-        assertThat(adapter.search(InspectionCategory.ONAC, null, null))
-                .extracting(Inspection::getCode)
-                .containsExactly("CAL-ONAC-2026-08", "CAL-ONAC-2026-09");
-    }
-
-    @Test
-    void searchFiltersByExecutionDateRangeIncludingBothLimits() {
-        assertThat(adapter.search(null, MAR_15, APR_10)).extracting(Inspection::getCode)
-                .containsExactly("CAL-ONAC-2026-08", "CAL-ONAC-2026-09");
-    }
-
-    @Test
-    void searchFiltersByOnlyOneLimit() {
-        assertThat(adapter.search(null, APR_10, null)).hasSize(2);
-        assertThat(adapter.search(null, null, APR_10)).hasSize(3);
-    }
-
-    @Test
-    void searchCombinesCategoryAndDateRange() {
-        assertThat(adapter.search(InspectionCategory.ONAC, APR_10, null))
-                .extracting(Inspection::getCode)
-                .containsExactly("CAL-ONAC-2026-09");
-    }
-
-    @Test
-    void searchReturnsAnEmptyListWhenNothingMatches() {
-        assertThat(adapter.search(InspectionCategory.BOMBAS, null, null)).isEmpty();
-        assertThat(adapter.search(null, LocalDate.of(2030, 1, 1), null)).isEmpty();
+        assertThat(adapter.search(category, from, to)).extracting(Inspection::getCode)
+                .containsExactlyElementsOf(expected);
     }
 
     @Test

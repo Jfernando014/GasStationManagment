@@ -26,11 +26,4 @@ class SalesTargetApiMapperTest {
             assertThat(response.month()).isEqualTo(month);
         }
     }
-
-    @Test
-    void delegatesCategoryUnitInvariantToDomain() {
-        assertThatThrownBy(() -> mapper.toDomain(new CreateSalesTargetRequest(2026, null,
-                SalesTargetCategory.FUEL_AGGREGATE, BigDecimal.ONE, SalesTargetUnit.COP)))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
 }

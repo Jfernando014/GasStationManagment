@@ -2,9 +2,15 @@ package com.edu.unicauca.gasstation.backend.inventory.domain.services;
 
 import com.edu.unicauca.gasstation.backend.inventory.domain.models.GaugePoint;
 import com.edu.unicauca.gasstation.backend.inventory.domain.models.GaugeTable;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static com.edu.unicauca.gasstation.backend.inventory.GaugeTestData.assertInvalidGauge;
 import static com.edu.unicauca.gasstation.backend.inventory.GaugeTestData.curve;
@@ -18,53 +24,30 @@ class GaugeCsvParserTest {
 
     // ---------- parse: formato ----------
 
-    @Test
-    void parsesCommaSeparatedValuesWithHeader() {
-        List<GaugePoint> points = parser.parse("Altura_cm,Volumen_Galones\n1,1\n2,4\n");
-
-        assertThat(points).hasSize(2);
-        assertThat(points.get(1).getHeightCm()).isEqualByComparingTo("2");
-        assertThat(points.get(1).getVolumeGallons()).isEqualByComparingTo("4");
+    @ParameterizedTest
+    @MethodSource("acceptedFiles")
+    void parsesTheAcceptedFormats(String content, List<GaugePoint> expected) {
+        assertThat(parser.parse(content))
+                .usingRecursiveComparison()
+                .withComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .isEqualTo(expected);
     }
 
-    @Test
-    void parsesWithoutHeader() {
-        assertThat(parser.parse("1,1\n2,4")).hasSize(2);
+    static Stream<Arguments> acceptedFiles() {
+        List<GaugePoint> integers = List.of(point("1", "1"), point("2", "4"));
+        List<GaugePoint> decimals = List.of(point("10.5", "100.25"), point("11", "110"));
+        return Stream.of(
+                file("comas con cabecera", "Altura_cm,Volumen_Galones\n1,1\n2,4\n", integers),
+                file("finales de línea de Windows", "Altura_cm,Volumen_Galones\r\n1,1\r\n2,4\r\n", integers),
+                file("marca de orden de bytes de Excel", "﻿Altura_cm,Volumen_Galones\n1,1\n2,4", integers),
+                file("punto y coma con coma decimal", "10,5;100,25\n11;110", decimals),
+                file("tabulador con coma decimal y cabecera", "Altura\tVolumen\n10,5\t100,25\n",
+                        List.of(point("10.5", "100.25"))),
+                file("comas con punto decimal y sin cabecera", "10.5,100.25\n11,110", decimals));
     }
 
-    @Test
-    void parsesWindowsLineEndings() {
-        assertThat(parser.parse("Altura_cm,Volumen_Galones\r\n1,1\r\n2,4\r\n")).hasSize(2);
-    }
-
-    @Test
-    void parsesSemicolonSeparatedValuesWithDecimalComma() {
-        List<GaugePoint> points = parser.parse("10,5;100,25\n11;110");
-
-        assertThat(points.get(0).getHeightCm()).isEqualByComparingTo("10.5");
-        assertThat(points.get(0).getVolumeGallons()).isEqualByComparingTo("100.25");
-        assertThat(points.get(1).getHeightCm()).isEqualByComparingTo("11");
-    }
-
-    @Test
-    void parsesTabSeparatedValuesWithDecimalCommaAndHeader() {
-        List<GaugePoint> points = parser.parse("Altura\tVolumen\n10,5\t100,25\n");
-
-        assertThat(points).hasSize(1);
-        assertThat(points.get(0).getHeightCm()).isEqualByComparingTo("10.5");
-    }
-
-    @Test
-    void parsesCommaSeparatedValuesWithDotDecimals() {
-        List<GaugePoint> points = parser.parse("10.5,100.25\n11,110");
-
-        assertThat(points.get(0).getHeightCm()).isEqualByComparingTo("10.5");
-        assertThat(points.get(0).getVolumeGallons()).isEqualByComparingTo("100.25");
-    }
-
-    @Test
-    void stripsTheByteOrderMarkAddedByExcel() {
-        assertThat(parser.parse("\uFEFFAltura_cm,Volumen_Galones\n1,1\n2,4")).hasSize(2);
+    private static Arguments file(String format, String content, List<GaugePoint> expected) {
+        return Arguments.of(Named.of(format, content), expected);
     }
 
     @Test
@@ -76,25 +59,19 @@ class GaugeCsvParserTest {
 
     // ---------- parse: errores ----------
 
-    @Test
-    void rejectsDecimalCommasWhenTheSeparatorIsAComma() {
-        // "10,5,100" son tres columnas: no se adivina qué coma es decimal
-        assertInvalidGauge(() -> parser.parse("10,5,100"), "line[1]");
+    @ParameterizedTest
+    @MethodSource("rejectedFiles")
+    void rejectsAnInvalidLineAndPointsToIt(String content, String field) {
+        assertInvalidGauge(() -> parser.parse(content), field);
     }
 
-    @Test
-    void rejectsALineWithANonNumericValue() {
-        assertInvalidGauge(() -> parser.parse("1,1\n2,xyz"), "line[2]");
-    }
-
-    @Test
-    void rejectsALineWithASingleValue() {
-        assertInvalidGauge(() -> parser.parse("1,1\n2"), "line[2]");
-    }
-
-    @Test
-    void keepsLineNumbersWhenThereAreBlankLines() {
-        assertInvalidGauge(() -> parser.parse("1,1\n\nabc,4"), "line[3]");
+    static Stream<Arguments> rejectedFiles() {
+        return Stream.of(
+                // "10,5,100" son tres columnas: no se adivina qué coma es decimal
+                Arguments.of(Named.of("coma decimal con separador coma", "10,5,100"), "line[1]"),
+                Arguments.of(Named.of("valor no numérico", "1,1\n2,xyz"), "line[2]"),
+                Arguments.of(Named.of("un solo valor", "1,1\n2"), "line[2]"),
+                Arguments.of(Named.of("línea en blanco intermedia", "1,1\n\nabc,4"), "line[3]"));
     }
 
     @Test

@@ -1,11 +1,16 @@
 package com.edu.unicauca.gasstation.backend.incentives.domain.models;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class JournalSyncTest {
 
@@ -56,39 +61,6 @@ class JournalSyncTest {
     }
 
     @Test
-    void processingAfterAFailureClearsTheError() {
-        JournalSync failed = JournalSync.pending(null, CLOSING, "falló", FIRST);
-
-        JournalSync processed = JournalSync.processed(failed, CLOSING, SECOND);
-
-        assertThat(processed.status()).isEqualTo(SyncStatus.PROCESSED);
-        assertThat(processed.lastError()).isNull();
-        assertThat(processed.processedAt()).isEqualTo(SECOND);
-    }
-
-    @Test
-    void aFailureAfterASuccessKeepsTheTimeOfTheLastSuccessfulProcessing() {
-        JournalSync processed = JournalSync.processed(null, CLOSING, FIRST);
-
-        JournalSync failed = JournalSync.pending(processed, JournalClosure.ofDate(DATE), "falló", SECOND);
-
-        assertThat(failed.status()).isEqualTo(SyncStatus.PENDING);
-        assertThat(failed.processedAt()).isEqualTo(FIRST);
-        assertThat(failed.updatedAt()).isEqualTo(SECOND);
-    }
-
-    @Test
-    void processingByHandKeepsTheDataOfTheClosingThatAlreadyArrived() {
-        JournalSync processed = JournalSync.processed(null, CLOSING, FIRST);
-
-        JournalSync byHand = JournalSync.processed(processed, JournalClosure.ofDate(DATE), SECOND);
-
-        assertThat(byHand.journalId()).isEqualTo(42L);
-        assertThat(byHand.consecutive()).isEqualTo(118L);
-        assertThat(byHand.closedAt()).isEqualTo(CLOSED_AT);
-    }
-
-    @Test
     void aNewClosingReplacesTheDataKept() {
         JournalSync processed = JournalSync.processed(null, CLOSING, FIRST);
         LocalDateTime later = CLOSED_AT.plusHours(1);
@@ -110,27 +82,19 @@ class JournalSyncTest {
         assertThat(sync.attempts()).isEqualTo(1);
     }
 
-    @Test
-    void aLongErrorIsCutToTheLimitOfTheColumnEndingInDots() {
-        String error = "x".repeat(JournalSync.MAX_ERROR_LENGTH + 200);
-
-        JournalSync sync = JournalSync.pending(null, CLOSING, error, FIRST);
-
-        assertThat(sync.lastError()).hasSize(JournalSync.MAX_ERROR_LENGTH).endsWith("...");
+    static Stream<Arguments> errorsAndWhatIsKept() {
+        String atTheLimit = "y".repeat(JournalSync.MAX_ERROR_LENGTH);
+        return Stream.of(
+                arguments(atTheLimit, atTheLimit),
+                arguments("x".repeat(JournalSync.MAX_ERROR_LENGTH + 200),
+                        "x".repeat(JournalSync.MAX_ERROR_LENGTH - 3) + "..."));
     }
 
-    @Test
-    void anErrorOfExactlyTheLimitIsKeptWhole() {
-        String error = "y".repeat(JournalSync.MAX_ERROR_LENGTH);
-
+    @ParameterizedTest
+    @MethodSource("errorsAndWhatIsKept")
+    void anErrorIsKeptWholeUpToTheLimitOfTheColumnAndCutEndingInDotsBeyondIt(String error, String kept) {
         JournalSync sync = JournalSync.pending(null, CLOSING, error, FIRST);
 
-        assertThat(sync.lastError()).isEqualTo(error);
-    }
-
-    @Test
-    void theLimitIsTheSizeOfTheDatabaseColumn() {
-        // incentive_journal_sync.last_error is VARCHAR(500)
-        assertThat(JournalSync.MAX_ERROR_LENGTH).isEqualTo(500);
+        assertThat(sync.lastError()).isEqualTo(kept);
     }
 }

@@ -10,12 +10,16 @@ import com.edu.unicauca.gasstation.backend.inventory.exception.ProductNotFoundEx
 import com.edu.unicauca.gasstation.backend.inventory.infrastructure.mappers.ProductMapperImpl;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -25,6 +29,8 @@ import com.edu.unicauca.gasstation.backend.security.infrastructure.jwt.JwtAuthen
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
@@ -90,88 +96,34 @@ class ProductControllerTest {
                 .andExpect(jsonPath("$.marginPercent", nullValue()));
     }
 
-    @Test
-    void createProductRejectsBlankCode() throws Exception {
+    @ParameterizedTest(name = "{1}: {2}")
+    @MethodSource("requestsRejectedByTheDto")
+    void createProductRejectsAnInvalidRequest(Consumer<ProductRequest> change, String field, String message)
+            throws Exception {
         ProductRequest request = validRequest();
-        request.setCode("  ");
+        change.accept(request);
 
         postProduct(request)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("code"))
-                .andExpect(jsonPath("$.fields[0].message").value(ProductRequest.CODE_REQUIRED));
+                .andExpect(jsonPath("$.fields[0].field").value(field))
+                .andExpect(jsonPath("$.fields[0].message").value(message));
         verifyNoInteractions(productService);
     }
 
-    @Test
-    void createProductRejectsTooLongCode() throws Exception {
-        ProductRequest request = validRequest();
-        request.setCode("1".repeat(21));
-
-        postProduct(request)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("code"))
-                .andExpect(jsonPath("$.fields[0].message").value(ProductRequest.CODE_SIZE));
-        verifyNoInteractions(productService);
+    static Stream<Arguments> requestsRejectedByTheDto() {
+        return Stream.of(
+                invalid(r -> r.setCode("  "), "code", ProductRequest.CODE_REQUIRED),
+                invalid(r -> r.setCode("1".repeat(21)), "code", ProductRequest.CODE_SIZE),
+                invalid(r -> r.setName(""), "name", ProductRequest.NAME_REQUIRED),
+                invalid(r -> r.setCategory(null), "category", ProductRequest.CATEGORY_REQUIRED),
+                invalid(r -> r.setPrice(BigDecimal.ZERO), "price", ProductRequest.PRICE_POSITIVE),
+                invalid(r -> r.setPrice(null), "price", ProductRequest.PRICE_REQUIRED),
+                invalid(r -> r.setCost(new BigDecimal("-1")), "cost", ProductRequest.COST_NOT_NEGATIVE),
+                invalid(r -> r.setActive(null), "active", ProductRequest.ACTIVE_REQUIRED));
     }
 
-    @Test
-    void createProductRejectsBlankName() throws Exception {
-        ProductRequest request = validRequest();
-        request.setName("");
-
-        postProduct(request)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("name"))
-                .andExpect(jsonPath("$.fields[0].message").value(ProductRequest.NAME_REQUIRED));
-        verifyNoInteractions(productService);
-    }
-
-    @Test
-    void createProductRejectsMissingCategory() throws Exception {
-        ProductRequest request = validRequest();
-        request.setCategory(null);
-
-        postProduct(request)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("category"))
-                .andExpect(jsonPath("$.fields[0].message").value(ProductRequest.CATEGORY_REQUIRED));
-        verifyNoInteractions(productService);
-    }
-
-    @Test
-    void createProductRejectsZeroPrice() throws Exception {
-        ProductRequest request = validRequest();
-        request.setPrice(BigDecimal.ZERO);
-
-        postProduct(request)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("price"))
-                .andExpect(jsonPath("$.fields[0].message").value(ProductRequest.PRICE_POSITIVE));
-        verifyNoInteractions(productService);
-    }
-
-    @Test
-    void createProductRejectsMissingPrice() throws Exception {
-        ProductRequest request = validRequest();
-        request.setPrice(null);
-
-        postProduct(request)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("price"))
-                .andExpect(jsonPath("$.fields[0].message").value(ProductRequest.PRICE_REQUIRED));
-        verifyNoInteractions(productService);
-    }
-
-    @Test
-    void createProductRejectsNegativeCost() throws Exception {
-        ProductRequest request = validRequest();
-        request.setCost(new BigDecimal("-1"));
-
-        postProduct(request)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("cost"))
-                .andExpect(jsonPath("$.fields[0].message").value(ProductRequest.COST_NOT_NEGATIVE));
-        verifyNoInteractions(productService);
+    private static Arguments invalid(Consumer<ProductRequest> change, String field, String message) {
+        return Arguments.of(change, field, message);
     }
 
     @Test
@@ -182,18 +134,6 @@ class ProductControllerTest {
         request.setCost(BigDecimal.ZERO);
 
         postProduct(request).andExpect(status().isCreated());
-    }
-
-    @Test
-    void createProductRejectsMissingActive() throws Exception {
-        ProductRequest request = validRequest();
-        request.setActive(null);
-
-        postProduct(request)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("active"))
-                .andExpect(jsonPath("$.fields[0].message").value(ProductRequest.ACTIVE_REQUIRED));
-        verifyNoInteractions(productService);
     }
 
     @Test
@@ -288,20 +228,21 @@ class ProductControllerTest {
                 .andExpect(jsonPath("$.code").value("80217"));
     }
 
-    @Test
-    void updateProductReturnsNotFoundWhenProductDoesNotExist() throws Exception {
-        when(productService.update(eq(99L), any(Product.class))).thenThrow(new ProductNotFoundException(99L));
-
-        putProduct(99L, validRequest()).andExpect(status().isNotFound());
-    }
-
-    @Test
-    void updateProductReturnsConflictWhenAnotherProductUsesTheCode() throws Exception {
-        when(productService.update(eq(1L), any(Product.class))).thenThrow(new DuplicateProductCodeException("80262"));
+    @ParameterizedTest
+    @MethodSource("updateFailures")
+    void updateProductReturnsTheStatusAndMessageOfTheServiceError(RuntimeException failure, HttpStatus expected)
+            throws Exception {
+        when(productService.update(eq(1L), any(Product.class))).thenThrow(failure);
 
         putProduct(1L, validRequest())
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Ya existe un producto con el código 80262"));
+                .andExpect(status().is(expected.value()))
+                .andExpect(jsonPath("$.message").value(failure.getMessage()));
+    }
+
+    static Stream<Arguments> updateFailures() {
+        return Stream.of(
+                Arguments.of(new ProductNotFoundException(1L), HttpStatus.NOT_FOUND),
+                Arguments.of(new DuplicateProductCodeException("80262"), HttpStatus.CONFLICT));
     }
 
     @Test

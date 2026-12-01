@@ -15,6 +15,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -66,11 +68,11 @@ class JournalStep3ValidationServiceTest {
 
     // ─── validateAndCompleteStep3 ──────────────────────────────────────────────
 
-    @Test
-    @DisplayName("Should complete Step 3 successfully when Credibanco amount is positive and parameter exists")
-    void completesStep3WhenCredibancoIsPositiveAndParameterExists() {
-        DaySummary daySummary = buildDaySummary(new BigDecimal("1000000.00"), new BigDecimal("5000000.00"));
-
+    @ParameterizedTest(name = "total Credibanco {0}")
+    @ValueSource(strings = {"1000000.00", "0"})
+    @DisplayName("Should complete Step 3 when the total Credibanco is not negative and the parameter exists")
+    void completesStep3WhenCredibancoIsNotNegative(BigDecimal credibanco) {
+        DaySummary daySummary = buildDaySummary(credibanco, new BigDecimal("5000000.00"));
         JournalStep completedStep = JournalStep.builder()
                 .id(30L)
                 .stepNumber(3)
@@ -87,29 +89,6 @@ class JournalStep3ValidationServiceTest {
 
         assertThat(result.getStatus()).isEqualTo(StepStatus.COMPLETED);
         assertThat(result.getStepNumber()).isEqualTo(3);
-        verify(journalStepService).markStepAsCompleted(JOURNAL_ID, 3);
-    }
-
-    @Test
-    @DisplayName("Should complete Step 3 when total Credibanco is zero (no card payments)")
-    void completesStep3WhenCredibancoIsZero() {
-        DaySummary daySummary = buildDaySummary(BigDecimal.ZERO, new BigDecimal("3000000.00"));
-
-        JournalStep completedStep = JournalStep.builder()
-                .id(30L)
-                .stepNumber(3)
-                .status(StepStatus.COMPLETED)
-                .build();
-
-        when(journalRepository.findById(JOURNAL_ID)).thenReturn(Optional.of(journal));
-        when(sellerCloseQuery.findDaySummary(JOURNAL_DATE)).thenReturn(Optional.of(daySummary));
-        when(salesParameterService.effective(eq(SalesParameterKey.CREDIBANCO_COMMISSION_RATE), eq(JOURNAL_DATE)))
-                .thenReturn(new SalesParameterValue(SalesParameterKey.CREDIBANCO_COMMISSION_RATE, COMMISSION_RATE, JOURNAL_DATE));
-        when(journalStepService.markStepAsCompleted(JOURNAL_ID, 3)).thenReturn(completedStep);
-
-        JournalStep result = service.validateAndCompleteStep3(JOURNAL_ID);
-
-        assertThat(result.getStatus()).isEqualTo(StepStatus.COMPLETED);
         verify(journalStepService).markStepAsCompleted(JOURNAL_ID, 3);
     }
 

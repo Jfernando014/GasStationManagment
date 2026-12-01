@@ -15,6 +15,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -66,48 +68,31 @@ class DayJournalAdapterTest {
                 .build();
     }
 
-    @Test
-    @DisplayName("Returns NO_JOURNAL when no journal exists for the given date")
-    void returnsNoJournalWhenMissing() {
-        when(journalRepository.findByDate(date)).thenReturn(Optional.empty());
+    /** An empty value stands for a date without journal. */
+    @ParameterizedTest(name = "paso 1 {0}: {1}")
+    @CsvSource({", NO_JOURNAL", "PENDING, PENDING", "COMPLETED, CONFIRMED"})
+    @DisplayName("Reports the status of step 1 of the journal of the date")
+    void reportsTheStatusOfStepOne(StepStatus stepOne, Step1Status expected) {
+        if (stepOne != null) {
+            step1.setStatus(stepOne);
+        }
+        when(journalRepository.findByDate(date))
+                .thenReturn(stepOne == null ? Optional.empty() : Optional.of(journal));
 
-        assertThat(adapter.step1Status(date)).isEqualTo(Step1Status.NO_JOURNAL);
+        assertThat(adapter.step1Status(date)).isEqualTo(expected);
     }
 
-    @Test
-    @DisplayName("Returns PENDING when step 1 is pending")
-    void returnsPendingWhenStep1Pending() {
-        when(journalRepository.findByDate(date)).thenReturn(Optional.of(journal));
+    @ParameterizedTest(name = "jornada {0}: editable {1}")
+    @CsvSource({", true", "OPEN, true", "CLOSED, false"})
+    @DisplayName("A date is editable unless its journal is CLOSED, even without journal yet")
+    void isEditableUnlessTheJournalIsClosed(JournalStatus status, boolean editable) {
+        if (status != null) {
+            journal.setStatus(status);
+        }
+        when(journalRepository.findByDate(date))
+                .thenReturn(status == null ? Optional.empty() : Optional.of(journal));
 
-        assertThat(adapter.step1Status(date)).isEqualTo(Step1Status.PENDING);
-    }
-
-    @Test
-    @DisplayName("Returns CONFIRMED when step 1 is completed")
-    void returnsConfirmedWhenStep1Completed() {
-        step1.setStatus(StepStatus.COMPLETED);
-        when(journalRepository.findByDate(date)).thenReturn(Optional.of(journal));
-
-        assertThat(adapter.step1Status(date)).isEqualTo(Step1Status.CONFIRMED);
-    }
-
-    @Test
-    @DisplayName("Returns true for isEditable when journal is OPEN or does not exist yet")
-    void isEditableReturnsTrueWhenOpenOrMissing() {
-        when(journalRepository.findByDate(date)).thenReturn(Optional.empty());
-        assertThat(adapter.isEditable(date)).isTrue();
-
-        when(journalRepository.findByDate(date)).thenReturn(Optional.of(journal));
-        assertThat(adapter.isEditable(date)).isTrue();
-    }
-
-    @Test
-    @DisplayName("Returns false for isEditable when journal is CLOSED")
-    void isEditableReturnsFalseWhenClosed() {
-        journal.setStatus(JournalStatus.CLOSED);
-        when(journalRepository.findByDate(date)).thenReturn(Optional.of(journal));
-
-        assertThat(adapter.isEditable(date)).isFalse();
+        assertThat(adapter.isEditable(date)).isEqualTo(editable);
     }
 
     @Test

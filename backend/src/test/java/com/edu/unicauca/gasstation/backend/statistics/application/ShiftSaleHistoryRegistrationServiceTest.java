@@ -13,10 +13,13 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -130,12 +133,56 @@ class ShiftSaleHistoryRegistrationServiceTest {
         assertThat(saved()).extracting(ShiftSaleHistory::support).containsExactly(false, true);
     }
 
-    @Test
-    void oneEffectiveShiftCannotCertifyAnotherCloseOfTheSameSeller() {
-        when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of(close(WORKER_A, "DIA"), close(WORKER_A, "NOCHE")));
-        when(staff.getDayStaff(DATE)).thenReturn(day(member(WORKER_A, "DIA", "TITULAR")));
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("closesTheDayStaffCannotCertify")
+    void marksTheDayPendingWhenTheStaffCannotCertifyTheCloses(
+            String rule, List<SellerCloseQuery.VendorCloseSummary> closes, DayStaff dayStaff, Code code) {
+        when(sales.findVendorClosesByDate(DATE)).thenReturn(closes);
+        when(staff.getDayStaff(DATE)).thenReturn(dayStaff);
 
-        incident(Code.SHIFT_MISMATCH);
+        incident(code);
+    }
+
+    static Stream<Arguments> closesTheDayStaffCannotCertify() {
+        var dia = close(WORKER_A, "DIA");
+        var staffOfDia = day(member(WORKER_A, "DIA", "TITULAR"));
+        var titular = member(WORKER_A, "DIA", "TITULAR");
+        var absentee = new DayStaff.Absentee(WORKER_A, "Recorded seller", "DIA",
+                DayStaff.NoveltyType.ABSENCE, "Absent");
+        var missingAmounts = new SellerCloseQuery.VendorCloseSummary(DATE, WORKER_A.toString(), "Recorded seller",
+                "DIA", 1, null, null, null, null, null, null, null, null, null, null, null, null, null, "CUADRA",
+                List.of());
+        return Stream.of(
+                Arguments.of("one effective shift cannot certify another close of the same seller",
+                        List.of(dia, close(WORKER_A, "NOCHE")), staffOfDia, Code.SHIFT_MISMATCH),
+                Arguments.of("an unknown UUID does not match another worker by name",
+                        List.of(close(WORKER_B, "DIA")), staffOfDia, Code.WORKER_NOT_IN_DAY_STAFF),
+                Arguments.of("a worker omitted by the source is pending, inactive workers included",
+                        List.of(dia), day(), Code.WORKER_NOT_IN_DAY_STAFF),
+                Arguments.of("an absentee cannot be used as effective staff", List.of(dia),
+                        new DayStaff(DATE, List.of(), List.of(absentee), DayStaff.Step1Status.CONFIRMED, true,
+                                List.of()),
+                        Code.WORKER_NOT_IN_DAY_STAFF),
+                Arguments.of("a null staff response", List.of(dia), null, Code.INVALID_STAFF_RESPONSE),
+                Arguments.of("staff of another operational date", List.of(dia),
+                        new DayStaff(DATE.plusDays(1), List.of(titular), List.of(), DayStaff.Step1Status.CONFIRMED,
+                                true, List.of()),
+                        Code.INVALID_STAFF_RESPONSE),
+                Arguments.of("an unsupported role is not approximated to titular", List.of(dia),
+                        day(member(WORKER_A, "DIA", "OTHER")), Code.UNSUPPORTED_ROLE),
+                Arguments.of("ambiguous members are not resolved by taking the first", List.of(dia),
+                        day(titular, titular), Code.AMBIGUOUS_SHIFT),
+                Arguments.of("duplicate source closes prevent the confirmation of the whole day",
+                        List.of(dia, dia), staffOfDia, Code.DUPLICATE_CLOSE),
+                Arguments.of("two spellings of one worker cannot duplicate the same shift",
+                        List.of(dia, close(WORKER_A.toString().toUpperCase(Locale.ROOT), "DIA")), staffOfDia,
+                        Code.DUPLICATE_CLOSE),
+                Arguments.of("a missing recorded amount is not replaced with zero", List.of(missingAmounts),
+                        staffOfDia, Code.INVALID_SALE),
+                Arguments.of("one unresolved seller after a valid one prevents any partial save",
+                        List.of(dia, close("001001", "12-7")),
+                        day(member(WORKER_A, "DIA", "TITULAR"), member(WORKER_B, "12-7", "APOYO")),
+                        Code.INVALID_VENDOR_IDENTIFIER));
     }
 
     @Test
@@ -161,33 +208,6 @@ class ShiftSaleHistoryRegistrationServiceTest {
         incident(Code.INVALID_VENDOR_IDENTIFIER);
     }
 
-    @Test
-    void unknownUuidDoesNotMatchAnotherWorkerByName() {
-        when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of(close(WORKER_B, "DIA")));
-        when(staff.getDayStaff(DATE)).thenReturn(day(member(WORKER_A, "DIA", "TITULAR")));
-
-        incident(Code.WORKER_NOT_IN_DAY_STAFF);
-    }
-
-    @Test
-    void aWorkerOmittedByTheSourceIsPendingIncludingInactiveWorkers() {
-        when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of(close(WORKER_A, "DIA")));
-        when(staff.getDayStaff(DATE)).thenReturn(day());
-
-        incident(Code.WORKER_NOT_IN_DAY_STAFF);
-    }
-
-    @Test
-    void anAbsenteeCannotBeUsedAsEffectiveStaff() {
-        var absentee = new DayStaff.Absentee(WORKER_A, "Recorded seller", "DIA",
-                DayStaff.NoveltyType.ABSENCE, "Absent");
-        when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of(close(WORKER_A, "DIA")));
-        when(staff.getDayStaff(DATE)).thenReturn(new DayStaff(DATE, List.of(), List.of(absentee),
-                DayStaff.Step1Status.CONFIRMED, true, List.of()));
-
-        incident(Code.WORKER_NOT_IN_DAY_STAFF);
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"NOCHE", "Dia", " DIA "})
     void requiresExactWorkedCodeWithoutAliasesOrWhitespaceGuessing(String shift) {
@@ -197,13 +217,23 @@ class ShiftSaleHistoryRegistrationServiceTest {
         incident(Code.SHIFT_MISMATCH);
     }
 
-    @Test
-    void sourceCloseOfAnotherDateCannotBeRelabelledAsTheClosedDay() {
-        when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of(
-                close(DATE.plusDays(1), WORKER_A.toString(), "DIA", "Seller", 1, AMOUNTS)));
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidSalesResponses")
+    void anInvalidSalesResponseIsAnIncidentBeforeTheStaffIsQueried(
+            String rule, List<SellerCloseQuery.VendorCloseSummary> response) {
+        when(sales.findVendorClosesByDate(DATE)).thenReturn(response);
 
         incident(Code.INVALID_SALES_RESPONSE);
         verifyNoInteractions(staff);
+    }
+
+    static Stream<Arguments> invalidSalesResponses() {
+        return Stream.of(
+                Arguments.of("a close of another date cannot be relabelled as the closed day",
+                        List.of(close(DATE.plusDays(1), WORKER_A.toString(), "DIA", "Seller", 1, AMOUNTS))),
+                Arguments.of("a null response is not an empty successful day", null),
+                Arguments.of("a null close inside a response is not discarded",
+                        Arrays.asList(close(WORKER_A, "DIA"), null)));
     }
 
     @Test
@@ -236,91 +266,15 @@ class ShiftSaleHistoryRegistrationServiceTest {
         queryFailure(failure);
     }
 
-    @Test
-    void nullSalesResponseIsAnIncidentNotAnEmptySuccessfulDay() {
-        when(sales.findVendorClosesByDate(DATE)).thenReturn(null);
-
-        incident(Code.INVALID_SALES_RESPONSE);
-        verifyNoInteractions(staff);
-    }
-
-    @Test
-    void nullCloseInsideAnOtherwiseAvailableResponseIsNotDiscarded() {
-        when(sales.findVendorClosesByDate(DATE)).thenReturn(Arrays.asList(close(WORKER_A, "DIA"), null));
-
-        incident(Code.INVALID_SALES_RESPONSE);
-        verifyNoInteractions(staff);
-    }
-
-    @Test
-    void nullStaffResponseIsAnIncident() {
-        when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of(close(WORKER_A, "DIA")));
-        when(staff.getDayStaff(DATE)).thenReturn(null);
-
-        incident(Code.INVALID_STAFF_RESPONSE);
-    }
-
-    @Test
-    void staffOfAnotherOperationalDateIsAnIncident() {
-        when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of(close(WORKER_A, "DIA")));
-        when(staff.getDayStaff(DATE)).thenReturn(new DayStaff(DATE.plusDays(1),
-                List.of(member(WORKER_A, "DIA", "TITULAR")), List.of(), DayStaff.Step1Status.CONFIRMED, true, List.of()));
-
-        incident(Code.INVALID_STAFF_RESPONSE);
-    }
-
+    /** No status certifies the roles while the novelties are not applied, not even the confirmed one. */
     @ParameterizedTest
-    @EnumSource(value = DayStaff.Step1Status.class, names = "CONFIRMED", mode = EnumSource.Mode.EXCLUDE)
-    void unconfirmedStaffCannotCertifyEffectiveRolesOrNovelties(DayStaff.Step1Status status) {
+    @EnumSource(DayStaff.Step1Status.class)
+    void staffWithoutAppliedNoveltiesCannotCertifyEffectiveRoles(DayStaff.Step1Status status) {
         when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of(close(WORKER_A, "DIA")));
         when(staff.getDayStaff(DATE)).thenReturn(new DayStaff(DATE, List.of(member(WORKER_A, "DIA", "TITULAR")),
                 List.of(), status, false, List.of()));
 
         incident(Code.STAFF_NOT_CONFIRMED);
-    }
-
-    @Test
-    void confirmedStatusWithoutAppliedNoveltiesIsInsufficient() {
-        when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of(close(WORKER_A, "DIA")));
-        when(staff.getDayStaff(DATE)).thenReturn(new DayStaff(DATE, List.of(member(WORKER_A, "DIA", "TITULAR")),
-                List.of(), DayStaff.Step1Status.CONFIRMED, false, List.of()));
-
-        incident(Code.STAFF_NOT_CONFIRMED);
-    }
-
-    @Test
-    void unsupportedEffectiveRolesAreNotApproximatedToTitular() {
-        when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of(close(WORKER_A, "DIA")));
-        when(staff.getDayStaff(DATE)).thenReturn(day(member(WORKER_A, "DIA", "OTHER")));
-
-        incident(Code.UNSUPPORTED_ROLE);
-    }
-
-    @Test
-    void ambiguousEffectiveMembersAreNotResolvedByTakingTheFirst() {
-        var member = member(WORKER_A, "DIA", "TITULAR");
-        when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of(close(WORKER_A, "DIA")));
-        when(staff.getDayStaff(DATE)).thenReturn(day(member, member));
-
-        incident(Code.AMBIGUOUS_SHIFT);
-    }
-
-    @Test
-    void duplicateSourceClosesPreventConfirmationOfTheWholeDay() {
-        var close = close(WORKER_A, "DIA");
-        when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of(close, close));
-        when(staff.getDayStaff(DATE)).thenReturn(day(member(WORKER_A, "DIA", "TITULAR")));
-
-        incident(Code.DUPLICATE_CLOSE);
-    }
-
-    @Test
-    void differentTextRepresentationsOfOneWorkerCannotDuplicateTheSameWorkedShift() {
-        when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of(close(WORKER_A, "DIA"),
-                close(WORKER_A.toString().toUpperCase(Locale.ROOT), "DIA")));
-        when(staff.getDayStaff(DATE)).thenReturn(day(member(WORKER_A, "DIA", "TITULAR")));
-
-        incident(Code.DUPLICATE_CLOSE);
     }
 
     @Test
@@ -346,16 +300,6 @@ class ShiftSaleHistoryRegistrationServiceTest {
     }
 
     @Test
-    void missingRecordedAmountIsNotReplacedWithZero() {
-        var missing = new SellerCloseQuery.VendorCloseSummary(DATE, WORKER_A.toString(), "Recorded seller", "DIA", 1,
-                null, null, null, null, null, null, null, null, null, null, null, null, null, "CUADRA", List.of());
-        when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of(missing));
-        when(staff.getDayStaff(DATE)).thenReturn(day(member(WORKER_A, "DIA", "TITULAR")));
-
-        incident(Code.INVALID_SALE);
-    }
-
-    @Test
     void explicitZeroAmountsAreValidRecordedObservations() {
         var zero = new BigDecimal("0.0000");
         var amounts = new ShiftSaleAmounts(zero, zero, zero, zero, zero, zero, zero);
@@ -367,15 +311,6 @@ class ShiftSaleHistoryRegistrationServiceTest {
         service.registerClosedJournal(JOURNAL);
 
         assertThat(saved().getFirst().sales()).isEqualTo(amounts);
-    }
-
-    @Test
-    void oneUnresolvedSellerAfterAValidSellerPreventsAnyPartialSave() {
-        when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of(close(WORKER_A, "DIA"), close("001001", "12-7")));
-        when(staff.getDayStaff(DATE)).thenReturn(day(member(WORKER_A, "DIA", "TITULAR"),
-                member(WORKER_B, "12-7", "APOYO")));
-
-        incident(Code.INVALID_VENDOR_IDENTIFIER);
     }
 
     @Test

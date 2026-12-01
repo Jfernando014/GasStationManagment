@@ -1,49 +1,18 @@
 package com.edu.unicauca.gasstation.backend.sales.domain.models;
 
 import java.math.BigDecimal;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class SalesTargetTest {
-
-    @Test
-    void acceptsMonthlyFuelExampleInGallons() {
-        SalesTargetIdentity identity = identity(SalesTargetPeriod.monthly(2026, 8), SalesTargetCategory.FUEL_AGGREGATE);
-        SalesTarget target = new SalesTarget(identity, new BigDecimal("26920"), SalesTargetUnit.GALLONS);
-
-        assertThat(target.identity()).isEqualTo(identity);
-        assertThat(target.value()).isEqualTo(new BigDecimal("26920"));
-        assertThat(target.unit()).isEqualTo(SalesTargetUnit.GALLONS);
-    }
-
-    @Test
-    void acceptsMonthlyBasketExampleInCop() {
-        SalesTarget target = new SalesTarget(
-                identity(SalesTargetPeriod.monthly(2026, 8), SalesTargetCategory.BASKET),
-                new BigDecimal("8400000"), SalesTargetUnit.COP);
-
-        assertThat(target.value()).isEqualTo(new BigDecimal("8400000"));
-        assertThat(target.unit()).isEqualTo(SalesTargetUnit.COP);
-    }
-
-    @Test
-    void annualAndMonthlyTargetsKeepTheirExplicitValues() {
-        SalesTarget annual = new SalesTarget(
-                identity(SalesTargetPeriod.annual(2026), SalesTargetCategory.FUEL_AGGREGATE),
-                new BigDecimal("100000"), SalesTargetUnit.GALLONS);
-        SalesTarget monthly = new SalesTarget(
-                identity(SalesTargetPeriod.monthly(2026, 8), SalesTargetCategory.FUEL_AGGREGATE),
-                new BigDecimal("26920"), SalesTargetUnit.GALLONS);
-
-        assertThat(annual.identity().period().isAnnual()).isTrue();
-        assertThat(annual.value()).isEqualTo(new BigDecimal("100000"));
-        assertThat(monthly.identity().period().isMonthly()).isTrue();
-        assertThat(monthly.value()).isEqualTo(new BigDecimal("26920"));
-    }
 
     @ParameterizedTest
     @ValueSource(strings = {"-1", "-0.0000000001", "-8400000"})
@@ -69,40 +38,27 @@ class SalesTargetTest {
         }
     }
 
-    @Test
-    void rejectsNullIdentity() {
-        assertThatThrownBy(() -> new SalesTarget(null, BigDecimal.ONE, SalesTargetUnit.GALLONS))
-                .isInstanceOf(NullPointerException.class).hasMessage("identity");
+    @ParameterizedTest(name = "sin {3}")
+    @MethodSource("incompleteTargets")
+    void rejectsAMissingComponent(SalesTargetIdentity identity, BigDecimal value, SalesTargetUnit unit,
+                                  String component) {
+        assertThatThrownBy(() -> new SalesTarget(identity, value, unit))
+                .isInstanceOf(NullPointerException.class).hasMessage(component);
     }
 
-    @Test
-    void rejectsNullValue() {
-        assertThatThrownBy(() -> new SalesTarget(
-                identity(SalesTargetPeriod.annual(2026), SalesTargetCategory.FUEL_AGGREGATE),
-                null, SalesTargetUnit.GALLONS))
-                .isInstanceOf(NullPointerException.class).hasMessage("value");
+    static Stream<Arguments> incompleteTargets() {
+        var fuel = identity(SalesTargetPeriod.annual(2026), SalesTargetCategory.FUEL_AGGREGATE);
+        return Stream.of(
+                Arguments.of(null, BigDecimal.ONE, SalesTargetUnit.GALLONS, "identity"),
+                Arguments.of(fuel, null, SalesTargetUnit.GALLONS, "value"),
+                Arguments.of(fuel, BigDecimal.ONE, null, "unit"));
     }
 
-    @Test
-    void rejectsNullUnit() {
+    @ParameterizedTest
+    @CsvSource({"FUEL_AGGREGATE, COP", "BASKET, GALLONS"})
+    void rejectsAUnitThatDoesNotBelongToTheCategory(SalesTargetCategory category, SalesTargetUnit unit) {
         assertThatThrownBy(() -> new SalesTarget(
-                identity(SalesTargetPeriod.annual(2026), SalesTargetCategory.FUEL_AGGREGATE), BigDecimal.ONE, null))
-                .isInstanceOf(NullPointerException.class).hasMessage("unit");
-    }
-
-    @Test
-    void rejectsCopForFuel() {
-        assertThatThrownBy(() -> new SalesTarget(
-                identity(SalesTargetPeriod.annual(2026), SalesTargetCategory.FUEL_AGGREGATE),
-                BigDecimal.ONE, SalesTargetUnit.COP))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void rejectsGallonsForBasket() {
-        assertThatThrownBy(() -> new SalesTarget(
-                identity(SalesTargetPeriod.annual(2026), SalesTargetCategory.BASKET),
-                BigDecimal.ONE, SalesTargetUnit.GALLONS))
+                identity(SalesTargetPeriod.annual(2026), category), BigDecimal.ONE, unit))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

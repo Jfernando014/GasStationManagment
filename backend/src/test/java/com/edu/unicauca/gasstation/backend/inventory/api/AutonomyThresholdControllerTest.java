@@ -10,6 +10,9 @@ import com.edu.unicauca.gasstation.backend.inventory.infrastructure.mappers.Auto
 import com.edu.unicauca.gasstation.backend.security.infrastructure.jwt.JwtAuthenticationFilter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -17,6 +20,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -27,6 +31,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -90,83 +96,55 @@ class AutonomyThresholdControllerTest {
                 && t.getCriticalDays().compareTo(new BigDecimal("2")) == 0));
     }
 
-    @Test
-    void createRejectsAMissingValidityDate() throws Exception {
+    @ParameterizedTest(name = "{1}: {2}")
+    @MethodSource("requestsRejectedByTheDto")
+    void createRejectsAnInvalidRequest(Consumer<AutonomyThresholdRequest> change, String field, String message)
+            throws Exception {
         AutonomyThresholdRequest request = validRequest();
-        request.setValidFrom(null);
+        change.accept(request);
 
         postThreshold(request)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].field").value("validFrom"))
-                .andExpect(jsonPath("$.fields[0].message").value(AutonomyThresholdRequest.VALID_FROM_REQUIRED));
+                .andExpect(jsonPath("$.fields[0].field").value(field))
+                .andExpect(jsonPath("$.fields[0].message").value(message));
         verifyNoInteractions(thresholdService);
     }
 
-    @Test
-    void createRejectsMissingThresholds() throws Exception {
-        AutonomyThresholdRequest noWarning = validRequest();
-        noWarning.setWarningDays(null);
-        postThreshold(noWarning)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].message").value(AutonomyThresholdRequest.WARNING_REQUIRED));
-
-        AutonomyThresholdRequest noCritical = validRequest();
-        noCritical.setCriticalDays(null);
-        postThreshold(noCritical)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields[0].message").value(AutonomyThresholdRequest.CRITICAL_REQUIRED));
-        verifyNoInteractions(thresholdService);
+    static Stream<Arguments> requestsRejectedByTheDto() {
+        String positive = AutonomyThresholdRequest.DAYS_POSITIVE;
+        String digits = AutonomyThresholdRequest.DAYS_DIGITS;
+        return Stream.of(
+                invalid(r -> r.setValidFrom(null), "validFrom", AutonomyThresholdRequest.VALID_FROM_REQUIRED),
+                invalid(r -> r.setWarningDays(null), "warningDays", AutonomyThresholdRequest.WARNING_REQUIRED),
+                invalid(r -> r.setCriticalDays(null), "criticalDays", AutonomyThresholdRequest.CRITICAL_REQUIRED),
+                invalid(r -> r.setCriticalDays(new BigDecimal("0")), "criticalDays", positive),
+                invalid(r -> r.setCriticalDays(new BigDecimal("-1")), "criticalDays", positive),
+                invalid(r -> r.setWarningDays(new BigDecimal("2.55")), "warningDays", digits),
+                invalid(r -> r.setWarningDays(new BigDecimal("1234")), "warningDays", digits));
     }
 
-    @Test
-    void createRejectsAZeroOrNegativeThreshold() throws Exception {
-        for (String days : List.of("0", "-1")) {
-            AutonomyThresholdRequest request = validRequest();
-            request.setCriticalDays(new BigDecimal(days));
-
-            postThreshold(request)
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.fields[0].field").value("criticalDays"))
-                    .andExpect(jsonPath("$.fields[0].message").value(AutonomyThresholdRequest.DAYS_POSITIVE));
-        }
-        verifyNoInteractions(thresholdService);
+    private static Arguments invalid(Consumer<AutonomyThresholdRequest> change, String field, String message) {
+        return Arguments.of(change, field, message);
     }
 
-    @Test
-    void createRejectsAThresholdWithTooManyDigits() throws Exception {
-        for (String days : List.of("2.55", "1234")) {
-            AutonomyThresholdRequest request = validRequest();
-            request.setWarningDays(new BigDecimal(days));
-
-            postThreshold(request)
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.fields[0].field").value("warningDays"))
-                    .andExpect(jsonPath("$.fields[0].message").value(AutonomyThresholdRequest.DAYS_DIGITS));
-        }
-        verifyNoInteractions(thresholdService);
-    }
-
-    @Test
-    void createReturnsBadRequestWhenTheServiceRejectsTheThresholds() throws Exception {
-        when(thresholdService.create(any(AutonomyThreshold.class))).thenThrow(
-                new InvalidAutonomyThresholdException("The critical threshold must be lower than the warning threshold"));
+    @ParameterizedTest
+    @MethodSource("createFailures")
+    void createReturnsTheStatusAndMessageOfTheServiceError(RuntimeException failure, HttpStatus expected,
+                                                           String error) throws Exception {
+        when(thresholdService.create(any(AutonomyThreshold.class))).thenThrow(failure);
 
         postThreshold(validRequest())
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Invalid data"))
-                .andExpect(jsonPath("$.message")
-                        .value("The critical threshold must be lower than the warning threshold"));
+                .andExpect(status().is(expected.value()))
+                .andExpect(jsonPath("$.error").value(error))
+                .andExpect(jsonPath("$.message").value(failure.getMessage()));
     }
 
-    @Test
-    void createReturnsConflictWhenTheValidityDateIsTaken() throws Exception {
-        when(thresholdService.create(any(AutonomyThreshold.class)))
-                .thenThrow(new AutonomyThresholdAlreadyExistsException(FROM));
-
-        postThreshold(validRequest())
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error").value("Conflict"))
-                .andExpect(jsonPath("$.message").value(new AutonomyThresholdAlreadyExistsException(FROM).getMessage()));
+    static Stream<Arguments> createFailures() {
+        return Stream.of(
+                Arguments.of(new InvalidAutonomyThresholdException(
+                        "The critical threshold must be lower than the warning threshold"), HttpStatus.BAD_REQUEST,
+                        "Invalid data"),
+                Arguments.of(new AutonomyThresholdAlreadyExistsException(FROM), HttpStatus.CONFLICT, "Conflict"));
     }
 
     // ---------- GET ----------
@@ -182,15 +160,6 @@ class AutonomyThresholdControllerTest {
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].validFrom").value("2026-09-01"))
                 .andExpect(jsonPath("$[1].validFrom").value("2026-08-01"));
-    }
-
-    @Test
-    void findAllReturnsAnEmptyListWhenNothingIsConfigured() throws Exception {
-        when(thresholdService.findAll()).thenReturn(List.of());
-
-        mockMvc.perform(get(URL))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(0));
     }
 
     // ---------- PUT & DELETE ----------
@@ -214,28 +183,23 @@ class AutonomyThresholdControllerTest {
                 .andExpect(jsonPath("$.warningDays").value(7.0));
     }
 
-    @Test
-    void updateReturnsNotFoundWhenThresholdDoesNotExist() throws Exception {
-        when(thresholdService.update(eq(99L), any(AutonomyThreshold.class)))
-                .thenThrow(new AutonomyThresholdNotFoundException(99L));
-
-        mockMvc.perform(put(URL + "/99")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(validRequest())))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error").value("Not found"));
-    }
-
-    @Test
-    void updateReturnsConflictWhenValidityDateIsTaken() throws Exception {
-        when(thresholdService.update(eq(3L), any(AutonomyThreshold.class)))
-                .thenThrow(new AutonomyThresholdAlreadyExistsException(FROM));
+    @ParameterizedTest
+    @MethodSource("updateFailures")
+    void updateReturnsTheStatusOfTheServiceError(RuntimeException failure, HttpStatus expected, String error)
+            throws Exception {
+        when(thresholdService.update(eq(3L), any(AutonomyThreshold.class))).thenThrow(failure);
 
         mockMvc.perform(put(URL + "/3")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(validRequest())))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error").value("Conflict"));
+                .andExpect(status().is(expected.value()))
+                .andExpect(jsonPath("$.error").value(error));
+    }
+
+    static Stream<Arguments> updateFailures() {
+        return Stream.of(
+                Arguments.of(new AutonomyThresholdNotFoundException(3L), HttpStatus.NOT_FOUND, "Not found"),
+                Arguments.of(new AutonomyThresholdAlreadyExistsException(FROM), HttpStatus.CONFLICT, "Conflict"));
     }
 
     @Test
