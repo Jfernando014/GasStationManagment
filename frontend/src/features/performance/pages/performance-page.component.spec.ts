@@ -220,4 +220,12 @@ describe('SCRUM-108 C-09 page', () => {
     expect(fixture.debugElement.query(By.directive(DailyDownloadsComponent))).toBeNull();
     expect(downloads.downloadSalesSheet).not.toHaveBeenCalled();
   });
+  it('does not prefill the download date on the first day of a month in monthly mode', () => {
+    vi.setSystemTime(new Date(2026, 11, 1, 10, 0, 0));
+    create(); page.openDownloads(); fixture.detectChanges();
+    expect(page.mode()).toBe('mes');
+    expect(page.range()).toEqual({ from: '2026-12-01', to: '2026-12-01' });
+    expect(page.downloadDate.value).toBe('');
+    expect(page.downloadError()).toContain('Selecciona una fecha operativa');
+  });
 });
