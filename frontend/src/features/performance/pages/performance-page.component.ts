@@ -246,7 +246,7 @@ export class PerformancePageComponent {
 
   openDownloads(): void {
     const range = this.range();
-    if (!this.downloadDate.value && range && range.from === range.to && validDate(range.from)) {
+    if (!this.downloadDate.value && this.mode() === 'dia' && range && range.from === range.to && validDate(range.from)) {
       this.downloadDate.setValue(range.from);
     }
     this.dialog.set('downloads');
