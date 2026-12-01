@@ -10,6 +10,7 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "test:pwa": "node --test scripts/pwa.spec.mjs",
+    "test:e2e": "playwright test",
     "preview:pwa": "node scripts/serve-pwa.mjs",
     "lint": "ng lint"
   },
@@ -46,6 +47,7 @@
     "@angular/cli": "^21.1.5",
     "@angular/compiler-cli": "^21.1.0",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.1",
     "angular-eslint": "21.4.0",
     "eslint": "^10.3.0",
     "jsdom": "^27.1.0",
