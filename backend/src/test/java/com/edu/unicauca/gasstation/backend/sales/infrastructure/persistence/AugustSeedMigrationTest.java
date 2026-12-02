@@ -30,7 +30,7 @@ class AugustSeedMigrationTest {
     private static final String SEED = "db/seed/R__seed_august_2026_operational_data.sql";
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> POSTGRES = new com.edu.unicauca.gasstation.backend.statistics.IsolatedPostgresContainer("postgres:16-alpine");
 
     @BeforeAll
     static void migrate() {

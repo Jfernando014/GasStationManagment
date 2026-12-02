@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, effect, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActionButtonDirective } from '../../../atomic-design/atoms/action-button/action-button.directive';
 import { formatStatistics, WEEKDAYS } from '../../../shared/helpers/sales-statistics.helpers';
@@ -11,7 +11,15 @@ export class ScenariosComponent {
   readonly workspace = inject(StatisticsWorkspace);
   readonly days = WEEKDAYS;
   readonly format = formatStatistics;
-  first: SalesScenario = { dayOfWeek: 'FRIDAY', journey: 'DAY' };
-  second: SalesScenario = { dayOfWeek: 'SUNDAY', journey: 'NIGHT' };
+  first: SalesScenario = { dayOfWeek: 'FRIDAY', journey: 'DAY', dayType: 'ALL' };
+  second: SalesScenario = { dayOfWeek: 'SUNDAY', journey: 'NIGHT', dayType: 'ALL' };
   readonly scenarios = [this.first, this.second];
+  constructor() {
+    effect(() => {
+      if (this.workspace.source() === 'explicit') {
+        this.first.dayType = 'ALL';
+        this.second.dayType = 'ALL';
+      }
+    });
+  }
 }

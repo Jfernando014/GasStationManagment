@@ -22,8 +22,9 @@ export class SellerPerformanceService {
   private request<T>(query: PerformanceQuery, parse: (text: string, query: PerformanceQuery) => T): Observable<T> {
     validatePerformanceQuery(query);
     const request = { ...query };
-    const params = new HttpParams().set('from', request.from).set('to', request.to)
+    let params = new HttpParams().set('from', request.from).set('to', request.to)
       .set('measure', request.measure).set('outputScale', request.outputScale);
+    if (request.historicalReference) params = params.set('historicalReference', true);
     return this.http.get(this.url, { params, responseType: 'text' }).pipe(
       map(text => parse(text, request))
     );

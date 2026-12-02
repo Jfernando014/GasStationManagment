@@ -26,7 +26,7 @@ export interface DownloadedFile {
  * To enable a new file: set enabled to true and add its request in DailyDownloadsComponent.
  */
 export const DAILY_DOWNLOAD_ITEMS: readonly DailyDownloadItem[] = [
-  { id: 'pdf', type: 'PDF', name: 'Dominus con saldo en caja', enabled: false },
+  { id: 'pdf', type: 'PDF', name: 'Dominus con saldo en caja', enabled: true },
   { id: 'planilla', type: 'XLSX', name: 'PLANILLA VENTAS', enabled: true },
   { id: 'lubricantes', type: 'XLSX', name: 'LUBRICANTES Y VARIOS', enabled: true },
   { id: 'variacion', type: 'XLSX', name: 'VARIACIÓN', enabled: true },

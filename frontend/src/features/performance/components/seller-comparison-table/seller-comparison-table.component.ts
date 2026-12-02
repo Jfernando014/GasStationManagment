@@ -26,8 +26,6 @@ export class SellerComparisonTableComponent {
 
   readonly sellers = input.required<SellerView[]>();
   readonly loading = input(false);
-  /** Unit written next to the averages: "gal" or "COP". */
-  readonly unit = input('gal');
   /** Real range of the data, for the legend: "nov 2025 a ago 2026". */
   readonly range = input<string | null>(null);
   /** Changes with every new answer, so the rows come in again. */
@@ -66,8 +64,8 @@ export class SellerComparisonTableComponent {
 
   protected sentence(view: SellerView): string {
     return view.hasData
-      ? `${view.name}: ${view.turns} turnos comparados, vende ${view.sellerAverage} ${this.unit()} en promedio frente a ${view.stationAverage} de la estación.`
-      : `${view.name}: sin datos suficientes para comparar.`;
+      ? `${view.name}: ${view.turns} turnos comparados, vende ${view.sellerAverage} en promedio frente a ${view.stationAverage} de la estación.`
+      : `${view.name}: ${view.titular.length + view.support.length > 1 ? 'abrir escenarios equivalentes' : 'sin datos suficientes para comparar'}.`;
   }
 
   protected lineSentence(line: ScenarioLine): string {
@@ -79,7 +77,7 @@ export class SellerComparisonTableComponent {
     return this.shiftHours.inText(text);
   }
 
-  protected readonly formula = 'Lo que vendió dividido por lo que habría vendido con el promedio de la estación en esos mismos turnos';
+  protected readonly formula = 'Promedio del vendedor dividido por el promedio de la estación para el mismo escenario, expresado como porcentaje.';
 
   private flip(current: ReadonlySet<string>, id: string): ReadonlySet<string> {
     const next = new Set(current);

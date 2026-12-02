@@ -4,6 +4,13 @@ import { parsePerformanceReport } from './seller-performance-reports.helpers';
 
 describe('SCRUM-108 C-09 contract', () => {
   const parse = (data: ReturnType<typeof fullPerformanceFixture>) => parsePerformanceReport(JSON.stringify(data), performanceQuery);
+  it('retains approved sellers without recorded closes without requiring nonexistent scenario rows', () => {
+    const fixture = fullPerformanceFixture();
+    Object.assign(fixture.compliance, { availability: 'PARTIAL', reason: 'INCOMPLETE_CALCULATIONS', sellers: [...fixture.compliance.sellers,
+      { workerId: '20000000-0000-0000-0000-000000000002', recordedName: null, sales: null, target: '100', availability: 'UNAVAILABLE', reason: 'NO_CONFIRMED_SELLER_CLOSES', ratio: null, percent: null, targetSource: 'Approved revision' }] });
+    const result = parse(fixture); expect(result.compliance.sellers[1].sales).toBeNull(); expect(result.compliance.sellers[1].recordedName).toBe('20000000-0000-0000-0000-000000000002');
+    expect(result.comparison.sellers).toHaveLength(1); expect(result.normalization.sellers).toHaveLength(1);
+  });
   it('preserves equivalent cohorts, exact values, 100 = station and explicit normalization provenance', () => {
     const data = parse(fullPerformanceFixture());
     expect(data.comparison.sellers[0].relativePercent).toBe('100');

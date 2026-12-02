@@ -12,6 +12,7 @@ export interface CreateSalesTargetRequest {
 }
 
 export interface SalesTargetResponse {
+  revision?: string;
   id: string;
   year: number;
   month: number | null;

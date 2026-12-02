@@ -20,11 +20,21 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 public class SalesDistributionController {
     private final SalesDistributionService service;
 
+    @GetMapping("/distribution-profiles")
+    public java.util.List<StoredProfile> profiles() { return service.profiles(); }
+
+    @GetMapping("/targets/{id}/distribution/scheduled")
+    public SalesDistributionResponse scheduled(@PathVariable long id, @RequestParam long profileId,
+            @RequestParam(defaultValue = "2") int outputScale, Authentication authentication) {
+        SalesAdminAuthorization.requireAdmin(authentication);
+        return SalesDistributionResponse.from(id, profileId, service.scheduled(id, profileId, outputScale));
+    }
+
     @PostMapping("/distribution-profiles")
     @Operation(summary="Register a parameter snapshot", description="ADMIN only. No workbook constants are loaded as defaults.")
     public ResponseEntity<StoredProfile> register(@Valid @RequestBody CreateDistributionProfileRequest request, Authentication authentication) {
         SalesAdminAuthorization.requireAdmin(authentication);
-        var stored = service.register(request.toDomain());
+        var stored = service.register(request.toDomain(), request.effectiveFromMonth() == null ? null : java.time.YearMonth.parse(request.effectiveFromMonth()));
         return ResponseEntity.created(ServletUriComponentsBuilder.fromCurrentRequest().path("/{id}").buildAndExpand(stored.id()).toUri()).body(stored);
     }
     @GetMapping("/distribution-profiles/{id}")

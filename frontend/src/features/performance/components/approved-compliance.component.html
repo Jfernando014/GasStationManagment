@@ -1,0 +1,47 @@
+@if (loading()) { <p role="status" class="performance-notice">Consultando ventas y metas…</p> }
+@if (error()) {
+  <div class="performance-notice performance-actions" role="alert">{{ error() }}
+    <button type="button" appButton variant="secondary" size="sm" (click)="load()">Reintentar</button>
+  </div>
+}
+@if (report(); as result) {
+  <div class="goals-preview-tiles" aria-label="Indicadores de cumplimiento">
+    <div class="goals-tile"><span>Total confirmado de la estación</span><b>{{ amount(result.global.sales, result.unit) }}</b></div>
+    <div class="goals-tile"><span>Meta global lineal de la estación</span><b>{{ amount(result.global.target, result.unit) }}</b></div>
+    <div class="goals-tile"><span>{{ partial() ? 'Avance parcial' : 'Cumplimiento de la estación' }}</span><b>{{ percent(result.global.percent) }}</b></div>
+  </div>
+  @if (seller()) { <p class="ps-nota">La tabla muestra el subtotal del vendedor seleccionado. Los indicadores superiores conservan el total y la meta de toda la estación.</p> }
+  <p class="ps-nota">El ranking usa metas individuales ponderadas por la malla. Su suma diaria puede diferir de la meta global lineal; las semanas parciales o entre meses no tienen equivalencia global aprobada.</p>
+  <section class="ps-card performance-card">
+    <div class="performance-heading">
+      <div><h2 class="ps-card-titulo">Ranking individual</h2><p class="ps-nota">{{ date(result.from) }} – {{ date(result.to) }}</p></div>
+      <button type="button" appButton variant="secondary" size="sm" (click)="export()" [disabled]="exporting()">Exportar ranking (.xlsx)</button>
+    </div>
+    @if (result.reason) { <p class="performance-notice" role="status">{{ reportMessage() }}</p> }
+    @if (rows().length) {
+      <div class="performance-table-scroll">
+        <table class="ps-tabla table-cards" aria-label="Ranking de cumplimiento">
+          <thead><tr><th>Posición</th><th>Vendedor</th><th>Ventas</th><th>Meta aplicable</th><th>Cumplimiento</th><th>Estado</th></tr></thead>
+          <tbody>
+            @for (row of rows(); track row.workerId) {
+              <tr>
+                <td data-label="Posición">{{ row.position ?? '—' }}</td>
+                <td class="tc-title"><span class="performance-person"><app-avatar [name]="row.name" /><strong>{{ row.name }}</strong></span></td>
+                <td data-label="Ventas">{{ amount(row.sales, result.unit) }}</td>
+                <td data-label="Meta aplicable">{{ amount(row.approvedTarget, result.unit) }}</td>
+                <td data-label="Cumplimiento"><span class="performance-progress">
+                  @if (row.percent !== null) { <app-percent-bar [value]="bar(row.percent) ?? 0" /> }
+                  <span class="performance-percent">{{ percent(row.percent) }}</span>
+                </span></td>
+                <td data-label="Estado">{{ row.reason ? reason(row.reason) : partial() ? 'Avance parcial' : +(row.percent ?? '0') >= 100 ? 'Meta alcanzada' : 'Por debajo de la meta' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <app-empty-state heading="Sin resultados para este filtro" description="Elige otro vendedor o período." />
+    }
+    <app-performance-coverage [days]="result.coverage" />
+  </section>
+}

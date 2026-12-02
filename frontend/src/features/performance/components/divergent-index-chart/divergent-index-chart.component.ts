@@ -28,7 +28,7 @@ export class DivergentIndexChartComponent {
   readonly version = input(0);
 
   protected readonly skeletonRows = [0, 1, 2, 3];
-  protected readonly formula = 'Lo que vendió dividido por lo que habría vendido con el promedio de la estación en esos mismos turnos';
+  protected readonly formula = 'Índices del servidor para vendedores con un único escenario seleccionado. No combina escenarios ni constituye un ranking general.';
 
   protected sellerDotColor(workerId: string, name: string): string | null {
     return this.colorTheme?.resolveWorkerColor({ workerId, name })?.background ?? null;

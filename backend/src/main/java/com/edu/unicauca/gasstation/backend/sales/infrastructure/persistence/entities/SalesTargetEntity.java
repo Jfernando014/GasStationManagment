@@ -16,6 +16,10 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 public class SalesTargetEntity {
+    @Version
+    @Column(nullable = false)
+    private long revision;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -30,7 +34,7 @@ public class SalesTargetEntity {
     @Column(nullable = false, length = 30, updatable = false)
     private SalesTargetCategory category;
 
-    @Column(name = "target_value", nullable = false, precision = 30, scale = 12, updatable = false)
+    @Column(name = "target_value", nullable = false, precision = 30, scale = 12)
     private BigDecimal targetValue;
 
     @Column(name = "maximum_sale", precision = 30, scale = 12, updatable = false)

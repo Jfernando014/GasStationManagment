@@ -12,8 +12,13 @@ public record VendorCloseProduct(
         String category,
         int unitsSold,
         BigDecimal unitPrice,
-        BigDecimal totalAmount
+        BigDecimal totalAmount,
+        Long productId
 ) {
+    public VendorCloseProduct(UUID id, String sku, String productName, String category, int unitsSold,
+                              BigDecimal unitPrice, BigDecimal totalAmount) {
+        this(id, sku, productName, category, unitsSold, unitPrice, totalAmount, null);
+    }
     public VendorCloseProduct {
         Objects.requireNonNull(sku, "sku is required");
         Objects.requireNonNull(productName, "productName is required");

@@ -99,6 +99,13 @@ public interface SellerCloseQuery {
             String category,
             int unitsSold,
             BigDecimal unitPrice,
-            BigDecimal totalAmount
-    ) {}
+            BigDecimal totalAmount,
+            java.util.UUID lineId,
+            Long productId
+    ) {
+        public ProductSaleSummary(String sku, String productName, String category, int unitsSold,
+                                  BigDecimal unitPrice, BigDecimal totalAmount) {
+            this(sku, productName, category, unitsSold, unitPrice, totalAmount, null, null);
+        }
+    }
 }

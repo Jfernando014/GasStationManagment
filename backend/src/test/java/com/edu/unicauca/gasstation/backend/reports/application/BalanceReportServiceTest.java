@@ -33,7 +33,7 @@ class BalanceReportServiceTest {
         assertEquals(1, report.migratedDays());
         assertEquals(bd("1800"), report.totalGallons());
         assertEquals(bd("2200000"), report.totalDelivered());
-        assertEquals(bd("900000"), report.totalCash());
+        org.junit.jupiter.api.Assertions.assertNull(report.totalCash()); // A migrated day has no recorded cash total.
         assertEquals(bd("107000"), report.totalBasket());
         assertEquals(bd("-531"), report.totalDiscrepancy());
         assertEquals(2, report.fuelVariations().size());
@@ -66,17 +66,8 @@ class BalanceReportServiceTest {
     }
 
     private static BalanceReportService service(List<ReportDay> days) {
-        ReportDataService data = new ReportDataService(null, null, null, null) {
-            @Override
-            public List<ReportDay> findDays(LocalDate from, LocalDate to) {
-                return days;
-            }
-
-            @Override
-            public Optional<ReportDay> findDay(LocalDate date) {
-                return days.stream().filter(day -> day.date().equals(date)).findFirst();
-            }
-        };
+        var data = org.mockito.Mockito.mock(ConfirmedReportDataService.class);
+        org.mockito.Mockito.when(data.findDays(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(days);
         return new BalanceReportService(data);
     }
 }

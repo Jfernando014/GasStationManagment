@@ -14,7 +14,8 @@ import java.util.UUID;
 public interface WorkedShiftsReadPort {
     Snapshot read(LocalDate fromInclusive, LocalDate toInclusive);
 
-    record Snapshot(boolean available, List<WorkedShift> shifts) {
+    record Snapshot(boolean available, List<WorkedShift> shifts, String reason) {
+        public Snapshot(boolean available, List<WorkedShift> shifts) { this(available, shifts, null); }
         public Snapshot {
             shifts = List.copyOf(shifts);
             if (!available && !shifts.isEmpty()) throw new IllegalArgumentException("Unavailable source cannot supply attendance");

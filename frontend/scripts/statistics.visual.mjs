@@ -1,5 +1,6 @@
 // Browser contract fixtures are restricted to this test script. No request reaches a real backend.
 import assert from 'node:assert/strict';
+import { createVisualIsolation } from './visual-isolation.mjs';
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -14,7 +15,7 @@ const types = ['MOTOR', 'DIESEL', 'EXTRA', 'MAX_PRO'];
 const own = [16330, 11930, 20390, 12790];
 const prices = stations.flatMap(s => types.map((fuelType, i) => ({ id: s.id * 10 + i, competitorId: s.id, fuelType, pricePerGallon: own[i] - s.id * 10,
   observedAt: '2026-01-01T12:00:00Z', createdAt: '2026-01-01T12:00:00Z' })));
-let basketMode = 'AVAILABLE'; const requests = [], exceptions = [];
+let basketMode = 'AVAILABLE'; const requests = [], exceptions = [], mobileLayouts = [];
 const ids = [1, 2, 3, 4].map(n => '00000000-0000-0000-0000-' + String(n).padStart(12, '0'));
 const people = ids.map((id, i) => ({ id, fullName: 'Vendedor de prueba ' + (i + 1), document: 'TEST-' + (i + 1), roleId: ids[0], roleName: 'TITULAR', dispenser: 1, active: true }));
 function market(type) {
@@ -51,6 +52,31 @@ function respond(path, method, body, search) {
   }
   return undefined;
 }
+const isolation = createVisualIsolation({
+  frontendUrl: url,
+  routes: [
+    { path: new RegExp("^/api/v1/sales/averages/explicit$"), methods: ["POST"] },
+    { path: new RegExp("^/api/v1/sales/scenarios/compare/explicit$"), methods: ["POST"] },
+    { path: new RegExp("^/api/v1/sales/statistics/basket$"), methods: ["GET"] },
+    { path: new RegExp("^/api/v1/competition/competitors$"), methods: ["GET","POST"] },
+    { path: new RegExp("^/api/v1/competition/observations$"), methods: ["POST"] },
+    { path: new RegExp("^/api/v1/competition/comparison$"), methods: ["GET"] },
+    { path: new RegExp("^/api/v1/competition/simulation$"), methods: ["POST"] },
+    { path: new RegExp("^/api/workers$"), methods: ["GET"] },
+    { path: new RegExp("^/api/v1/inventory/alerts/count$"), methods: ["GET"] }
+  ],
+  respond(request, parsed) {
+    const body = request.postData ? JSON.parse(request.postData) : null;
+    const result = parsed.pathname === '/api/v1/inventory/alerts/count'
+      ? { pending: 0 } : respond(parsed.pathname, request.method, body, parsed.searchParams);
+    return { status: 200, body: result };
+  },
+  onRequest(request, parsed) {
+    requests.push({ path: parsed.pathname, method: request.method,
+      body: request.postData ? JSON.parse(request.postData) : null });
+  },
+  onViolation: error => exceptions.push({ fixtureError: error })
+});
 const chrome = spawn(process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-extensions','--remote-debugging-port=0','--user-data-dir=' + join(output, 'chrome-profile'), 'about:blank'], { windowsHide: true, stdio: ['ignore','ignore','pipe'] });
 let socket;
 try {
@@ -63,16 +89,11 @@ try {
     if (task) { pending.delete(message.id); message.error ? task.reject(new Error(JSON.stringify(message.error))) : task.resolve(message.result); }
     if (message.method === 'Runtime.exceptionThrown') exceptions.push(message.params.exceptionDetails);
     if (message.method === 'Browser.downloadProgress' && message.params.state !== 'inProgress') console.log('DOWNLOAD', message.params.state, message.params.filePath ?? message.params.guid);
+    if (message.method === 'Target.attachedToTarget' && message.sessionId) {
+      await isolation.blockTarget(message.params, (method, params) => call(method, params));
+    }
     if (message.method === 'Fetch.requestPaused') {
-      try {
-        const request = message.params.request, parsed = new URL(request.url), method = request.method;
-        const body = request.postData ? JSON.parse(request.postData) : null;
-        requests.push({ path: parsed.pathname, method, body });
-        const result = method === 'OPTIONS' ? null : respond(parsed.pathname, method, body, parsed.searchParams);
-        await call('Fetch.fulfillRequest', { requestId: message.params.requestId, responseCode: method === 'OPTIONS' ? 204 : result === undefined ? 404 : 200,
-          responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Access-Control-Allow-Origin', value: new URL(url).origin }, { name: 'Access-Control-Allow-Headers', value: 'Authorization, Content-Type' }, { name: 'Access-Control-Allow-Methods', value: 'GET, POST, OPTIONS' }],
-          body: Buffer.from(JSON.stringify(result ?? { detail: 'Endpoint absent in test fixture' })).toString('base64') }, message.sessionId);
-      } catch (error) { exceptions.push({ fixtureError: String(error) }); }
+      await isolation.handle(message.params, (method, params) => call(method, params, message.sessionId));
     }
   };
   const { targetId } = await call('Target.createTarget', { url: 'about:blank' });
@@ -83,15 +104,27 @@ try {
   const page = "window.ng.getComponent(document.querySelector('app-statistics-page'))";
   const click = text => evaluate("[...document.querySelectorAll('button')].find(b=>b.offsetParent!==null && b.textContent.trim()===" + JSON.stringify(text) + ")?.click()");
   const capture = async name => { await new Promise(r => setTimeout(r, 500)); const result = await c('Page.captureScreenshot', { format: 'png' }); await writeFile(join(output, name + '.png'), Buffer.from(result.data, 'base64')); console.log('CAPTURE', name); };
+  const headerLayout = () => evaluate(`(() => {
+    const trail = document.querySelector('.header-trail');
+    const actions = [...document.querySelectorAll('.header-action-tray button')].map(e => e.getBoundingClientRect());
+    const text = document.createTreeWalker(trail, NodeFilter.SHOW_TEXT), range = document.createRange();
+    const rects = []; while (text.nextNode()) { range.selectNodeContents(text.currentNode); rects.push(...range.getClientRects()); }
+    return { headerTextOverlapsActions: rects.some(a => actions.some(b =>
+      a.width > 0 && a.height > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)) };
+  })()`);
+  await isolation.enable(c);
   await c('Page.enable'); await c('Runtime.enable');
   await call('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: output, eventsEnabled: true });
-  await c('Fetch.enable', { patterns: [{ urlPattern: 'http://localhost:8080/*' }] });
-  await c('Page.addScriptToEvaluateOnNewDocument', { source: "localStorage.setItem('token','statistics-browser-test-only')" });
+
+  const payload = Buffer.from(JSON.stringify({ sub: 'browser-test-only', exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url');
+  await c('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('token','test.${payload}.test')` });
   await c('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1200, deviceScaleFactor: 1, mobile: false });
   await c('Page.navigate', { url });
   await wait("Boolean(window.ng && document.querySelector('app-statistics-page'))");
   await wait("document.fonts.status === 'loaded'");
   await wait(page + '.workspace.basket() !== null');
+  const desktopLayout = await headerLayout();
+  assert.equal(desktopLayout.headerTextOverlapsActions, false, 'Desktop header actions overlap the breadcrumb');
   assert.equal(await evaluate("document.querySelectorAll('.app-floating-sidebar').length"), 1);
   assert.equal(await evaluate("document.querySelectorAll('a[href=\"/resultados/estadisticas\"]').length"), 1);
   assert.equal(await evaluate("document.querySelector('a[href=\"/resultados/estadisticas\"]').getAttribute('aria-current')"), 'page');
@@ -133,13 +166,15 @@ try {
   await c('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   for (const [tab, name] of [['Promedios por turno','promedios'],['Escenarios','escenarios'],['Lubricantes y otros','canastas'],['Competencia','competencia']]) {
     await click(tab); await evaluate("document.querySelector('.dashboard-scroll-viewport').scrollTop=0"); await capture(name + '-movil');
+    mobileLayouts.push({ tab, ...await headerLayout() });
     assert.equal(await evaluate("document.querySelector('.dashboard-scroll-viewport').scrollWidth <= document.querySelector('.dashboard-scroll-viewport').clientWidth + 1"), true, name + ': mobile page overflow');
     assert.equal(await evaluate("[...document.querySelectorAll('.jr-indicador')].every(e=>e.scrollWidth <= e.clientWidth+1)"), true, name + ': overlapping indicators');
   }
   await evaluate("document.querySelector('.mobile-menu-toggle').click()"); await capture('menu-movil');
   assert.equal(await evaluate("document.querySelector('.mobile-menu-toggle').getAttribute('aria-expanded')"), 'true');
   await evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
-  await writeFile(join(output, 'results.json'), JSON.stringify({ url, fixturesOnly: true, captures: (await readdir(output)).filter(f => f.endsWith('.png')), requestCount: requests.length, exceptions }, null, 2));
+  await writeFile(join(output, 'results.json'), JSON.stringify({ url, fixturesOnly: true, apiOrigin: isolation.apiOrigin, isolationViolations: isolation.violations, captures: (await readdir(output)).filter(f => f.endsWith('.png')), requestCount: requests.length, exceptions, desktopLayout, mobileLayouts }, null, 2));
   assert.equal(exceptions.length, 0, JSON.stringify(exceptions));
+  assert.ok(mobileLayouts.every(layout => !layout.headerTextOverlapsActions), 'Mobile header actions overlap the breadcrumb');
   console.log('PASS: menu, four tabs, scenario/simulation HTTP, station/observation forms, null/unavailable/no-data, PNG 1800x640, PPTX with four slides, mobile.');
 } finally { socket?.close(); chrome.kill(); }

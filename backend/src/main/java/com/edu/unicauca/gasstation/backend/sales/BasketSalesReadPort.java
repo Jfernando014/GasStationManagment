@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Integration contract for the owner of journal-close sales. No production adapter exists yet.
+ * Integration contract for recorded journal-close product lines, certified against confirmed history.
  * An available snapshot certifies complete, final sales for the inclusive operational-date range.
  * IDs must be stable and unique per sale line. Amount is the recorded net COP amount, never
  * reconstructed from current catalog prices. Category is the category at the time of sale.
@@ -18,7 +18,8 @@ import java.util.UUID;
 public interface BasketSalesReadPort {
     Snapshot read(LocalDate fromInclusive, LocalDate toInclusive);
 
-    record Snapshot(boolean available, List<Sale> sales) {
+    record Snapshot(boolean available, List<Sale> sales, String reason) {
+        public Snapshot(boolean available, List<Sale> sales) { this(available, sales, null); }
         public Snapshot {
             sales = List.copyOf(sales);
             if (!available && !sales.isEmpty()) throw new IllegalArgumentException("Unavailable source cannot supply sales");
@@ -26,7 +27,11 @@ public interface BasketSalesReadPort {
     }
 
     record Sale(String id, LocalDate date, UUID workerId, long productId, ProductCategory category,
-                BigDecimal amount, BigDecimal quantity) {
+                BigDecimal amount, BigDecimal quantity, String recordedProductName) {
+        public Sale(String id, LocalDate date, UUID workerId, long productId, ProductCategory category,
+                    BigDecimal amount, BigDecimal quantity) {
+            this(id, date, workerId, productId, category, amount, quantity, null);
+        }
         public Sale {
             if (id == null || id.isBlank()) throw new IllegalArgumentException("Sale ID required");
             Objects.requireNonNull(date, "date");

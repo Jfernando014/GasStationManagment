@@ -28,7 +28,7 @@ class SalesTargetRepositoryTest extends MigratedSchemaJpaTestBase {
     // This class commits, so it also leaves the shared database empty for the others
     @BeforeEach
     @AfterEach
-    void emptyTargets() { jdbc.execute("TRUNCATE TABLE sales_targets"); }
+    void emptyTargets() { jdbc.execute("TRUNCATE TABLE sales_target_revision, sales_targets"); }
 
     @Test
     void registersAndQueriesAnnualAndMonthlyWithDatabaseMetadata() {

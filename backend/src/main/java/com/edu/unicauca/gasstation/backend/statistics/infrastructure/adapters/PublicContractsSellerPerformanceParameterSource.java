@@ -1,10 +1,8 @@
 package com.edu.unicauca.gasstation.backend.statistics.infrastructure.adapters;
 
-import com.edu.unicauca.gasstation.backend.sales.IndividualTargetQuery;
-import com.edu.unicauca.gasstation.backend.shifts.catalog.CustomShiftCode;
+import com.edu.unicauca.gasstation.backend.shifts.catalog.WorkedShiftPeriod;
 import com.edu.unicauca.gasstation.backend.shifts.holidays.HolidayQuery;
 import com.edu.unicauca.gasstation.backend.statistics.domain.calculation.SellerPerformance.DayType;
-import com.edu.unicauca.gasstation.backend.statistics.domain.calculation.SellerPerformance.IndividualTarget;
 import com.edu.unicauca.gasstation.backend.statistics.domain.calculation.SellerPerformance.Measure;
 import com.edu.unicauca.gasstation.backend.statistics.domain.calculation.SellerPerformance.ShiftClassification;
 import com.edu.unicauca.gasstation.backend.statistics.domain.calculation.SellerPerformance.ShiftMultiplier;
@@ -12,7 +10,7 @@ import com.edu.unicauca.gasstation.backend.statistics.domain.calculation.SellerP
 import com.edu.unicauca.gasstation.backend.statistics.domain.calculation.SellerPerformance.Window;
 import com.edu.unicauca.gasstation.backend.statistics.domain.models.ShiftSaleHistory;
 import com.edu.unicauca.gasstation.backend.statistics.domain.models.ShiftSaleHistoryRange;
-import com.edu.unicauca.gasstation.backend.statistics.domain.ports.SellerPerformanceParameterSource;
+import com.edu.unicauca.gasstation.backend.statistics.domain.ports.SellerPerformanceParameterSource.Snapshot;
 import com.edu.unicauca.gasstation.backend.statistics.domain.repositories.ShiftSaleHistoryRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -34,14 +32,15 @@ import org.springframework.stereotype.Component;
  *   <li>Classification: the period comes from the shift code that was actually worked and is stored with each close,
  *       never from today's shift catalog (a custom schedule is classified by the hours its code carries); the day type
  *       comes from the public holiday query for the operational date.</li>
- *   <li>Targets: the individual targets of sales for exactly the requested period; none when it has none.</li>
+ *   <li>Targets are resolved separately from the sales plans.</li>
  *   <li>Multipliers: one per period, calculated from the confirmed history of the queried window itself: the average of
  *       all its classified shifts divided by the average of the shifts of the period. A period with fewer than
- *       {@value #MIN_SHIFTS_PER_PERIOD} shifts, a window with unconfirmed days or a zero average has no multiplier.</li>
+ *       {@value #MIN_SHIFTS_PER_PERIOD} shifts or a zero average has no multiplier. Gaps in the calendar are reported
+ *       with the estimate, whose population is limited to confirmed shifts.</li>
  * </ul>
  */
 @Component
-public class PublicContractsSellerPerformanceParameterSource implements SellerPerformanceParameterSource {
+public class PublicContractsSellerPerformanceParameterSource {
 
     static final String CLASSIFICATION_SOURCE =
             "WORKED_SHIFT_CODE(NOCHE=NIGHT;DIA,DIA6,9-6,12-7,6-9y5-9,2-9pm,6-9am,2-6pm,6-9y2-6=DAY;"
@@ -52,38 +51,21 @@ public class PublicContractsSellerPerformanceParameterSource implements SellerPe
     private static final int MULTIPLIER_SCALE = 12;
     private static final Logger LOG = LoggerFactory.getLogger(PublicContractsSellerPerformanceParameterSource.class);
 
-    private static final String NIGHT_CODE = "NOCHE";
-    /** Codes of the shift scheme that work in the daytime, as the workbook's shift-to-hours matrix defines them. */
-    private static final Set<String> DAY_CODES = Set.of(
-            "DIA", "DIA6", "9-6", "12-7", "6-9y5-9", "2-9pm", "6-9am", "2-6pm", "6-9y2-6");
-
     private final ShiftSaleHistoryRepository history;
     private final HolidayQuery holidays;
-    private final IndividualTargetQuery individualTargets;
 
     public PublicContractsSellerPerformanceParameterSource(
-            ShiftSaleHistoryRepository history, HolidayQuery holidays, IndividualTargetQuery individualTargets) {
+            ShiftSaleHistoryRepository history, HolidayQuery holidays) {
         this.history = history;
         this.holidays = holidays;
-        this.individualTargets = individualTargets;
     }
 
-    @Override
     public Snapshot read(Window window, Measure measure) {
         ShiftSaleHistoryRange range = history.readRange(window.from(), window.to());
         List<ClassifiedSale> classified = classify(range.sales());
-        return new Snapshot(targets(window, measure), classifications(classified),
-                multipliers(window, measure, range.complete(), classified));
-    }
-
-    private List<IndividualTarget> targets(Window window, Measure measure) {
-        var salesMeasure = switch (measure) {
-            case FUEL_GALLONS -> IndividualTargetQuery.Measure.FUEL_GALLONS;
-            case BASKET_COP -> IndividualTargetQuery.Measure.BASKET_COP;
-        };
-        return individualTargets.findIndividualTargets(window.from(), window.to(), salesMeasure).stream()
-                .map(target -> new IndividualTarget(target.workerId(), window, measure, target.amount(), target.source()))
-                .toList();
+        return new Snapshot(List.of(), classifications(classified),
+                multipliers(window, measure, classified.size() == range.sales().size()
+                        && range.sales().stream().noneMatch(measure::containsAdjustment), range.complete(), classified));
     }
 
     private record ClassifiedSale(ShiftSaleHistory sale, ShiftPeriod period, DayType dayType) { }
@@ -110,13 +92,12 @@ public class PublicContractsSellerPerformanceParameterSource implements SellerPe
 
     /**
      * Multiplier of a period = average of all classified shifts of the window / average of the shifts of that period.
-     * The history of a window only exposes sales of processed and confirmed days; a window that is not complete
-     * gets no multipliers at all.
+     * The history includes confirmed closes only. Gaps in coverage are identified in the source text.
      */
     private List<ShiftMultiplier> multipliers(
-            Window window, Measure measure, boolean confirmedWindow, List<ClassifiedSale> classified) {
-        if (!confirmedWindow || classified.isEmpty()) {
-            LOG.info("No multipliers for {}: the window has unconfirmed days or no classified shifts", window);
+            Window window, Measure measure, boolean validObservations, boolean complete, List<ClassifiedSale> classified) {
+        if (!validObservations || classified.isEmpty()) {
+            LOG.info("No multipliers for {}: insufficient classified shifts or unresolved adjustments", window);
             return List.of();
         }
         BigDecimal totalSales = sum(classified, measure);
@@ -134,7 +115,8 @@ public class PublicContractsSellerPerformanceParameterSource implements SellerPe
                     .divide(periodSales.multiply(BigDecimal.valueOf(totalShifts)), MULTIPLIER_SCALE, RoundingMode.HALF_EVEN);
             if (multiplier.signum() > 0) {
                 result.add(new ShiftMultiplier(window, measure, period, multiplier,
-                        multiplierSource(window, measure, period, totalShifts, ofPeriod.size())));
+                        multiplierSource(window, measure, period, totalShifts, ofPeriod.size())
+                                + (complete ? "" : " / PARTIAL_HISTORY")));
             }
         }
         return result;
@@ -153,14 +135,6 @@ public class PublicContractsSellerPerformanceParameterSource implements SellerPe
     }
 
     static Optional<ShiftPeriod> periodOf(String workedCode) {
-        if (NIGHT_CODE.equals(workedCode)) {
-            return Optional.of(ShiftPeriod.NIGHT);
-        }
-        if (DAY_CODES.contains(workedCode)) {
-            return Optional.of(ShiftPeriod.DAY);
-        }
-        // A custom schedule carries its hours in the stored code
-        return CustomShiftCode.segmentsOf(workedCode)
-                .map(segments -> CustomShiftCode.isNight(segments) ? ShiftPeriod.NIGHT : ShiftPeriod.DAY);
+        return WorkedShiftPeriod.of(workedCode).map(ShiftPeriod::valueOf);
     }
 }

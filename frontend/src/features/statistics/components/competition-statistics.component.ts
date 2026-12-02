@@ -97,17 +97,32 @@ export class CompetitionStatisticsComponent {
       return this.api.simulate({ fuelType: values.fuelType, proposedPrice: values[values.fuelType], acquisitionCost: values.acquisitionCost.trim() || null,
         ...(this.comparison() ? { asOf: this.comparison()!.asOf } : {}) }).pipe(takeUntil(this.simulationForm.valueChanges), takeUntil(this.reload$), catchError((error: unknown) => { this.simulationError.set(this.message(error)); return of(null); }));
     }), takeUntilDestroyed(this.destroyRef)).subscribe(result => { this.simulating.set(false); this.simulation.set(result); });
-    effect(() => {
-      const type = this.fuel() === 'ALL' ? 'MOTOR' : this.fuel() as FuelType;
-      const rows = this.rows().filter(row => row.prices[type] !== null);
-      const customFuel = this.colorTheme?.theme().fuels.find(entry => entry.key === type && entry.customized)?.colorHex;
-      const peerColor = (index: number) => index % 2 ? (customFuel ?? '#0284C7') : '#0B192C';
-      this.workspace.competitionBars.set(rows.map((row, index) => ({ label: row.name, color: row.own ? '#FF6B00' : peerColor(index), points: [{ label: row.name, value: row.prices[type]! }] })));
-      this.workspace.competitionLines.set(rows.map((row, index) => {
-        const record = this.comparison()?.fuels.find(f => f.fuelType === type);
-        const date = row.own ? record?.bellavistaValidFrom : record?.observations.find(o => o.competitorId === row.id)?.observedAt.slice(0, 10);
-        return { label: row.name, color: row.own ? '#FF6B00' : peerColor(index), points: date ? [{ label: date, value: row.prices[type]! }] : [] };
-      }));
+    effect(onCleanup => {
+      const fuel = this.fuel(), from = this.workspace.from(), to = this.workspace.to();
+      this.workspace.competitionBars.set([]); this.workspace.competitionLines.set([]);
+      this.workspace.competitionPercentBars.set([]);
+      this.workspace.competitionChartError.set('');
+      if (this.workspace.rangeError()) { this.workspace.competitionChartLoading.set(false); return; }
+      const subscription = this.reload$.pipe(startWith(undefined),
+        tap(() => { this.workspace.competitionChartLoading.set(true); this.workspace.competitionChartError.set('');
+          this.workspace.competitionBars.set([]); this.workspace.competitionLines.set([]); this.workspace.competitionPercentBars.set([]); }),
+        switchMap(() => {
+          // Defer validation to subscription so malformed/future ranges use the same error path.
+          return of(null).pipe(switchMap(() => this.api.charts(from, to, fuel === 'ALL' ? undefined : fuel as FuelType)),
+            catchError((error: unknown) => { this.workspace.competitionChartError.set(this.message(error)); return of(null); }));
+        })).subscribe(result => {
+          this.workspace.competitionChartLoading.set(false);
+          if (!result) return;
+          const series = (kind: 'BAR' | 'LINE', unit: string) => result.series.filter(s => s.chartType === kind && s.unit === unit).map((s, index) => ({
+            label: s.label + ' · ' + s.fuelType, color: s.competitorId === null ? '#FF6B00' :
+              this.colorTheme?.theme().fuels.find(entry => entry.key === s.fuelType && entry.customized)?.colorHex ?? (index % 2 ? '#0284C7' : '#0B192C'),
+            points: s.points.filter(p => p.value !== null).map(p => ({ label: kind === 'LINE' ? p.at ?? p.key : p.key, value: p.value! }))
+          }));
+          this.workspace.competitionBars.set(series('BAR', 'COP_PER_GALLON'));
+          this.workspace.competitionPercentBars.set(series('BAR', 'PERCENT'));
+          this.workspace.competitionLines.set(series('LINE', 'COP_PER_GALLON'));
+        });
+      onCleanup(() => subscription.unsubscribe());
     });
   }
   reload(): void { this.reload$.next(); }
@@ -140,7 +155,9 @@ export class CompetitionStatisticsComponent {
   }
   simulate(): void {
     this.simulationForm.markAllAsTouched(); const values = this.simulationForm.getRawValue();
-    if (this.simulationForm.invalid || !values[values.fuelType]) { this.simulationError.set('Ingresa un precio válido para el combustible seleccionado y revisa el costo opcional.'); return; }
+    if (this.simulationForm.controls[values.fuelType].invalid || this.simulationForm.controls.acquisitionCost.invalid || !values[values.fuelType]) {
+      this.simulationError.set('Revisa el precio y el costo opcional.'); return;
+    }
     this.simulate$.next();
   }
   private message(error: unknown): string {

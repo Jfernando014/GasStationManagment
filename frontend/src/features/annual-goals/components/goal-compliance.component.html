@@ -1,0 +1,113 @@
+<section class="goals-section">
+  <form class="ps-card goals-panel" (ngSubmit)="consult()">
+    <h2 class="ps-card-titulo">Avance de ventas</h2>
+    <div class="ps-segmento goals-segment" role="group" aria-label="Período">
+      @for (item of periods; track item.value) {
+        <button type="button" [class.is-activo]="period === item.value" [attr.aria-pressed]="period === item.value"
+          (click)="selectPeriod(item.value)">{{ item.label }}</button>
+      }
+    </div>
+    <div class="goals-period-toolbar">
+      @if (period === 'month') {
+        <label class="ps-campo">Mes<input class="flat-input" type="month" name="month" [(ngModel)]="month" (ngModelChange)="invalidate()"></label>
+      } @else if (period === 'year') {
+        <label class="ps-campo">Año<input class="flat-input" name="year" inputmode="numeric" maxlength="4" [(ngModel)]="year" (ngModelChange)="invalidate()"></label>
+      } @else {
+        <label class="ps-campo">{{ period === 'day' ? 'Fecha' : 'Desde' }}<input class="flat-input" type="date" name="from" [(ngModel)]="from" (ngModelChange)="invalidate()"></label>
+        @if (period === 'week') {
+          <label class="ps-campo">Hasta<input class="flat-input" type="date" name="to" [(ngModel)]="to" (ngModelChange)="invalidate()"></label>
+        }
+      }
+      <label class="ps-campo">Categoría
+        <select class="flat-select" name="category" [(ngModel)]="category" (ngModelChange)="invalidate()">
+          <option value="FUEL_AGGREGATE">Combustibles</option><option value="BASKET">Canastilla</option>
+        </select>
+      </label>
+      <label class="ps-campo">Vendedor
+        <select class="flat-select" name="worker" [(ngModel)]="workerId">
+          <option value="">Todos</option>
+          @for (worker of workers(); track worker.id) { <option [value]="worker.id">{{ worker.fullName }}</option> }
+        </select>
+      </label>
+    </div>
+    <div class="goals-actions">
+      <button type="submit" appButton variant="primary" size="sm" [disabled]="loading()">Consultar</button>
+      <button type="button" appButton variant="secondary" size="sm" (click)="export()" [disabled]="!report() || exporting()">Exportar cumplimiento (.xlsx)</button>
+    </div>
+  </form>
+  @if (directoryError()) { <p class="goals-notice" role="status">El catálogo de vendedores no está disponible. Los importes confirmados siguen visibles.</p> }
+  @if (error()) { <p class="goals-notice goals-error" role="alert">{{ error() }}</p> }
+  @if (loading()) { <p role="status">Consultando ventas confirmadas…</p> }
+  @if (report(); as data) {
+    <div class="goals-preview-tiles" aria-label="Indicadores de la estación">
+      <div class="goals-tile"><span>Ventas confirmadas</span><b>{{ amount(data.global.sales, data.unit) }}</b></div>
+      <div class="goals-tile"><span>Meta global lineal de la estación</span><b>{{ amount(data.global.target, data.unit) }}</b></div>
+      <div class="goals-tile">
+        <span>{{ data.global.reason === 'INCOMPLETE_HISTORY' ? 'Avance parcial de la estación' : 'Cumplimiento de la estación' }}</span>
+        <b>{{ percent(data.global.percent) }}</b>
+        @if (data.global.percent !== null) { <app-percent-bar [value]="bar(data.global.percent) ?? 0" /> }
+      </div>
+    </div>
+    <p class="ps-nota">La meta global usa la equivalencia lineal del presupuesto. Las metas individuales se ponderan por día, hora y malla; su suma diaria puede ser distinta. Las semanas parciales o entre meses no tienen equivalencia global aprobada.</p>
+    <section class="ps-card goals-panel">
+      <div class="goals-card-header">
+        <div><h2 class="ps-card-titulo">Cumplimiento por vendedor</h2>
+          <p class="ps-nota">{{ date(data.from) }} a {{ date(data.to) }} de {{ data.to.slice(0, 4) }}</p>
+        </div>
+        <strong class="goals-coverage">{{ datesConfirmed(data) }} de {{ data.coverage.length }} días confirmados</strong>
+      </div>
+      @if (data.global.reason && data.global.reason !== 'INCOMPLETE_HISTORY') {
+        <p class="goals-notice" role="status">{{ reason(data.global.reason) }}</p>
+      }
+      @if (data.global.target === null || data.workers.some(row => row.sales !== null && row.approvedTarget === null)) {
+        <div class="goals-actions">
+          <button type="button" appButton variant="secondary" size="sm" (click)="configure.emit(data.from)">Revisar metas y reparto</button>
+          <a appButton variant="secondary" size="sm" routerLink="/personal/turnos">Consultar malla de turnos</a>
+        </div>
+      }
+      @if (gaps(data.coverage); as missing) {
+        @if (missing.length) {
+          <details class="goals-detail">
+            <summary>{{ data.coverage.length - datesConfirmed(data) }} días pendientes de confirmación</summary>
+            <ul class="goals-gap-list">
+              @for (gap of missing.slice(0, 12); track gap.from) {
+                <li>{{ date(gap.from) }}@if (gap.from !== gap.to) { – {{ date(gap.to) }} } · {{ gap.status }}</li>
+              }
+            </ul>
+            @if (missing.length > 12) { <p class="ps-nota">La exportación incluye la cobertura completa.</p> }
+          </details>
+        }
+      }
+      @if (visibleRows(data).length) {
+        <div class="rs-tabla-wrap goals-table">
+          <table class="ps-tabla table-cards" aria-label="Cumplimiento de vendedores">
+            <thead><tr><th>Vendedor</th><th>Ventas confirmadas</th><th>Meta individual ponderada</th><th>Cumplimiento</th><th>Estado</th></tr></thead>
+            <tbody>
+              @for (row of visibleRows(data); track row.workerId) {
+                <tr>
+                  <td class="tc-title"><div class="compliance-person">
+                    <app-avatar [name]="workerName(row.workerId)" [workerId]="row.workerId" />
+                    <strong>{{ workerName(row.workerId) }}</strong>
+                  </div></td>
+                  <td data-label="Ventas confirmadas">{{ amount(row.sales, data.unit) }}</td>
+                  <td data-label="Meta del período">{{ amount(row.approvedTarget, data.unit) }}</td>
+                  <td data-label="Cumplimiento"><div class="compliance-progress">
+                    @if (row.percent !== null) { <app-percent-bar [value]="bar(row.percent) ?? 0" /> }
+                    {{ percent(row.percent) }}
+                  </div></td>
+                  <td data-label="Estado" class="compliance-status">
+                    @if (row.reason) { {{ reason(row.reason) }} }
+                    @else if (datesConfirmed(data) < data.coverage.length) { Avance parcial }
+                    @else { {{ +row.percent! >= 100 ? 'Meta alcanzada' : 'Por debajo de la meta' }} }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <app-empty-state heading="Sin resultados para este filtro" description="Selecciona otro vendedor o consulta un período con jornadas confirmadas." />
+      }
+    </section>
+  }
+</section>

@@ -38,6 +38,20 @@ class SellerPerformanceCalculatorTest {
     }
 
     @Test
+    void approvedWorkerWithoutCloseStaysUnrankedAndDoesNotBecomeZeroSales() {
+        var report = calculator.compliance(history(SINGLE_DAY, sale(A, "10", "0")), FUEL_GALLONS,
+                List.of(target(A, SINGLE_DAY, FUEL_GALLONS, "20"),
+                        target(B, SINGLE_DAY, FUEL_GALLONS, "30")), 2);
+        assertThat(report.availability()).isEqualTo(PARTIAL);
+        assertThat(report.sellers()).extracting(Compliance::workerId).containsExactly(A, B);
+        var missing = report.sellers().getLast();
+        assertThat(missing.sales()).isNull();
+        assertThat(missing.percent()).isNull();
+        assertThat(missing.target()).isEqualByComparingTo("30");
+        assertThat(missing.reason()).isEqualTo(Reason.NO_CONFIRMED_SELLER_CLOSES);
+    }
+
+    @Test
     void fuelAggregatesOnlyTheFourRecordedGallonFields() {
         var row = sale(A, "0", "123");
         var exact = new ShiftSaleHistory(row.journal(), row.identity(), A, row.vendorName(), row.workedCode(), TITULAR,
@@ -123,12 +137,12 @@ class SellerPerformanceCalculatorTest {
         assertThat(observed.sellers().getFirst().percent()).isZero();
         assertThat(empty.availability()).isEqualTo(NO_DATA);
         assertThat(empty.sellers()).isEmpty();
-        assertThat(empty.coverage().getFirst().status()).isEqualTo(ShiftSaleHistoryRange.DayStatus.PROCESSED_EMPTY);
+        assertThat(empty.coverage().getFirst().status()).isEqualTo(CoverageStatus.PROCESSED_EMPTY);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"pending", "absent"})
-    void anIncompleteDatePreventsPartialPeriodCalculations(String status) {
+    void anIncompleteDateKeepsObservedSalesSeparateFromUnavailableCalculations(String status) {
         var row = sale(A, "10", "20");
         var range = new ShiftSaleHistoryRange(DATE, DATE.plusDays(1), List.of(
                 new ShiftSaleHistoryRange.Day(DATE, processed(DATE, 1), List.of(row)),
@@ -141,7 +155,11 @@ class SellerPerformanceCalculatorTest {
         assertThat(compliance.reason()).isEqualTo(Reason.HISTORY_INCOMPLETE);
         assertThat(comparison.reason()).isEqualTo(Reason.HISTORY_INCOMPLETE);
         assertThat(normalized.reason()).isEqualTo(Reason.HISTORY_INCOMPLETE);
-        assertThat(compliance.sellers()).isEmpty();
+        assertThat(compliance.availability()).isEqualTo(PARTIAL);
+        assertThat(compliance.sellers()).singleElement().satisfies(seller -> {
+            assertThat(seller.sales()).isEqualByComparingTo("10");
+            assertThat(seller.percent()).isNull();
+        });
         assertThat(comparison.sellers()).isEmpty();
         assertThat(normalized.sellers()).isEmpty();
     }
@@ -154,13 +172,14 @@ class SellerPerformanceCalculatorTest {
         var basket = calculator.compliance(history, BASKET_COP,
                 List.of(target(A, SINGLE_DAY, BASKET_COP, "10")), 2);
 
-        assertThat(fuel.reason()).isEqualTo(Reason.NEGATIVE_OBSERVATIONS_REQUIRE_POLICY);
+        assertThat(fuel.sellers().getFirst().reason()).isEqualTo(Reason.NEGATIVE_OBSERVATIONS_REQUIRE_POLICY);
+        assertThat(fuel.sellers().getFirst().sales()).isEqualByComparingTo("-0.001");
         assertThat(basket.sellers().getFirst().percent()).isEqualByComparingTo("200");
         assertThat(history.sales().getFirst().sales().motorGallons()).isEqualTo(new BigDecimal("-0.001"));
     }
 
     @Test
-    void comparisonsKeepWeekdayPeriodCodeAndEffectiveRoleSeparate() {
+    void comparisonLabelsKeepCodesWhileTheStationSharesTheSameWeekdayPeriodAndRole() {
         var history = history(new Window(DATE, DATE.plusDays(1)),
                 sale(A, "100", "0"), sale(B, "300", "0"),
                 sale(DATE, A, "NOCHE", TITULAR, "50", "0"),
@@ -177,9 +196,9 @@ class SellerPerformanceCalculatorTest {
 
         assertThat(result.availability()).isEqualTo(AVAILABLE);
         assertThat(result.sellers()).hasSize(6);
-        assertThat(first.stationObservations()).isEqualTo(2);
-        assertThat(first.stationAverage()).isEqualByComparingTo("200");
-        assertThat(first.relativePercent()).isEqualByComparingTo("50");
+        assertThat(first.stationObservations()).isEqualTo(3);
+        assertThat(first.stationAverage()).isEqualByComparingTo("433.33");
+        assertThat(first.relativePercent()).isEqualByComparingTo("23.08");
         assertThat(result.baselineDefinition()).isEqualTo(SellerPerformanceCalculator.BASELINE);
     }
 
@@ -219,13 +238,14 @@ class SellerPerformanceCalculatorTest {
     }
 
     @Test
-    void aMissingHistoricalClassificationDoesNotProduceABiasedPartialStationMean() {
+    void aMissingHistoricalClassificationLabelsTheClassifiedSubsetAsPartial() {
         var history = history(SINGLE_DAY, sale(A, "100", "0"), sale(B, "300", "0"));
         var partial = List.of(new ShiftClassification(history.sales().getFirst().identity(), DAY, DayType.REGULAR, "explicit"));
 
         assertThat(calculator.compare(history, FUEL_GALLONS, partial, 2).reason())
                 .isEqualTo(Reason.SHIFT_CLASSIFICATION_NOT_PROVIDED);
-        assertThat(calculator.normalize(history, FUEL_GALLONS, partial, List.of(), 2).sellers()).isEmpty();
+        assertThat(calculator.normalize(history, FUEL_GALLONS, partial, List.of(), 2).sellers()).singleElement()
+                .satisfies(row -> assertThat(row.reason()).isEqualTo(Reason.MULTIPLIER_NOT_PROVIDED));
     }
 
     @Test

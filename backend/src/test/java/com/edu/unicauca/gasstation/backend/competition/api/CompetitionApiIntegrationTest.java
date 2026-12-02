@@ -59,7 +59,7 @@ class CompetitionApiIntegrationTest {
             SecurityConfig.class, JwtAuthenticationFilter.class, JwtService.class})
     static class Application { }
     @Container @ServiceConnection
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> POSTGRES = new com.edu.unicauca.gasstation.backend.statistics.IsolatedPostgresContainer("postgres:16-alpine");
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper json;
@@ -147,6 +147,17 @@ class CompetitionApiIntegrationTest {
                 .andExpect(jsonPath("$.fuels[0].competition.minimum").value(110))
                 .andExpect(jsonPath("$.fuels[0].versusAverage.absoluteCopPerGallon").value(12))
                 .andExpect(jsonPath("$.fuels[0].versusAverage.percentage").value(10));
+        var chart = result(call(get(BASE + "/charts").param("fuelType", "MOTOR")
+                .param("from", "2020-01-01T00:00:00Z").param("to", "2020-01-03T00:00:00Z"))
+                .andExpect(status().isOk()));
+        var series = java.util.stream.StreamSupport.stream(chart.path("series").spliterator(), false).toList();
+        assertThat(series).filteredOn(row -> row.path("id").asText().equals("difference/MOTOR")).singleElement()
+                .satisfies(row -> {
+                    assertThat(row.path("unit").asText()).isEqualTo("PERCENT");
+                    assertThat(row.path("points").get(0).path("value").decimalValue()).isEqualByComparingTo("10");
+                });
+        assertThat(series).filteredOn(row -> row.path("id").asText().equals("history/" + a + "/MOTOR")).singleElement()
+                .satisfies(row -> assertThat(row.path("points").findValues("value").stream().map(JsonNode::asInt)).containsExactly(10, 20, 110));
     }
 
     @Test void historicalCutoffUsesEarlierSurveysAndDailyEffectiveOwnPrice() throws Exception {

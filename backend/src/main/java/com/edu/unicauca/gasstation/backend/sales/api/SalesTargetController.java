@@ -34,6 +34,21 @@ public class SalesTargetController {
         return ResponseEntity.created(location).body(mapper.toResponse(stored));
     }
 
+    public record RevisionRequest(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Min(0) Long expectedRevision,
+            @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.DecimalMin("0") java.math.BigDecimal value,
+            @jakarta.validation.constraints.DecimalMin("0") java.math.BigDecimal maximumSale,
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=500) String reason) { }
+    @PutMapping("/{id}")
+    @Operation(summary="Review configured target values",description="ADMIN only. Requires current revision and reason. Preserves identity and all previously approved individual amounts.")
+    public SalesTargetResponse update(@PathVariable Long id,@Valid @RequestBody RevisionRequest request,Authentication auth) {
+        SalesAdminAuthorization.requireAdmin(auth);
+        return mapper.toResponse(service.update(id,request.expectedRevision(),request.value(),request.maximumSale(),auth.getName(),request.reason()));
+    }
+    @GetMapping("/{id}/revisions")
+    public java.util.List<?> revisions(@PathVariable Long id,Authentication auth) {
+        SalesAdminAuthorization.requireAdmin(auth); return service.revisions(id);
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Find a configured target by ID")
     public SalesTargetResponse findById(@PathVariable Long id) {

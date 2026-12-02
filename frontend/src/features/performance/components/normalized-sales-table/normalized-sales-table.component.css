@@ -50,6 +50,9 @@ tbody tr:last-child td { border-bottom: none; }
 .why { font-size: 12px; color: var(--text-muted); }
 
 .note { margin-top: 10px; font-size: 12px; color: var(--text-muted); }
+.selection { margin-bottom: 12px; }
+.selection summary { cursor: pointer; padding-block: 6px; }
+.why { display: block; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .skeletons { display: flex; flex-direction: column; }
@@ -60,6 +63,9 @@ tbody tr:last-child td { border-bottom: none; }
 
 @media (max-width: 720px) {
   .card { padding: 14px 12px 12px; }
+}
+@media (max-width: 640px) {
+  .who, .shift, .num { white-space: normal; overflow-wrap: anywhere; }
 }
 
 @media (prefers-reduced-motion: reduce) {

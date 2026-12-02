@@ -237,15 +237,33 @@ class ShiftSaleHistoryRegistrationServiceTest {
     }
 
     @Test
-    void availableEmptySalesAreProcessedWithoutQueryingUnneededStaffOrInventingSales() {
+    void emptySalesAreProcessedOnlyWithConfirmedEmptyStaff() {
         when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of());
+        when(staff.getDayStaff(DATE)).thenReturn(day());
         persist();
 
         assertThat(service.registerClosedJournal(JOURNAL).saleCount()).isZero();
 
         assertThat(saved()).isEmpty();
-        verifyNoInteractions(staff);
+        verify(staff).getDayStaff(DATE);
         verify(history, never()).markPending(any(), anyString());
+    }
+
+    @Test
+    void effectiveSellersWithoutPersistedClosesArePendingInsteadOfConfirmedEmpty() {
+        when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of());
+        when(staff.getDayStaff(DATE)).thenReturn(day(member(WORKER_A, "DIA", "TITULAR")));
+
+        incident(Code.MISSING_SELLER_CLOSES);
+    }
+
+    @Test
+    void emptySalesWithUnavailableStaffAreNotCertifiedAsZero() {
+        when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of());
+        var failure = new IllegalStateException("staff unavailable");
+        when(staff.getDayStaff(DATE)).thenThrow(failure);
+
+        queryFailure(failure);
     }
 
     @Test
@@ -339,6 +357,7 @@ class ShiftSaleHistoryRegistrationServiceTest {
     void repositoryStorageFailureIsNotMarkedPendingASecondTimeByTheService() {
         var failure = new IllegalStateException("repository already rolled back and marked pending");
         when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of());
+        when(staff.getDayStaff(DATE)).thenReturn(day());
         when(history.saveJournal(JOURNAL, List.of())).thenThrow(failure);
 
         assertThatThrownBy(() -> service.registerClosedJournal(JOURNAL)).isSameAs(failure);

@@ -1,11 +1,31 @@
 <div class="inv-filter-toolbar stats-toolbar">
   <label class="stats-date">Período de balance:
-    <select class="flat-select" [ngModel]="month()" (ngModelChange)="month.set($event); error.set(''); success.set('')" [disabled]="loading()">
+    <select class="flat-select" [ngModel]="month()" (ngModelChange)="month.set($event); error.set(''); success.set('')" [disabled]="loading() || operationalLoading()">
       @for (period of periods(); track period) { <option [value]="period">{{ label(period) }}{{ period === month() ? available() ? ' (Datos disponibles)' : ' (Periodo Sin Información)' : '' }}</option> }
     </select>
   </label>
   <button type="button" appButton variant="primary" size="sm" [disabled]="!available() || loading()" (click)="export()">{{ loading() ? 'GENERANDO PRESENTACIÓN…' : '↓ EXPORTAR A ARCHIVO DE PRESENTACIÓN (.pptx)' }}</button>
+  <button type="button" appButton variant="secondary" size="sm" [disabled]="operationalLoading()" (click)="exportOperational()">{{ operationalLoading() ? 'DESCARGANDO…' : 'DESCARGAR BALANCE OPERATIVO (.pptx)' }}</button>
 </div>
+@if (operationalChecking()) { <p class="stats-note" role="status">Consultando balance operativo confirmado…</p> }
+@if (operationalError()) { <p class="stats-error" role="alert">{{ operationalError() }}</p> }
+@if (operationalData(); as balance) {
+  <div class="inv-table-wrapper">
+    <div class="stats-table-heading"><h2>Balance operativo del servidor</h2>
+      <span class="sales-kpi-badge neutral">{{ balance.days.length === 0 ? 'Sin jornadas confirmadas' : balance.dateCoverageComplete ? 'Cobertura completa' : 'Información incompleta' }}</span>
+    </div>
+    <div class="stats-table-scroll"><table class="inv-table">
+      <thead><tr><th>JORNADAS REGISTRADAS</th><th class="right">GALONES REGISTRADOS</th><th class="right">CANASTILLA REGISTRADA (COP)</th></tr></thead>
+      <tbody><tr><td>{{ balance.days.length }}</td><td class="right tnum">{{ balance.days.length ? format(balance.totalGallons) : '—' }}</td>
+        <td class="right tnum">{{ balance.days.length ? format(balance.totalBasket) : '—' }}</td></tr></tbody>
+    </table></div>
+    @if (!balance.dateCoverageComplete) {
+      <p class="stats-note" role="status">Los importes son subtotales de las jornadas disponibles. Fechas sin información: {{ balance.missingDates.join(', ') }}. No equivalen a ventas cero.</p>
+    }
+  </div>
+}
+<p class="stats-note">El balance operativo se solicita al servidor para estas fechas con los cierres e inventarios registrados. El análisis de cuatro diapositivas usa las fuentes de Estadísticas; son informes distintos.</p>
+<p class="stats-note">Fechas incluidas: {{ dates().from }} a {{ dates().to }} · {{ workspace.sourceLabel() }}</p>
 @if (!available()) { <p class="stats-note" role="status">No hay información suficiente para generar el balance de este período. Se requieren observaciones proporcionadas o ventas reales disponibles.</p> }
 @if (checking()) { <p class="stats-note" role="status">Consultando disponibilidad de ventas reales del período…</p> }
 @if (basketWarning()) { <p class="stats-note" role="status">Ventas reales de canastilla no disponibles: {{ basketWarning() }} Las observaciones proporcionadas pueden exportarse por separado.</p> }
@@ -15,7 +35,7 @@
 <div class="stats-slides">
   @for (slide of slides; track slide.title; let index = $index) {
     <article><div class="stats-slide-preview"><span>SLIDE {{ index + 1 }}</span><strong>{{ slide.title }}</strong>
-      <small>{{ index === 0 && total() !== null ? format(total()) + ' ' + workspace.unit() + ' · Observaciones' : index === 1 && observations().length ? 'Promedios de observaciones proporcionadas' : index === 2 && realBasket()?.charts?.availability === 'AVAILABLE' ? format(realBasket()?.summary?.amount ?? null) + ' COP · Ventas reales' : index === 3 ? 'Disponibilidad de cada fuente' : 'Datos faltantes identificados al exportar' }}</small>
+      <small>{{ index === 0 && total() !== null ? format(total()) + ' ' + workspace.unit() + ' · ' + workspace.sourceLabel() : index === 1 && observations().length ? 'Promedios · ' + workspace.sourceLabel() : index === 2 && basketAmount() !== null ? format(basketAmount()) + ' COP · Cierres confirmados' : index === 3 ? 'Disponibilidad de cada fuente' : 'Datos faltantes identificados al exportar' }}</small>
     </div><h4>{{ slide.label }}</h4><p>{{ slide.description }}</p></article>
   }
 </div>

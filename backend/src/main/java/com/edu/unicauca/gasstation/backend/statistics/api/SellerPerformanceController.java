@@ -24,13 +24,15 @@ public class SellerPerformanceController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam Measure measure,
+            @RequestParam(defaultValue = "false") boolean historicalReference,
             @RequestParam(defaultValue = "2") int outputScale, Authentication authentication) {
         requireAdmin(authentication);
-        return service.report(new Window(from, to), measure, outputScale);
+        var window = new Window(from, to);
+        return historicalReference ? service.report(window, measure, outputScale, true) : service.report(window, measure, outputScale);
     }
 
     // Method security is not enabled globally; enforce the same ADMIN authority convention locally.
-    private static void requireAdmin(Authentication authentication) {
+    static void requireAdmin(Authentication authentication) {
         if (authentication == null || !authentication.isAuthenticated()
                 || new AuthenticationTrustResolverImpl().isAnonymous(authentication)) {
             throw new AuthenticationCredentialsNotFoundException("Authentication required");

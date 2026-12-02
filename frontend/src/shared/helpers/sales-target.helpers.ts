@@ -81,7 +81,9 @@ export function parseSalesTargets(text: string): SalesTargetResponse[] {
         !((category === 'FUEL_AGGREGATE' && unit === 'GALLONS') || (category === 'BASKET' && unit === 'COP'))) {
       throw new Error('Respuesta de metas inválida');
     }
+    if (data['revision'] !== undefined && (typeof data['revision'] !== 'string' || !/^\d+$/.test(data['revision']))) throw new Error('Revisión de meta inválida');
     return { id: data['id'], year, month, category, unit, value, maximumSale: maximum,
+      ...(typeof data['revision'] === 'string' ? { revision: data['revision'] } : {}),
       createdAt: data['createdAt'], ...(typeof data['message'] === 'string' ? { message: data['message'] } : {}) };
   });
 }

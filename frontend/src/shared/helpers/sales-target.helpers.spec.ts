@@ -35,4 +35,10 @@ describe('C-14 exact decimals', () => {
     for (const raw of ['null', '{}', '{"detail":"Not found"}']) expect(() => parseSalesTargets(raw)).toThrow();
     expect(parseSalesTargets('[]')).toEqual([]);
   });
+  it('preserves revision tokens without defaulting missing revisions to zero', () => {
+    const raw = '{"id":1,"year":2026,"month":8,"category":"BASKET","unit":"COP","value":0,"maximumSale":null,"createdAt":"2026-08-01T00:00:00Z","revision":9007199254740993}';
+    expect(parseSalesTargets(raw)[0].revision).toBe('9007199254740993');
+    expect(parseSalesTargets(raw.replace(',"revision":9007199254740993', ''))[0].revision).toBeUndefined();
+    expect(() => parseSalesTargets(raw.replace('9007199254740993', '-1'))).toThrow();
+  });
 });

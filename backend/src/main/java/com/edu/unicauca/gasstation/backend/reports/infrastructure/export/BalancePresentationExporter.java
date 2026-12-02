@@ -76,7 +76,7 @@ public class BalancePresentationExporter {
         addKpi(slide, "Descuadre total", money(report.totalDiscrepancy()), 715, 285, 205);
         addText(slide, "Efectivo del período: " + money(report.totalCash()), 40, 415, 880, 30, 18, true, DARK);
         addText(slide, "El balance usa los cierres de vendedores, la variación de inventario y la caja/Dominus. "
-                + "Los días sin información se omiten y se informa su ausencia.", 40, 455, 880, 40, 12, false, GRAY);
+                + "Solo se incluyen jornadas cerradas con histórico confirmado y registros migrados identificados. Fechas sin información final: " + report.getMissingDates().size() + ".", 40, 455, 880, 40, 12, false, GRAY);
     }
 
     private static void addDailyEvolution(XMLSlideShow ppt, BalanceReport report) {
@@ -112,7 +112,7 @@ public class BalancePresentationExporter {
         List<String[]> rows = report.fuelVariations().stream()
                 .map(variation -> new String[]{variation.fuelType(), number(variation.theoreticalGallons()),
                         number(variation.measuredGallons()), number(variation.varianceGallons()),
-                        number(variation.toleranceGallons()), variation.outOfTolerance() ? "FUERA" : "OK"})
+                        number(variation.toleranceGallons()), variation.varianceGallons() == null ? "SIN DATOS" : variation.outOfTolerance() ? "FUERA" : "OK"})
                 .toList();
         addTable(slide, new String[]{"Combustible", "Teórico", "Medido", "Variación", "Tolerancia", "Estado"},
                 rows, 55, 125, 850, new double[]{150, 130, 130, 130, 130, 100});
@@ -219,7 +219,7 @@ public class BalancePresentationExporter {
                     y + height - barHeight, barWidth, barHeight));
             bar.setFillColor(color);
             bar.setLineColor(color);
-            if (showValues && labels.size() <= 8) {
+            if (value == null || (showValues && labels.size() <= 8)) {
                 addText(slide, number(value), x + index * slot, y + height - barHeight - 22,
                         slot, 20, 9, true, DARK);
             }
@@ -250,21 +250,21 @@ public class BalancePresentationExporter {
 
     private static Map<String, BigDecimal> fuelSales(BalanceReport report) {
         Map<String, BigDecimal> result = new LinkedHashMap<>();
-        result.put("MOTOR", BigDecimal.ZERO);
-        result.put("DIESEL", BigDecimal.ZERO);
-        result.put("EXTRA", BigDecimal.ZERO);
-        result.put("MAXPRO", BigDecimal.ZERO);
         for (ReportDay day : report.days()) {
             for (ReportDay.FuelSale sale : day.fuelSales()) {
-                result.merge(sale.fuelType(), sale.gallons() == null ? BigDecimal.ZERO : sale.gallons(), BigDecimal::add);
+                if (!result.containsKey(sale.fuelType())) result.put(sale.fuelType(), sale.gallons());
+                else {
+                    var previous = result.get(sale.fuelType());
+                    result.put(sale.fuelType(), previous == null || sale.gallons() == null ? null : previous.add(sale.gallons()));
+                }
             }
         }
         return result;
     }
 
     private static BigDecimal average(List<BigDecimal> values) {
-        if (values.isEmpty()) {
-            return BigDecimal.ZERO;
+        if (values.isEmpty() || values.stream().anyMatch(java.util.Objects::isNull)) {
+            return null;
         }
         BigDecimal total = values.stream().filter(value -> value != null)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);

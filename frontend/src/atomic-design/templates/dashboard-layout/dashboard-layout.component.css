@@ -23,6 +23,8 @@
 @media (max-width: 768px) {
   :host(.performance-layout) .app-floating-header { flex-wrap: wrap; }
   :host(.performance-layout) .header-action-tray { flex-basis: 100%; justify-content: flex-end; gap: 6px; }
+  :host(.statistics-mobile-layout):has(a[href="/resultados/estadisticas"][aria-current="page"]) .app-floating-header { flex-wrap: wrap; }
+  :host(.statistics-mobile-layout):has(a[href="/resultados/estadisticas"][aria-current="page"]) .header-action-tray { flex-basis: 100%; justify-content: flex-end; gap: 6px; }
 }
 
 /* Teléfono (≤ 640px) */

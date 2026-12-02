@@ -5,21 +5,23 @@ export type PerformanceReason =
   | 'TARGET_PERIOD_MISMATCH' | 'TARGET_MEASURE_MISMATCH' | 'ZERO_TARGET'
   | 'NEGATIVE_OBSERVATIONS_REQUIRE_POLICY' | 'SHIFT_CLASSIFICATION_NOT_PROVIDED'
   | 'MULTIPLIER_NOT_PROVIDED' | 'MULTIPLIER_PERIOD_MISMATCH' | 'MULTIPLIER_MEASURE_MISMATCH'
-  | 'INCOMPLETE_CALCULATIONS' | 'ZERO_BASELINE';
+  | 'INCOMPLETE_CALCULATIONS' | 'ZERO_BASELINE' | 'FUTURE_PERIOD'
+  | 'APPROVAL_ROLE_SCOPE_MISMATCH' | 'APPROVAL_SOURCE_NOT_CONNECTED' | 'NO_EQUIVALENT_HISTORICAL_BASELINE';
 
 export interface PerformanceWindow { from: string; to: string }
 export interface PerformanceQuery extends PerformanceWindow {
+  historicalReference?: boolean;
   measure: PerformanceMeasure;
   outputScale: number;
 }
 export interface PerformanceCoverage {
   date: string;
-  status: 'PROCESSED' | 'PROCESSED_EMPTY' | 'PENDING' | 'ABSENT';
+  status: 'PROCESSED' | 'PROCESSED_EMPTY' | 'PENDING' | 'ABSENT' | 'FUTURE';
 }
 export interface SellerCompliance {
   workerId: string;
   recordedName: string;
-  sales: string;
+  sales: string | null;
   target: string | null;
   availability: 'AVAILABLE' | 'UNAVAILABLE';
   reason: PerformanceReason | null;
@@ -38,6 +40,7 @@ export interface ComplianceReport {
 
 /** Independent C-14 projection; FullSellerPerformanceResponse adds C-09 without coupling availability. */
 export interface SellerPerformanceResponse {
+  asOf?: string;
   source: 'CONFIRMED_SHIFT_SALES_HISTORY';
   unit: 'GALLONS' | 'COP';
   outputScale: number;

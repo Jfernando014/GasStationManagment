@@ -1,4 +1,5 @@
 :host { display: block; min-width: 0; }
+.daily-goal { padding: 0 10px 8px; color: var(--text-muted); font-size: .8rem; }
 
 .card {
   padding: 16px 22px 12px;

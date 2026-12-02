@@ -1,4 +1,4 @@
-/** Mirrors origin/feature/back/sales-statistics-scrum83 (d9a447b). */
+/** Confirmed sales contracts; missing metrics remain null. */
 export type StatisticsAvailability = 'AVAILABLE' | 'NO_DATA' | 'UNAVAILABLE';
 export type BasketCategory = 'LUBRICANTE' | 'ADITIVO' | 'REFRIGERANTE' | 'OTRO';
 export interface BasketGroup {
@@ -15,12 +15,21 @@ export interface ReportingCharts {
   from: string; to: string; outputScale: number; roundingMode: string; decimalPolicy: string;
   series: ReportingChartSeries[];
 }
+export interface BasketProduct { productId: string; category: BasketCategory; recordedNames: string[]; amount: string; quantity: string; saleLines: number }
+export interface ConfirmedBasketAmounts {
+  availability: StatisticsAvailability | 'PARTIAL'; sellerAvailability?: StatisticsAvailability | 'PARTIAL'; amount: string | null;
+  coverage: { date: string; status: string }[];
+  sellers: { workerId: string; workerName: string | null; document: string; amount: string;
+    recordedShifts: number; averagePerRecordedShift: string | null; participationPercent: string | null }[];
+  series: ReportingChartSeries[];
+}
 export interface BasketStatisticsResponse {
   from: string; to: string; workerId: string | null; category: BasketCategory | null; period: 'DAY' | 'WEEK' | 'MONTH';
   moneyUnit: 'COP'; quantityUnit: 'PRODUCT_UNITS'; workedShiftsAvailability: StatisticsAvailability; workedShiftsReason: string | null;
-  summary: BasketSummary | null; groups: BasketGroup[]; charts: ReportingCharts;
+  summary: BasketSummary | null; groups: BasketGroup[]; charts: ReportingCharts; products?: BasketProduct[];
+  confirmedAmounts?: ConfirmedBasketAmounts | null;
 }
 export interface BasketSeller {
-  workerId: string; name: string; document: string | null; amount: string; quantity: string; workedShifts: number | null;
+  workerId: string; name: string; document: string | null; amount: string; quantity: string | null; workedShifts: number | null;
   average: string | null; participation: string | null; groups: BasketGroup[];
 }

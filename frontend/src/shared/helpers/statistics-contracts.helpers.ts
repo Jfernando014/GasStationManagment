@@ -1,5 +1,5 @@
 import { AbstractControl, ValidationErrors } from '@angular/forms';
-import { BasketGroup, BasketSeller, BasketStatisticsResponse } from '../models/dtos/basket-statistics.dto';
+import { BasketGroup, BasketSeller, BasketStatisticsResponse, ReportingCharts } from '../models/dtos/basket-statistics.dto';
 import { Worker } from '../models/dtos/worker.dto';
 import { Competitor, FuelComparison, PriceComparison, PriceDifference, PriceObservation, PriceSimulation, PriceSummary } from '../models/dtos/competition.dto';
 import { addExact, decimal, difference, divideExact, exactJson, participation, signedDecimal } from './sales-statistics.helpers';
@@ -44,6 +44,24 @@ export function parseSimulation(text: string): PriceSimulation {
     estimatedMargin: { grossCopPerGallon: signedDecimal(margin['grossCopPerGallon']), grossMarginPercentage: signedDecimal(margin['grossMarginPercentage']) },
     observations: (data['observations'] as unknown[]).map(observation) } as unknown as PriceSimulation;
 }
+/** Shared parser for real backend series; exact decimal strings never pass through Number. */
+export function parseReportingCharts(text: string): ReportingCharts {
+  const data = row(exactJson(text));
+  if (data['source'] !== 'REAL_HISTORICAL_SALES' ||
+      !['AVAILABLE', 'NO_DATA', 'UNAVAILABLE'].includes(String(data['availability'])) ||
+      !Array.isArray(data['series']) || typeof data['from'] !== 'string' || typeof data['to'] !== 'string')
+    throw new Error('Series históricas inválidas.');
+  if (data['availability'] !== 'AVAILABLE' && data['series'].length) throw new Error('Series sin cobertura confirmada.');
+  return { ...data, outputScale: count(data['outputScale']), series: data['series'].map(value => {
+    const series = row(value);
+    if (!['BAR', 'LINE'].includes(String(series['chartType'])) || !Array.isArray(series['points'])) throw new Error('Serie inválida.');
+    return { ...series, points: series['points'].filter(value => row(value)['value'] !== null).map(value => {
+      const point = row(value);
+      return { ...point, value: decimal(point['value']), observations: count(point['observations']),
+        change: signedDecimal(point['change']), changePercent: signedDecimal(point['changePercent']) };
+    }) };
+  }) } as unknown as ReportingCharts;
+}
 export function parseBasketStatistics(text: string): BasketStatisticsResponse {
   const data = row(exactJson(text)), charts = row(data['charts']);
   if (charts['source'] !== 'REAL_HISTORICAL_SALES' || !['AVAILABLE', 'NO_DATA', 'UNAVAILABLE'].includes(String(charts['availability'])) ||
@@ -51,7 +69,27 @@ export function parseBasketStatistics(text: string): BasketStatisticsResponse {
   const available = charts['availability'] === 'AVAILABLE';
   if (!available && (data['summary'] !== null || data['groups'].length > 0)) throw new Error('Disponibilidad de canastilla inconsistente');
   const s = data['summary'] === null ? null : row(data['summary']);
+  const confirmed = data['confirmedAmounts'] == null ? null : row(data['confirmedAmounts']);
+  const states = ['AVAILABLE', 'PARTIAL', 'NO_DATA', 'UNAVAILABLE'];
+  if (confirmed && (!states.includes(String(confirmed['availability'])) ||
+      (confirmed['sellerAvailability'] !== undefined && !states.includes(String(confirmed['sellerAvailability']))) ||
+      !Array.isArray(confirmed['sellers']) || !Array.isArray(confirmed['coverage']))) throw new Error('Importes confirmados inválidos.');
   return { ...data, summary: s ? { amount: decimal(s['amount']), quantity: decimal(s['quantity']), saleLines: count(s['saleLines']), workedShifts: optionalCount(s['workedShifts']), averageAmountPerWorkedShift: optionalDecimal(s['averageAmountPerWorkedShift']) } : null,
+    confirmedAmounts: confirmed && { ...confirmed, amount: signedDecimal(confirmed['amount']),
+      sellers: (confirmed['sellers'] as unknown[]).map(value => {
+        const seller = row(value);
+        const amount = signedDecimal(seller['amount']);
+        if (amount === null || typeof seller['workerId'] !== 'string' || typeof seller['document'] !== 'string') throw new Error('Importe de vendedor inválido.');
+        return { ...seller, amount, recordedShifts: count(seller['recordedShifts']),
+          averagePerRecordedShift: signedDecimal(seller['averagePerRecordedShift']), participationPercent: optionalDecimal(seller['participationPercent']) };
+      }),
+      series: parseReportingCharts(JSON.stringify({ ...charts, availability: 'AVAILABLE', series: confirmed['series'] })).series },
+    products: Array.isArray(data['products']) ? data['products'].map(value => {
+      const product = row(value);
+      if (typeof product['productId'] !== 'string' || !/^[1-9]\d*$/.test(product['productId']) ||
+          !Array.isArray(product['recordedNames']) || !product['recordedNames'].every(name => typeof name === 'string')) throw new Error('Producto histórico inválido.');
+      return { ...product, amount: decimal(product['amount']), quantity: decimal(product['quantity']), saleLines: count(product['saleLines']) };
+    }) : [],
     groups: data['groups'].map(value => { const g = row(value); return { ...g, amount: decimal(g['amount']), quantity: decimal(g['quantity']),
       saleLines: count(g['saleLines']), workedShifts: optionalCount(g['workedShifts']), participationPercent: optionalDecimal(g['participationPercent']), averageAmountPerWorkedShift: optionalDecimal(g['averageAmountPerWorkedShift']) } as unknown as BasketGroup; }),
     charts: { ...charts, outputScale: count(charts['outputScale']), series: (charts['series'] as unknown[]).map(value => { const s = row(value); return { ...s,
@@ -60,10 +98,18 @@ export function parseBasketStatistics(text: string): BasketStatisticsResponse {
 }
 
 export function basketSellers(data: BasketStatisticsResponse, workers: Worker[] = []): BasketSeller[] {
-  if (data.charts.availability !== 'AVAILABLE') return [];
   const people = new Map(workers.map(worker => [worker.id, worker]));
   const groups = new Map<string, BasketGroup[]>();
   data.groups.forEach(group => groups.set(group.workerId, [...(groups.get(group.workerId) ?? []), group]));
+  if (data.confirmedAmounts) return data.confirmedAmounts.sellers.map(seller => {
+    const detail = groups.get(seller.workerId) ?? [];
+    return { workerId: seller.workerId, name: people.get(seller.workerId)?.fullName ?? seller.workerName ?? seller.document,
+      document: seller.document, amount: seller.amount,
+      quantity: data.charts.availability === 'AVAILABLE' ? detail.reduce((total, group) => addExact(total, group.quantity), '0') : null,
+      workedShifts: seller.recordedShifts, average: seller.averagePerRecordedShift,
+      participation: seller.participationPercent, groups: detail };
+  });
+  if (data.charts.availability !== 'AVAILABLE') return [];
   return [...groups].map(([id, selected]) => {
     const amount = selected.reduce((total, group) => addExact(total, group.amount), '0');
     const shifts = selected[0].workedShifts;

@@ -2,11 +2,10 @@ import {
   PerformanceCoverage, PerformanceMeasure, PerformanceReason, PerformanceScenario, ScenarioSale, SellerCompliance, SellerComparison
 } from '../../../shared/models/dtos/seller-performance.dto';
 import { Weekday } from '../../../shared/models/dtos/sales-statistics.dto';
-import { addExact, divideExact, WEEKDAYS } from '../../../shared/helpers/sales-statistics.helpers';
-import { formatDecimal } from '../../../shared/helpers/sales-target.helpers';
-import { multiplyPerformance } from '../../../shared/helpers/seller-performance-reports.helpers';
+import { addExact, WEEKDAYS } from '../../../shared/helpers/sales-statistics.helpers';
+import { performanceAmount, performancePercent } from './performance-display';
 import {
-  DaySaleView, FEW_TURNS, IndexBar, IndexChartModel, ScenarioLine, SellerView
+  DaySaleView, IndexBar, IndexChartModel, ScenarioLine, SellerView
 } from '../models/performance-view.model';
 
 const WEEKDAY_ORDER = WEEKDAYS.map(day => day.value);
@@ -16,6 +15,9 @@ const WEEKDAY_SHORT: Record<Weekday, string> = {
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
 const PLAIN_REASONS: Record<PerformanceReason, string> = {
+  FUTURE_PERIOD: 'El período es futuro y todavía no tiene ventas observables.',
+  APPROVAL_ROLE_SCOPE_MISMATCH: 'La meta aprobada abarca todos los roles. Quita el filtro de rol para consultar su cumplimiento.',
+  APPROVAL_SOURCE_NOT_CONNECTED: 'La fuente de metas aprobadas no está conectada.',
   HISTORY_INCOMPLETE: 'Todavía faltan jornadas por procesar en este período.',
   NO_CONFIRMED_SELLER_CLOSES: 'No hay cierres de vendedor confirmados en este período.',
   TARGET_NOT_PROVIDED: 'Todavía no hay una meta para comparar.',
@@ -24,35 +26,21 @@ const PLAIN_REASONS: Record<PerformanceReason, string> = {
   ZERO_TARGET: 'La meta es cero, así que no hay porcentaje que calcular.',
   NEGATIVE_OBSERVATIONS_REQUIRE_POLICY: 'Hay ajustes negativos que todavía no tienen una regla de cálculo.',
   SHIFT_CLASSIFICATION_NOT_PROVIDED: 'Todavía no se puede calcular: falta la clasificación de los turnos.',
-  MULTIPLIER_NOT_PROVIDED: 'Todavía no se puede calcular: falta el factor de ajuste de este turno.',
+  MULTIPLIER_NOT_PROVIDED: 'Todavía no se puede calcular: falta el factor de ajuste de este turno. No hay uno configurado para la ventana y medida, o la estimación no es válida: requiere al menos cinco cierres de la jornada, ventas positivas y clasificación compatible. No se sustituye por 1.',
   MULTIPLIER_PERIOD_MISMATCH: 'El factor de ajuste que llegó es de otro período.',
   MULTIPLIER_MEASURE_MISMATCH: 'El factor de ajuste que llegó es de otra unidad de venta.',
   INCOMPLETE_CALCULATIONS: 'Faltan parámetros para calcular algunos indicadores.',
-  ZERO_BASELINE: 'El promedio de la estación es cero, así que no hay con qué comparar.'
+  ZERO_BASELINE: 'El promedio de la estación es cero, así que no hay con qué comparar.',
+  NO_EQUIVALENT_HISTORICAL_BASELINE: 'No hay cierres anteriores de un turno equivalente.'
 };
 
 /** The reason a figure is missing, in plain words for the person who reads the page. */
 export function plainReason(reason: PerformanceReason | null): string {
-  return reason === null ? '' : PLAIN_REASONS[reason];
-}
-
-/** Gallons are written with two decimals; pesos without them. */
-export function displayScale(measure: PerformanceMeasure): number {
-  return measure === 'FUEL_GALLONS' ? 2 : 0;
+  return reason === null ? '' : PLAIN_REASONS[reason] ?? 'Información pendiente de verificar.';
 }
 
 export function unitText(measure: PerformanceMeasure): string {
   return measure === 'FUEL_GALLONS' ? 'gal' : 'COP';
-}
-
-/** HALF_EVEN rounding of an exact decimal text, only to write it. */
-export function roundText(value: string, scale: number): string {
-  return divideExact(value, '1', scale) ?? value;
-}
-
-/** "439,40": rounded to `scale` decimals and written with the local separators. */
-export function formatRounded(value: string, scale: number): string {
-  return formatDecimal(roundText(value, scale));
 }
 
 /** The seller's index and averages over all the scenarios that can be compared. */
@@ -65,24 +53,14 @@ export interface SellerIndex {
 }
 
 /**
- * Index of a seller against the station: what the seller sold divided by what the station average would have sold in
- * those same shifts, Σ(observations × seller average) ÷ Σ(observations × station average). Only scenarios that can be
- * compared count. Null when no scenario can be compared or the station average adds up to zero.
+ * Display the server's equivalent-scenario index only when exactly one scenario is selected.
+ * The backend does not define an index that combines unrelated scenarios.
  */
 export function sellerIndex(rows: SellerComparison[]): SellerIndex | null {
-  const usable = rows.filter(row => row.availability === 'AVAILABLE');
-  if (!usable.length) return null;
-  let turns = 0, seller = '0', station = '0';
-  for (const row of usable) {
-    const observations = String(row.observations);
-    turns += row.observations;
-    seller = addExact(seller, multiplyPerformance(observations, row.sellerAverage));
-    station = addExact(station, multiplyPerformance(observations, row.stationAverage));
-  }
-  const percent = divideExact(multiplyPerformance(seller, '100'), station, 1);
-  const sellerAverage = divideExact(seller, String(turns), 2), stationAverage = divideExact(station, String(turns), 2);
-  if (percent === null || sellerAverage === null || stationAverage === null) return null;
-  return { percent, turns, sellerAverage, stationAverage };
+  // The backend defines equivalent cohorts, not a score combining unrelated scenarios.
+  if (rows.length !== 1 || rows[0].availability !== 'AVAILABLE' || rows[0].relativePercent === null) return null;
+  const row = rows[0];
+  return { percent: row.relativePercent!, turns: row.observations, sellerAverage: row.sellerAverage, stationAverage: row.stationAverage };
 }
 
 function weekdayLabel(day: Weekday): string {
@@ -104,37 +82,32 @@ function listDays(days: Weekday[]): string {
  * added only when the same day appears twice (one seller working day and night shifts on the same weekday).
  */
 function scenarioLines(rows: SellerComparison[], measure: PerformanceMeasure): ScenarioLine[] {
-  const scale = displayScale(measure), unit = unitText(measure);
+  const unit = unitText(measure);
   const sorted = [...rows].sort((a, b) =>
     WEEKDAY_ORDER.indexOf(a.scenario.weekday) - WEEKDAY_ORDER.indexOf(b.scenario.weekday)
     || a.scenario.dayType.localeCompare(b.scenario.dayType) || a.scenario.period.localeCompare(b.scenario.period)
     || a.scenario.workedCode.localeCompare(b.scenario.workedCode));
   const base = (row: SellerComparison) =>
     `${weekdayLabel(row.scenario.weekday)}${row.scenario.dayType === 'HOLIDAY' ? ' · Festivo' : ''}`;
-  const count = (text: (row: SellerComparison) => string) => {
-    const counts = new Map<string, number>();
-    for (const row of sorted) counts.set(text(row), (counts.get(text(row)) ?? 0) + 1);
-    return counts;
-  };
-  const byDay = count(base);
-  const withPeriod = (row: SellerComparison) =>
-    byDay.get(base(row))! > 1 ? `${base(row)} · ${row.scenario.period === 'DAY' ? 'de día' : 'de noche'}` : base(row);
-  const byPeriod = count(withPeriod);
+  const withPeriod = (row: SellerComparison) => `${base(row)} · ${row.scenario.period === 'DAY' ? 'de día' : 'de noche'}`;
   const label = (row: SellerComparison) =>
-    byPeriod.get(withPeriod(row))! > 1 ? `${withPeriod(row)} · ${row.scenario.workedCode}` : withPeriod(row);
+    `${withPeriod(row)} · ${row.scenario.workedCode}`;
   return sorted.map(row => {
     const comparable = row.availability === 'AVAILABLE' && row.relativePercent !== null;
     const text = label(row);
+    const sellerAverage = performanceAmount(row.sellerAverage, unit);
+    const stationAverage = performanceAmount(row.stationObservations ? row.stationAverage : null, unit);
     return {
       key: `${row.scenario.weekday}|${row.scenario.dayType}|${row.scenario.period}|${row.scenario.workedCode}|${row.scenario.effectiveRole}`,
       label: text,
       observations: row.observations,
-      sellerAverage: roundText(row.sellerAverage, scale),
-      stationAverage: roundText(row.stationAverage, scale),
-      percentText: comparable ? `${formatRounded(row.relativePercent!, 0)} %` : null,
+      stationObservations: row.stationObservations,
+      sellerAverage,
+      stationAverage,
+      percentText: comparable ? performancePercent(row.relativePercent) : null,
       percentValue: comparable ? Number(row.relativePercent) : null,
-      few: row.observations < FEW_TURNS,
-      summary: `${text} · ${turnsText(row.observations)} · ${formatRounded(row.sellerAverage, scale)} ${unit} frente a ${formatRounded(row.stationAverage, scale)} de la estación`,
+      few: row.observations === 1 || row.stationObservations === 1,
+      summary: `${text} · ${turnsText(row.observations)} · ${sellerAverage} frente a ${stationAverage} de la estación`,
       reason: comparable ? '' : plainReason(row.reason),
       sellerValue: Number(row.sellerAverage),
       stationValue: Number(row.stationAverage)
@@ -143,9 +116,9 @@ function scenarioLines(rows: SellerComparison[], measure: PerformanceMeasure): S
 }
 
 function roleOf(rows: SellerComparison[]): string {
-  const turns = (role: string) => rows.filter(row => row.scenario.effectiveRole === role).reduce((sum, row) => sum + row.observations, 0);
   if (!rows.length) return '';
-  return turns('TITULAR') >= turns('APOYO') ? 'Titular' : 'Apoyo';
+  const roles = new Set(rows.map(row => row.scenario.effectiveRole));
+  return roles.size > 1 ? 'Titular y apoyo' : roles.has('TITULAR') ? 'Titular' : 'Apoyo';
 }
 
 function supportSummary(lines: ScenarioLine[], rows: SellerComparison[]): string {
@@ -156,13 +129,12 @@ function supportSummary(lines: ScenarioLine[], rows: SellerComparison[]): string
 }
 
 /**
- * One view per seller of the report, even the ones that cannot be compared. Sellers are ordered from the highest to the
- * lowest index, then by name; this is a way to read the page, not an official classification.
+ * One view per seller, preserving backend order. Every scenario retains its own comparison.
  */
 export function buildSellerViews(
   sellers: SellerCompliance[], comparisons: SellerComparison[], measure: PerformanceMeasure
 ): SellerView[] {
-  const scale = displayScale(measure);
+  const unit = unitText(measure);
   const views = sellers.map<SellerView>(seller => {
     const rows = comparisons.filter(row => row.workerId === seller.workerId);
     const index = sellerIndex(rows);
@@ -175,9 +147,9 @@ export function buildSellerViews(
       roleLabel: roleOf(rows),
       hasData: index !== null,
       turns: index?.turns ?? 0,
-      sellerAverage: index ? roundText(index.sellerAverage, scale) : null,
-      stationAverage: index ? roundText(index.stationAverage, scale) : null,
-      indexText: index ? `${formatDecimal(index.percent)} %` : null,
+      sellerAverage: index ? performanceAmount(index.sellerAverage, unit) : null,
+      stationAverage: index ? performanceAmount(index.stationAverage, unit) : null,
+      indexText: index ? performancePercent(index.percent) : null,
       indexValue: index ? Number(index.percent) : null,
       sellerValue: index ? Number(index.sellerAverage) : 0,
       stationValue: index ? Number(index.stationAverage) : 0,
@@ -186,7 +158,7 @@ export function buildSellerViews(
       supportSummary: supportSummary(support, supportRows)
     };
   });
-  return views.sort((a, b) => (b.indexValue ?? -Infinity) - (a.indexValue ?? -Infinity) || a.name.localeCompare(b.name, 'es'));
+  return views;
 }
 
 /** "85 %", "92,5 %": the axis labels use a comma and keep a decimal only when they need it. */
@@ -243,12 +215,14 @@ export function lineScale(views: SellerView[]): number {
 export function buildDaySales(
   sellers: SellerCompliance[], comparisons: ScenarioSale[], measure: PerformanceMeasure, resting: { workerId: string; name: string }[]
 ): { rows: DaySaleView[]; total: string } {
-  const scale = displayScale(measure), unit = unitText(measure);
+  const unit = unitText(measure);
   const working = sellers.map(seller => {
-    const scenario = comparisons.find(row => row.workerId === seller.workerId)?.scenario ?? null;
+    const scenarios = comparisons.filter(row => row.workerId === seller.workerId);
+    const scenario = scenarios.length === 1 ? scenarios[0].scenario : null;
     return { seller, scenario };
   });
   const maximum = working.reduce((max, item) => Math.max(max, Number(item.seller.sales)), 0);
+  const ranked = new Map(sellers.filter(seller => seller.percent !== null).map((seller, index) => [seller.workerId, index + 1]));
   const rows = working.map<DaySaleView>(({ seller, scenario }) => ({
     workerId: seller.workerId,
     name: seller.recordedName,
@@ -256,19 +230,22 @@ export function buildDaySales(
     shiftCode: scenario?.workedCode ?? null,
     period: scenario?.period ?? null,
     sales: seller.sales,
-    salesText: `${formatRounded(seller.sales, scale)} ${unit}`,
+    salesText: performanceAmount(seller.sales, unit),
+    targetText: seller.target === null ? undefined : performanceAmount(seller.target, unit),
+    complianceText: seller.percent === null ? undefined : performancePercent(seller.percent),
+    rank: ranked.get(seller.workerId),
     salesValue: Number(seller.sales),
     width: maximum > 0 ? Number(seller.sales) / maximum * 100 : 0,
     resting: false,
-    empty: seller.sales === '0'
+    empty: seller.sales === null
   })).sort((a, b) => b.salesValue - a.salesValue || a.name.localeCompare(b.name, 'es'));
   const known = new Set(sellers.map(seller => seller.workerId));
   for (const person of resting.filter(item => !known.has(item.workerId))) {
     rows.push({ workerId: person.workerId, name: person.name, roleLabel: '', shiftCode: null, period: null, sales: null,
       salesText: '—', salesValue: 0, width: 0, resting: true, empty: false });
   }
-  const total = sellers.reduce((sum, seller) => addExact(sum, seller.sales), '0');
-  return { rows, total: `${formatRounded(total, scale)} ${unit}` };
+  const total = sellers.filter(seller => seller.sales !== null).reduce((sum, seller) => addExact(sum, seller.sales!), '0');
+  return { rows, total: performanceAmount(sellers.some(seller => seller.sales !== null) ? total : null, unit) };
 }
 
 /** A scenario in plain words: "Viernes · de noche · titular". */

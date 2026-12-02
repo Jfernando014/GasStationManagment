@@ -81,9 +81,7 @@ export class JournalService {
   }
 
   getJournalHistory(yearMonth: string): Observable<JournalHistoryMonthResponse> {
-    return this.http.get<JournalHistoryMonthResponse>(`${this.apiUrl}/history`, {
-      params: { yearMonth }
-    });
+    return this.http.get<JournalHistoryMonthResponse>(`${this.apiUrl}/history`, { params: { yearMonth } });
   }
 
   getJournalHistoryDayDetail(date: string): Observable<JournalHistoryDayDetailResponse> {

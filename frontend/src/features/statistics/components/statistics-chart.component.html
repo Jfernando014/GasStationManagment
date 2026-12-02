@@ -1,5 +1,5 @@
 <div class="stats-chart-legend">
-  @for (item of series(); track item.label) { <span><i [style.background-color]="item.color"></i>{{ item.label }}</span> }
+  @for (item of displayedSeries(); track item.label) { <span><i [style.background-color]="item.color"></i>{{ label(item.label) }}</span> }
   <small>{{ sourceLabel() }} · {{ unit() }}</small>
 </div>
 @if (points().length) {
@@ -8,24 +8,28 @@
       <title id="statistics-chart-description">{{ description() ?? (kind() === 'bars' ? 'Comparación de promedios' : 'Totales por fecha observada') }} · {{ unit() }}</title>
       <rect width="900" height="320" fill="#F8FAFC" rx="12" />
       <text x="40" y="25" fill="#64748B" font-size="11">{{ sourceLabel() }} · {{ unit() }}</text>
-      <path d="M40 260H870M40 160H870M40 60H870" stroke="#E2E8F0" fill="none" />
+      @for (tick of ticks(); track tick.position) {
+        <line x1="65" x2="870" [attr.y1]="tick.position" [attr.y2]="tick.position" stroke="#E2E8F0" />
+        <text x="60" [attr.y]="tick.position - 5" text-anchor="end" fill="#64748B" font-size="10">{{ format(tick.value) }}</text>
+      }
+      <line x1="40" x2="870" [attr.y1]="y('0')" [attr.y2]="y('0')" stroke="#94A3B8" />
       @if (kind() === 'bars') {
         @for (point of points(); track $index; let index = $index) {
-          <rect [attr.x]="barX(index) - barWidth()/2" [attr.y]="y(point.value)" [attr.width]="barWidth()" [attr.height]="260-y(point.value)" [attr.fill]="point.color" rx="5">
+          <rect [attr.x]="barX(index) - barWidth()/2" [attr.y]="barTop(point.value)" [attr.width]="barWidth()" [attr.height]="barHeight(point.value)" [attr.fill]="point.color" rx="5">
             <title>{{ point.series }}: {{ format(point.value) }} {{ unit() }}</title>
           </rect>
-          <text [attr.x]="barX(index)" [attr.y]="y(point.value)-12" text-anchor="middle" fill="#0F172A" font-size="12">{{ format(point.value) }} {{ unit() }}</text>
-          <text [attr.x]="barX(index)" y="290" text-anchor="middle" fill="#64748B" font-size="12"><title>{{ point.label }}</title>{{ shortLabel(point.label) }}</text>
+          <text [attr.x]="barX(index)" [attr.y]="y(point.value) + (point.value.startsWith('-') ? 14 : -12)" text-anchor="middle" fill="#0F172A" font-size="12">{{ format(point.value) }} {{ unit() }}</text>
+          <text [attr.x]="barX(index)" y="290" text-anchor="middle" fill="#64748B" font-size="12"><title>{{ label(point.label) }}</title>{{ shortLabel(point.label) }}</text>
         }
       } @else {
-        @for (item of series(); track item.label) {
+        @for (item of displayedSeries(); track item.label) {
           <polyline [attr.points]="line(item)" fill="none" [attr.stroke]="item.color" stroke-width="3" />
           @for (point of item.points; track point.label) {
-            <circle [attr.cx]="x(point.label)" [attr.cy]="y(point.value)" r="5" [attr.fill]="item.color"><title>{{ point.label }} · {{ item.label }}: {{ format(point.value) }} {{ unit() }}</title></circle>
+            <circle [attr.cx]="x(point.label)" [attr.cy]="y(point.value)" r="5" [attr.fill]="item.color"><title>{{ label(point.label) }} · {{ label(item.label) }}: {{ format(point.value) }} {{ unit() }}</title></circle>
           }
         }
         @for (label of labels(); track label; let index = $index) {
-          @if (index % (labels().length > 8 ? 5 : 1) === 0 || $last) { <text [attr.x]="x(label)" y="290" text-anchor="middle" fill="#64748B" font-size="12">{{ label }}</text> }
+          @if (index % (labels().length > 8 ? 5 : 1) === 0 || $last) { <text [attr.x]="x(label)" y="290" text-anchor="middle" fill="#64748B" font-size="12">{{ this.label(label) }}</text> }
         }
       }
     </svg>

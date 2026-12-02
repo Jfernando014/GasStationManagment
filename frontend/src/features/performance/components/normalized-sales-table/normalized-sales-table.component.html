@@ -4,16 +4,17 @@
       <h2 id="normalized-title">Ventas ajustadas por turno</h2>
       <app-info-tooltip [text]="explanation" label="Qué es el factor de ajuste" />
     </span>
-    <p class="sub">Cada turno se lleva a la misma escala para comparar a todos. Los factores solo se leen aquí.</p>
   </div>
+  <p class="ps-nota">Configurado: parámetro aprobado para la ventana y medida consultadas. Estimado: promedio de todos los cierres dividido por el promedio de la jornada; no es un factor aprobado por el cliente. La procedencia y cobertura se conservan.</p>
 
   @if (people().length) {
+    <details class="selection"><summary>Elegir varios vendedores</summary>
     <div class="chips" role="group" aria-label="Vendedores a comparar">
       @for (person of people(); track person.workerId) {
         <button type="button" class="chip" [class.is-on]="included(person.workerId)" [attr.aria-pressed]="included(person.workerId)"
-          (click)="toggleWorker.emit(person.workerId)">{{ person.recordedName }}</button>
+          (click)="toggleWorker.emit(person.workerId)">{{ name(person.recordedName) }}</button>
       }
-    </div>
+    </div></details>
   }
 
   @if (loading()) {
@@ -25,10 +26,10 @@
   } @else if (!rows().length) {
     <app-empty-state
       [heading]="noMatches() ? 'Sin coincidencias' : 'Todavía no hay ventas ajustadas'"
-      [description]="noMatches() ? 'Ningún vendedor coincide con lo que escribiste.' : 'Para ajustar hacen falta la clasificación de los turnos y los factores aprobados. No se usa un factor por defecto.'" />
+      [description]="noMatches() ? 'Revisa el vendedor y los filtros de escenarios.' : 'El ajuste requiere turnos clasificados y factores disponibles.'" />
   } @else {
     <div class="wrap">
-      <table class="table-sticky-first">
+      <table class="table-cards">
         <caption class="sr">Ventas reales y ajustadas por turno, con el origen del factor de ajuste</caption>
         <thead>
           <tr>
@@ -37,28 +38,26 @@
             <th scope="col" class="num">Vendió</th>
             <th scope="col" class="num">Factor de ajuste</th>
             <th scope="col" class="num">Ventas ajustadas</th>
-            <th scope="col">De dónde sale el factor</th>
-            <th scope="col">Estado</th>
+            <th scope="col">Procedencia</th>
           </tr>
         </thead>
         @for (v of [version()]; track v) {
           <tbody>
             @for (row of rows(); track rowKey(row, $index); let i = $index) {
               <tr [style.--i]="i">
-                <td><span class="who"><app-avatar [name]="row.recordedName" /><b>{{ row.recordedName }}</b></span></td>
-                <td>
+                <td class="tc-title"><span class="who"><app-avatar [name]="name(row.recordedName)" /><b>{{ name(row.recordedName) }}</b></span></td>
+                <td data-label="Turno">
                   <span class="shift">
                     <app-shift-chip [code]="row.scenario.workedCode" [toneOverride]="row.scenario.period === 'DAY' ? 'dia' : 'noche'" />
                     <span>{{ scenarioText(row.scenario) }}</span>
                   </span>
                 </td>
-                <td class="num">{{ format(row.sales) }} {{ unit() }}</td>
-                <td class="num">{{ row.availability === 'AVAILABLE' ? format(row.multiplier) + ' ×' : '—' }}</td>
-                <td class="num strong">{{ row.normalizedSales !== null ? format(row.normalizedSales) + ' ' + unit() : '—' }}</td>
-                <td class="origin">{{ row.multiplierSource ?? '—' }}</td>
-                <td>
-                  @if (row.availability === 'AVAILABLE') { <span class="ok">Listo</span> }
-                  @else { <span class="why">{{ reasonText(row.reason) }}</span> }
+                <td class="num" data-label="Venta original">{{ amount(row.sales, unit()) }}</td>
+                <td class="num" data-label="Factor">{{ factor(row.multiplier) }}</td>
+                <td class="num strong" data-label="Venta ajustada">{{ amount(row.normalizedSales, unit()) }}</td>
+                <td class="origin" data-label="Procedencia">
+                  <span>{{ origin(row.multiplierSource) }}</span>
+                  @if (row.reason) { <small class="why">{{ reasonText(row.reason) }}</small> }
                 </td>
               </tr>
             }
@@ -66,6 +65,5 @@
         }
       </table>
     </div>
-    <p class="note">No hay un puesto general entre turnos: cada escenario se muestra por separado.</p>
   }
 </section>

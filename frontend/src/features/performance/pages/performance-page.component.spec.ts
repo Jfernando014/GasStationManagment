@@ -1,3 +1,4 @@
+import { monthRange } from '../../../shared/helpers/sales-statistics.helpers';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
@@ -5,8 +6,13 @@ import { afterEach, vi } from 'vitest';
 import { By } from '@angular/platform-browser';
 import { PerformancePageComponent } from './performance-page.component';
 import { SellerPerformanceService } from '../../../core/services/seller-performance.service';
+import { WorkersService } from '../../../core/services/workers.service';
+import { PerformanceDetailsService } from '../../../core/services/performance-details.service';
+import { TargetPlanningService } from '../../../core/services/target-planning.service';
+import { emptyGoalCompliance } from '../../annual-goals/testing/goal-fixtures';
 import { DayStaffService } from '../../../core/services/day-staff.service';
 import { DailyDownloadService } from '../../../core/services/daily-download.service';
+import { SalesVendorCloseService } from '../../../core/services/sales-vendor-close.service';
 import { DailyDownloadsComponent } from '../../../atomic-design/organisms/daily-downloads/daily-downloads.component';
 import { ApiError } from '../../../shared/models/api-error.model';
 import { FullSellerPerformanceResponse, PerformanceQuery } from '../../../shared/models/dtos/seller-performance.dto';
@@ -18,6 +24,7 @@ describe('SCRUM-108 C-09 page', () => {
   let fixture: ComponentFixture<PerformancePageComponent>, page: PerformancePageComponent;
   let params: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
   const api = { readReport: vi.fn() };
+  const details = { compliance: vi.fn() };
   const dayStaff = { getStep: vi.fn() };
   const downloads = {
     downloadSalesSheet: vi.fn(),
@@ -29,44 +36,69 @@ describe('SCRUM-108 C-09 page', () => {
   const text = () => fixture.nativeElement.textContent as string;
   /** The filters ask the server 250 ms after the last change: let that time pass and draw the answer. */
   function settle(): void { fixture.detectChanges(); vi.advanceTimersByTime(250); fixture.detectChanges(); }
-  function create(): void { fixture = TestBed.createComponent(PerformancePageComponent); page = fixture.componentInstance; settle(); }
+  function create(): void { fixture = TestBed.createComponent(PerformancePageComponent); page = fixture.componentInstance; page.selectTab('estacion'); settle(); }
   beforeEach(() => {
     vi.useFakeTimers();
+    details.compliance.mockReset().mockImplementation((from: string, to: string) => of(emptyGoalCompliance(from, to)));
     params = new BehaviorSubject(convertToParamMap({}));
     api.readReport.mockReset().mockImplementation((q: PerformanceQuery) => of(decode(q)));
     dayStaff.getStep.mockReset().mockReturnValue(of({ resting: [] }));
     downloads.downloadSalesSheet.mockReset().mockReturnValue(throwError(() => new ApiError(404, { detail: 'Archivo no disponible' })));
     TestBed.configureTestingModule({ imports: [PerformancePageComponent], providers: [provideRouter([]),
       { provide: ActivatedRoute, useValue: { queryParamMap: params } }, { provide: SellerPerformanceService, useValue: api },
-      { provide: DayStaffService, useValue: dayStaff }, { provide: DailyDownloadService, useValue: downloads }
+      { provide: WorkersService, useValue: { list: () => of([]) } }, { provide: PerformanceDetailsService, useValue: details }, { provide: TargetPlanningService, useValue: details }, { provide: DayStaffService, useValue: dayStaff }, { provide: DailyDownloadService, useValue: downloads },
+      { provide: SalesVendorCloseService, useValue: { getVendorClosesDocument: () => of('[]') } }
     ] });
   });
   afterEach(() => { vi.useRealTimers(); });
+  it('starts with compliance and keeps the role filter in the scenario views', () => {
+    fixture = TestBed.createComponent(PerformancePageComponent); page = fixture.componentInstance; settle();
+    expect(page.tab()).toBe('cumplimiento'); expect(api.readReport).not.toHaveBeenCalled(); expect(details.compliance).toHaveBeenCalledTimes(1);
+    page.workedCode.set('CUSTOM-12H'); page.effectiveRole.set('APOYO'); settle();
+    expect(details.compliance).toHaveBeenCalledTimes(1);
+    expect(fixture.nativeElement.querySelector('#performance-scope-role')).toBeNull();
+  });
+  it('selects server scenarios without recomputing cohort denominators or making another HTTP request', () => {
+    create(); const population = page.shown()!.data.comparison.sellers[0];
+    page.scopeWorker.set(population.workerId); page.workedCode.set(population.scenario.workedCode); page.effectiveRole.set(population.scenario.effectiveRole);
+    expect(page.comparedRows()[0]).toBe(population); expect(page.comparedRows()[0].stationSales).toBe(population.stationSales);
+    const sheets = page.reportSheets(); expect(sheets.find(sheet => sheet.name === 'Consulta')?.rows).toContainEqual(['turno', population.scenario.workedCode]);
+    expect(sheets.find(sheet => sheet.name === 'Comparación')?.rows[0][12]).toBe(population.stationSales);
+    page.workedCode.set('no-code'); expect(page.comparedRows()).toEqual([]); expect(page.normalizedRows()).toEqual([]); expect(api.readReport).toHaveBeenCalledTimes(1);
+    expect(page.reportSheets().find(sheet => sheet.name === 'Comparación')?.rows).toEqual([]);
+  });
+  it('explains missing historical comparisons while retaining existing daily closes', () => {
+    create();
+    const view = page.shown()!;
+    page.shown.set({ ...view, mode: 'dia', data: { ...view.data,
+      comparison: { ...view.data.comparison, availability: 'UNAVAILABLE', reason: 'NO_EQUIVALENT_HISTORICAL_BASELINE', sellers: [] } } });
+    fixture.detectChanges();
+    expect(page.noCloses()).toBe(false);
+    expect(page.notice()?.title).toBe('Sin referencia histórica equivalente.');
+  });
   it('renders the two sections with the index against the station, real factors and no combined ranking', () => {
     create();
-    expect(fixture.nativeElement.querySelectorAll('[role=tab]')).toHaveLength(2);
+    expect(fixture.nativeElement.querySelectorAll('[role=tab]')).toHaveLength(3);
     expect(page.mode()).toBe('mes');
     expect(text()).toContain('Índice frente a la estación');
-    expect(text()).toContain('¿Y por qué?');
+    expect(text()).toContain('Comparación por vendedor');
     expect(page.chart().bars).toHaveLength(1);
-    expect(page.sellerViews()[0].indexText).toBe('100,0 %');
-    expect(fixture.nativeElement.querySelector('[aria-label="Ángela Pérez: 100,0 % frente a la estación"]')).not.toBeNull();
+    expect(page.sellerViews()[0].indexText).toBe('100 %');
+    expect(fixture.nativeElement.querySelector('[aria-label="Ángela Pérez: 100 % frente a la estación"]')).not.toBeNull();
     page.selectTab('ajustado'); fixture.detectChanges();
-    expect(text()).toContain('1,5 ×');
-    expect(text()).toContain('approved-test-source');
+    expect(text()).toContain('1,50 ×');
+    expect(text()).toContain('Factor configurado');
     expect(text()).toContain('de noche');
-    expect(text()).toContain('No hay un puesto general entre turnos');
     expect(text()).not.toContain('EFICIENCIA DE DESPACHO');
   });
   it('consults exactly the journal operational date and offers a fixed safe return link', () => {
     params.next(convertToParamMap({ date: '2026-08-03', returnTo: 'jornada' })); create();
     expect(page.mode()).toBe('dia');
-    expect(api.readReport).toHaveBeenCalledWith({ from: '2026-08-03', to: '2026-08-03', measure: 'FUEL_GALLONS', outputScale: 2 });
+    expect(api.readReport).toHaveBeenCalledWith({ from: '2026-08-03', to: '2026-08-03', measure: 'FUEL_GALLONS', outputScale: 3, historicalReference: true });
     expect(fixture.nativeElement.querySelector('a[href="/jornada/cerrada?date=2026-08-03"]')).not.toBeNull();
-    expect(text()).toContain('En un solo día no hay con qué comparar');
     expect(text()).toContain('Ventas de Lunes 3 ago 2026');
     params.next(convertToParamMap({ date: '2026-08-04', returnTo: 'https://invalid.example' })); settle();
-    expect(page.fromJournal()).toBe(false); expect(api.readReport).toHaveBeenLastCalledWith({ from: '2026-08-04', to: '2026-08-04', measure: 'FUEL_GALLONS', outputScale: 2 });
+    expect(page.fromJournal()).toBe(false); expect(api.readReport).toHaveBeenLastCalledWith({ from: '2026-08-04', to: '2026-08-04', measure: 'FUEL_GALLONS', outputScale: 3, historicalReference: true });
   });
   it('does not fall back to another date when the URL date is invalid', () => {
     params.next(convertToParamMap({ date: '2026-02-30' })); create();
@@ -78,12 +110,12 @@ describe('SCRUM-108 C-09 page', () => {
     create(); api.readReport.mockClear();
     page.setMode('historial'); page.setMeasure('BASKET_COP'); settle();
     expect(api.readReport).toHaveBeenCalledTimes(1);
-    expect(api.readReport).toHaveBeenLastCalledWith({ from: HISTORY_START, to: page.today, measure: 'BASKET_COP', outputScale: 2 });
+    expect(api.readReport).toHaveBeenLastCalledWith({ from: HISTORY_START, to: page.today, measure: 'BASKET_COP', outputScale: 3 });
     page.setMode('mes'); page.setMonth('2026-08'); settle();
-    expect(api.readReport).toHaveBeenLastCalledWith({ from: '2026-08-01', to: '2026-08-31', measure: 'BASKET_COP', outputScale: 2 });
+    expect(api.readReport).toHaveBeenLastCalledWith({ from: '2026-08-01', to: '2026-08-31', measure: 'BASKET_COP', outputScale: 3 });
     expect(api.readReport).toHaveBeenCalledTimes(2);
     page.setMonth(page.today.slice(0, 7)); settle();
-    expect(api.readReport.mock.lastCall![0].to).toBe(page.today);
+    expect(api.readReport.mock.lastCall![0].to).toBe(monthRange(page.today.slice(0, 7)).to);
   });
   it('does not ask when the period is invalid and shows why', () => {
     create(); api.readReport.mockClear();
@@ -104,7 +136,7 @@ describe('SCRUM-108 C-09 page', () => {
     expect(fixture.nativeElement.querySelector('.panel').classList.contains('is-busy')).toBe(true);
     expect(fixture.nativeElement.querySelector('.panel').getAttribute('aria-busy')).toBe('true');
     expect(page.chart().bars).toHaveLength(1);
-    next$.next(decode({ from: '2026-08-01', to: '2026-08-31', measure: 'FUEL_GALLONS', outputScale: 2 })); next$.complete(); fixture.detectChanges();
+    next$.next(decode({ from: '2026-08-01', to: '2026-08-31', measure: 'FUEL_GALLONS', outputScale: 3 })); next$.complete(); fixture.detectChanges();
     expect(page.busy()).toBe(false);
   });
   it('filters the already computed station population and recomputes without new HTTP requests', () => {
@@ -117,7 +149,7 @@ describe('SCRUM-108 C-09 page', () => {
     page.toggleWorker(id); expect(page.normalizedRows()).toHaveLength(1); expect(api.readReport).toHaveBeenCalledTimes(1);
   });
   it('lists who rested on a single day, dimmed, without breaking when that list fails', () => {
-    dayStaff.getStep.mockReturnValue(of({ resting: [{ workerId: 'rest-1', fullName: 'Marta Descanso' }] }));
+    dayStaff.getStep.mockReturnValue(of({ step1Status: 'CONFIRMED', resting: [{ workerId: 'rest-1', fullName: 'Marta Descanso' }] }));
     params.next(convertToParamMap({ date: '2026-08-03' })); create();
     expect(dayStaff.getStep).toHaveBeenCalledWith('2026-08-03');
     expect(fixture.nativeElement.querySelector('.is-resting')?.textContent).toContain('Marta Descanso');
@@ -126,15 +158,14 @@ describe('SCRUM-108 C-09 page', () => {
     expect(fixture.nativeElement.querySelector('.is-resting')).toBeNull();
     expect(text()).toContain('Ángela Pérez');
   });
-  it('warns when a seller has a shift and no sales, with a link to that closing', () => {
+  it('keeps a confirmed zero distinct from an absent close', () => {
     api.readReport.mockImplementation((q: PerformanceQuery) => {
       // Edited after decoding: the point is how the page draws a seller with a shift and no sales.
       const data = decode(q); data.compliance.sellers[0].sales = '0'; data.comparison.sellers[0].sales = '0';
       return of(data);
     });
     params.next(convertToParamMap({ date: '2026-08-03' })); create();
-    expect(text()).toContain('Ángela Pérez no tiene ventas registradas en su turno NOCHE');
-    expect(fixture.nativeElement.querySelector('a[href="/jornada/cerrada?date=2026-08-03"]')).not.toBeNull();
+    expect(text()).toContain('0 gal'); expect(text()).not.toContain('no tiene un cierre de ventas confirmado');
   });
   it.each([
     ['SHIFT_CLASSIFICATION_NOT_PROVIDED', 'falta la clasificación de los turnos'],
@@ -145,7 +176,7 @@ describe('SCRUM-108 C-09 page', () => {
     for (const tab of ['estacion', 'ajustado'] as const) {
       page.selectTab(tab); fixture.detectChanges();
       expect(page.chart().bars).toEqual([]);
-      expect(fixture.nativeElement.querySelector('app-warning-panel').textContent).toContain(message);
+      expect(fixture.nativeElement.querySelector('.panel [role=status]').textContent).toContain(message);
     }
     if (reason === 'HISTORY_INCOMPLETE') {
       expect(page.notice()?.pending).not.toHaveLength(0);
@@ -155,7 +186,7 @@ describe('SCRUM-108 C-09 page', () => {
   it('says there are no closed days instead of inventing zeros', () => {
     api.readReport.mockImplementation((q: PerformanceQuery) => of(decode(q, unavailablePerformanceFixture(q, 'NO_CONFIRMED_SELLER_CLOSES')))); create();
     expect(page.noCloses()).toBe(true); expect(page.notice()).toBeNull();
-    expect(text()).toContain('No hay jornadas cerradas en este período');
+    expect(text()).toContain('Sin jornadas cerradas para este período');
   });
   it('lists a seller without comparable shifts as "Sin datos suficientes" and keeps them out of the chart', () => {
     api.readReport.mockImplementation((q: PerformanceQuery) => of(decode(q, unavailablePerformanceFixture(q))));
@@ -185,7 +216,7 @@ describe('SCRUM-108 C-09 page', () => {
     page.openDownloads(); fixture.detectChanges();
     expect(fixture.debugElement.query(By.directive(DailyDownloadsComponent)).componentInstance.atrDate).toBe('2026-08-03');
     const buttons = fixture.nativeElement.querySelectorAll('app-daily-downloads button') as NodeListOf<HTMLButtonElement>;
-    expect([...buttons].filter(b => b.disabled)).toHaveLength(1);
+    expect([...buttons].filter(b => b.disabled)).toHaveLength(0);
     fixture.nativeElement.querySelector('button[aria-label="Descargar PLANILLA VENTAS"]').click();
     expect(downloads.downloadSalesSheet).toHaveBeenCalledWith('2026-08-03');
     page.dialog.set(null); page.setMode('mes'); page.setMonth('2026-08'); settle(); page.openDownloads(); fixture.detectChanges();
@@ -205,10 +236,10 @@ describe('SCRUM-108 C-09 page', () => {
     page.dialog.set(null); page.setMonth(''); settle();
     expect(page.rangeError()).not.toBe('');
     const openButton = [...fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>]
-      .find(b => b.textContent?.trim() === 'Descargar')!;
+      .find(b => b.textContent?.trim() === 'Balance y descargas')!;
     expect(openButton.disabled).toBe(false); openButton.click(); fixture.detectChanges();
     expect(page.downloadDate.value).toBe('2026-07-11');
-    expect(fixture.nativeElement.querySelector('dialog').textContent).toContain('independiente del período de rendimiento');
+    expect(fixture.nativeElement.querySelector('dialog').textContent).toContain('Elige la jornada de los archivos operativos');
     page.downloadDate.setValue(''); fixture.detectChanges();
     expect(fixture.debugElement.query(By.directive(DailyDownloadsComponent))).toBeNull();
   });
@@ -224,7 +255,15 @@ describe('SCRUM-108 C-09 page', () => {
     vi.setSystemTime(new Date(2026, 11, 1, 10, 0, 0));
     create(); page.openDownloads(); fixture.detectChanges();
     expect(page.mode()).toBe('mes');
-    expect(page.range()).toEqual({ from: '2026-12-01', to: '2026-12-01' });
+    expect(page.range()).toEqual({ from: '2026-12-01', to: '2026-12-31' });
+    expect(page.downloadDate.value).toBe('');
+    expect(page.downloadError()).toContain('Selecciona una fecha operativa');
+  });
+  it('requires day mode even when the selected interval contains a single date', () => {
+    create();
+    vi.spyOn(page, 'range').mockReturnValue({ from: '2026-12-01', to: '2026-12-01' });
+    page.openDownloads(); fixture.detectChanges();
+    expect(page.mode()).toBe('mes');
     expect(page.downloadDate.value).toBe('');
     expect(page.downloadError()).toContain('Selecciona una fecha operativa');
   });
