@@ -27,7 +27,7 @@ import { coverageSummary, performanceDate } from '../helpers/performance-display
   `
 })
 export class PerformanceCoverageComponent {
-  readonly days = input.required<ReadonlyArray<{ date: string; status: string }>>();
+  readonly days = input.required<readonly { date: string; status: string }[]>();
   protected readonly groups = computed(() => coverageSummary(this.days()));
   protected readonly date = performanceDate;
 }

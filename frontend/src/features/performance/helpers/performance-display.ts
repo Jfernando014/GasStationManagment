@@ -45,7 +45,7 @@ export function coverageLabel(status: string): string {
   } as Record<string, string>)[status] ?? 'Estado por confirmar';
 }
 
-export function coverageSummary(days: ReadonlyArray<{ date: string; status: string }>) {
+export function coverageSummary(days: readonly { date: string; status: string }[]) {
   const byStatus = new Map<string, { count: number; ranges: { from: string; to: string }[] }>();
   for (const day of [...days].sort((a, b) => a.date.localeCompare(b.date))) {
     const group = byStatus.get(day.status) ?? { count: 0, ranges: [] };
