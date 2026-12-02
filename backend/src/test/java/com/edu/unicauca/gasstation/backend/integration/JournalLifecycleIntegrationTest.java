@@ -32,7 +32,7 @@ class JournalLifecycleIntegrationTest extends FullBackendIntegrationTestBase {
     @Test
     void executesFullSixStepLifecycleClosesReadOnlyPropagatesAllListenersAndExportsReports() throws Exception {
         String token = loginAsAdmin();
-        LocalDate journalDate = LocalDate.now();
+        LocalDate journalDate = LocalDate.now(java.time.ZoneId.of("America/Bogota"));
         LocalDate previousDay = journalDate.minusDays(1);
         LocalDate previousWeekSameDay = journalDate.minusWeeks(1);
         LocalDate emptyReportDate = journalDate.plusDays(15);
