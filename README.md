@@ -1,8 +1,8 @@
 <div align="center">
 
-# ⛽ Gas Station Management System (EDS Management)
+# ⛽ Gas Station Management System (EDS Primax Bellavista)
 
-**Enterprise Full-Stack Platform for Service Station Operations, Daily Cash Reconciliation, Inventory Control & Shift Management**
+**Enterprise Full-Stack Platform for Service Station Operations, Daily Cash Reconciliation, Inventory Control, Targets & Shift Management**
 
 [![Java](https://img.shields.io/badge/Java-21_LTS-ED8B00?style=flat-square&logo=openjdk&logoColor=white)](https://openjdk.org/projects/jdk/21/)
 [![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.2.4-6DB33F?style=flat-square&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
@@ -17,7 +17,9 @@
 
 ## 📖 Overview
 
-**EDS Management** is a full-stack web application designed to digitize, audit, and automate daily operations at fuel service stations (EDS). Built on a **Spring Modulith** backend and an **Angular 21 Progressive Web App (PWA)** frontend, the platform enforces strict domain boundaries, real-time financial reconciliation, and offline-ready operational workflows—replacing manual spreadsheet processes (`CONSOLIDADO`, `VARIACIÓN`, and `COMPLEMENTO DOMINUS`) with a guided, traceable pipeline.
+**EDS Primax Bellavista — Gas Station Management System** is a full-stack web platform built by **WhiteCode** (Universidad del Cauca — FIET) to digitize, audit, and automate daily fuel service station operations. Built on a **Spring Modulith** modular backend and an **Angular 21 Progressive Web App (PWA)** frontend, the platform enforces strict domain boundaries, exact `BigDecimal` financial reconciliation, tank gauge interpolation, versioned parameters/targets, and automated Excel/PDF/PowerPoint reporting.
+
+- **Portal del Proyecto, Instalación y Capacitación (WhiteCode):** https://jfernando014.github.io/WhiteCode/eds-bellavista/
 
 ---
 
@@ -25,80 +27,91 @@
 
 | Layer | Technologies | Architectural Pattern |
 | :--- | :--- | :--- |
-| **Backend** | Java 21 LTS, Spring Boot 3.2.4, Spring Modulith 1.1.3, Spring Security (JWT), Spring Data JPA, MapStruct, Flyway, OpenAPI 3 / Swagger | **Modular Monolith + In-Process Event Bus** |
-| **Frontend** | Angular 21, TypeScript, RxJS, Service Worker (PWA), ExcelJS, PptxGenJS, Vitest | **Feature-Driven Modules + Atomic Design** |
-| **Database** | PostgreSQL 16 (`postgres:16-alpine`), Flyway Versioned Migrations (`V1`–`V40`) | **Relational Schema with Strictly Scoped Domain Tables** |
-| **DevOps & QA** | Docker, Docker Compose (`dev`, `ci`, `prod`), Nginx, Testcontainers, JUnit 5, GitHub Actions | **Containerized Multi-Environment CI/CD** |
+| **Backend** | Java 21 LTS, Spring Boot 3.2.4, Spring Modulith 1.1.3, Spring Security (JWT), Spring Data JPA, MapStruct, Flyway, Apache POI, OpenAPI 3 / Swagger | **Modular Monolith (12 Modules) + Transactional Event Outbox** |
+| **Frontend** | Angular 21, TypeScript, Signals, RxJS, Service Worker (PWA), ExcelJS, PptxGenJS, Vitest, Playwright | **Atomic Design + 13 Lazy-Loaded Feature Modules** |
+| **Database** | PostgreSQL 16 (`postgres:16-alpine`), Flyway Versioned Migrations (`V1`–`V52`, 51 scripts) + Repeatable August 2026 Operational Seed | **Domain-Scoped Tables without Cross-Module Foreign Keys** |
+| **DevOps & QA** | Docker, Docker Compose (`dev`, `ci`, `prod`), Nginx, Windows Installer (`GasStationControlSetup.exe`), Testcontainers, JUnit 5, Playwright E2E, GitHub Actions | **4-Layer CI Quality Gate + On-Premise LAN Deployment** |
 
 ---
 
 ## 🏛️ System Architecture
 
+> Detailed architectural rationale and trade-offs are documented in the **[Architecture Decision Records (`docs/adr/`)](./docs/adr/README.md)**.
+
 ### Modular Monolith & Inter-Module Communication
 
-The backend is structured with **Spring Modulith** into 8 self-contained business domains. Modules **never** access each other's persistence repositories or JPA entities directly. Cross-domain collaboration is strictly governed by:
-1. **Explicit Application Query Contracts (`*Query`)**: Read-only ports exposed by provider modules to supply domain data without leaking internal persistence models.
-2. **Transactional Domain Events (`Spring Modulith Event Publication`)**: Backed by the `event_publication` outbox table (`republish-outstanding-events-on-restart=true`) for guaranteed event delivery across module boundaries.
+The backend (`com.edu.unicauca.gasstation.backend`) is structured with **Spring Modulith** into **12 self-contained modules**. Modules never access each other's persistence repositories or JPA entities directly; boundaries are enforced automatically via `ApplicationModules.of(GasStationApplication.class).verify()`:
+
+1. **Explicit Public Query Contracts (`*Query`, `*ReadPort`, `catalog/`):** Read-only ports exposed in each module's root/public package returning immutable DTOs/records.
+2. **Transactional Domain Events (`Spring Modulith Event Publication`):** Backed by `event_publication` (`republish-outstanding-events-on-restart=true`) for durable delivery across module boundaries.
+3. **Cycle-Free Event Inversion:** `inventory.JournalClosingNotification` is implemented by `sales.JournalClosedEvent`, so `inventory` listens to closures without importing `sales`.
 
 | Contract / Event | Provider Module | Consumer Module(s) | Purpose |
 | :--- | :--- | :--- | :--- |
-| **`dayStaffQuery`** | `shifts` | `sales` | Retrieves active shift operators and assignments for a specific journal date. |
-| **`fuelPriceQuery`** | `inventory` | `sales` | Supplies the effective fuel gallon prices (`Corriente`, `Extra`, `ACPM`) active on the journal date. |
-| **`parameterQuery`** | `shifts` | `sales` | Provides station tolerance thresholds to classify seller cash closures (`OK`, `Warning`, `Discrepancy`). |
-| **`sellerCloseQuery`** | `sales` | `reports`, `incentives`, `statistics` | Exposes consolidated cash, electronic payment media, fuel gallons, and product units per seller and day. |
-| **`inventoryQuery`** | `inventory` | `sales`, `reports` | Exposes daily tank dip measurements, gallon variations, stock movements, and active inventory alerts. |
-| **`JournalClosedEvent`** | `sales` | `inventory`, `incentives`, `reports`, `statistics` | Published when Step 6 locks the daily journal, triggering downstream recalculations and audit snapshots. |
+| **`dayStaffQuery` / `ScheduleAssignmentQuery`** | `shifts` | `sales`, `workers` | Retrieves confirmed operators, shift assignments, holidays, and overtime parameters. |
+| **`fuelPriceQuery` / `inventoryQuery`** | `inventory` | `sales`, `competition`, `reports`, `incentives` | Supplies effective-dated fuel prices, additive catalog, tank measurements, and stock variations. |
+| **`sellerCloseQuery` / `ConfirmedSalesQuery`** | `sales` | `reports`, `incentives`, `statistics` | Exposes consolidated cash, electronic media, fuel gallons, and basket sales per seller and day. |
+| **`CashBalanceQuery`** | `sales` | `reports` | Supplies daily cash balance, savings fund, and Dominus reconciliation rows for Excel/PDF exports. |
+| **`MonthlyIncentiveQuery` / `IncentiveRuleQuery`** | `incentives` | `statistics` | Exposes verified monthly/daily additive incentive earnings and active unit rules. |
+| **`JournalClosedEvent`** | `sales` | `sales` (savings), `inventory`, `incentives`, `statistics`, `workers` | Published atomically when Step 6 locks a journal as `CLOSED`, triggering 5 idempotent listeners. |
 
-### Domain Modules
+### Backend Domain & Support Modules (12)
 
 | Module | Domain Scope | Core Responsibilities |
 | :--- | :--- | :--- |
-| **`sales`** | Ventas y Cierre Diario | 6-step daily operational close: shift personnel, seller close, fuel & product summary, cash balance, advances/changes, and final journal lock. |
-| **`inventory`** | Inventario y Tanques | Fuel tank dip readings, gauge-table gallon interpolation, fuel receptions, product stock, price schedules, autonomy alerts, and ONAC inspection logs. |
-| **`shifts`** | Turnos y Parámetros | Weekly shift matrix generation (`Mañana`, `Tarde`, `Noche`, `Descanso`), rest-day rotation, novelties, holiday surcharges, and station parameters. |
-| **`workers`** | Trabajadores | Employee directory, document validation, contract lifecycle, social security (EPS, AFP, ARL), and active/inactive status control. |
-| **`incentives`** | Incentivos | Monthly sales targets, distribution profiles, additive sales tracking, and automated employee bonus calculations. |
-| **`security`** | Seguridad | JWT authentication, BCrypt password hashing, 5-attempt account lockout policy, session expiration, and Role-Based Access Control (`ADMIN`). |
-| **`reports`** | Reportes | Automated generation of `VARIACIÓN` and `COMPLEMENTO DOMINUS` Excel workbooks and executive PowerPoint balance reports. |
-| **`statistics`** | Estadísticas | Historical shift sales analytics, August baseline migration, and operational KPIs. |
+| **`sales`** | Ventas y Cierre Diario | 6-step daily close, seller closes, cell notes, electronic media, cash/Dominus reconciliation, savings fund, administrative expenses, sales targets (`V51`), and distribution profiles (`V52`). |
+| **`inventory`** | Inventario y Tanques | 6 underground fuel tanks, gauge tables (cm → gallons), dip readings, receptions, product catalog, effective-dated fuel prices, autonomy alerts, and ONAC inspections. |
+| **`shifts`** | Turnos y Parámetros | Flexible shift catalog (titular & custom support hours), schedule matrix, daily novelties, Colombian holiday calendar, and overtime parameters. |
+| **`workers`** | Trabajadores | Staff directory, contracts, social security (EPS/AFP/ARL), active status, and accumulated worked hours from closed journals. |
+| **`incentives`** | Incentivos | Effective-dated additive incentive rules (protected against retroactive edits), additive sales sync, and monthly/accumulated payout calculation. |
+| **`reports`** | Reportes | Styled `.xlsx` daily workbooks (`PLANILLA VENTAS`, `LUBRICANTES Y VARIOS`, `VARIACIÓN`, `COMPLEMENTO DOMINUS`), Dominus PDF complement, and `.pptx` executive balance. |
+| **`statistics`** | Estadísticas y Rendimiento | Historical shift sales analytics, scenario comparison (including holidays), seller performance vs. station cohorts, and versioned evaluation parameters (`V50`). |
+| **`competition`** | Competencia | Manual competitor fuel price surveys, spread charts, and price/margin simulator. |
+| **`appearance`** | Apariencia (`SR-09`) | Editable WCAG-checked color settings for fuels, shift families, and individual sellers (`V48`), zero cross-module dependencies. |
+| **`backup`** | Respaldos | Secure PostgreSQL custom `.dump` export/restore via `pg_dump`/`pg_restore` (no Docker socket), maintenance mode (`503`), safety snapshot, and audit history. |
+| **`security`** | Seguridad | Stateless JWT auth, BCrypt hashing, 5-attempt lockout (`HU-1`), bootstrap `AdminInitializer`, and per-module `ADMIN` authorization checks. |
+| **`excel`** | Identidad Excel | Shared corporate spreadsheet styling and formatting primitives consumed independently by `sales` and `reports`. |
 
 ### Core Business Workflow: The 6-Step Daily Journal Close (`sales`)
 
 ```text
-[Step 1: Day Staff] ➔ [Step 2: Seller Close] ➔ [Step 3: Electronic Payments] ➔ [Step 4: Cash Balance] ➔ [Step 5: Inventory & Stock] ➔ [Step 6: Journal Lock]
+[Step 1: Personal] ➔ [Step 2: Vendedores] ➔ [Step 3: Electrónicos] ➔ [Step 4: Caja] ➔ [Step 5: Inventario] ➔ [Step 6: Cierre (CLOSED)]
 ```
 
-| Step | Screen / Feature | Functional Scope |
+| Step | Screen / Route | Functional Scope |
 | :---: | :--- | :--- |
-| **Step 1** | **Personal del día** | Confirms operators on duty (`Mañana`, `Tarde`, `Noche`) from `shifts` and records daily shift novelties or replacements. |
-| **Step 2** | **Cierre por vendedor** | Captures bills, coins, electronic cards (`Credibanco`, `G.A.`, `QR`), redemptions, Dominus fuel gallons, and lubricant/additive units per seller. |
-| **Step 3** | **Medios electrónicos** | Reconciles Credibanco dataphone vouchers, Redeban QR CSV imports, and Puntos Colombia redemptions against Step 2 declared totals and daily commission rules. |
-| **Step 4** | **Consolidado y saldo en caja** | Reconciles physical vault bills/coins, savings fund (`Fondo de ahorro`), bank deposits, and administrative expenses against expected cash. |
-| **Step 5** | **Medición y existencias** | Records physical fuel tank measurements, gallonage stock reconciliation, and daily inventory verification prior to final closing. |
-| **Step 6** | **Cierre de jornada** | Validates completion of Steps 1–5, displays inventory variation alerts, transitions the journal to **Read-Only (`CLOSED`)**, and emits `JournalClosedEvent`. |
+| **Step 1** | **Personal del día** (`/jornada/personal`) | Confirms operators on duty (`DIA`, `NOCHE`, apoyo) from `shifts` and records daily novelties or replacements. |
+| **Step 2** | **Cierre por vendedor** (`/jornada/vendedores`) | Captures Planilla 289 cash, GA, Credibanco, QR, redemptions, fuel gallons, basket products, cell notes, and safe reset (when `OPEN`). |
+| **Step 3** | **Medios electrónicos** (`/jornada/electronicos`) | Reconciles Credibanco dataphone batches, Redeban QR CSV imports, and Puntos Colombia against Step 2 totals and card commissions. |
+| **Step 4** | **Consolidado y caja** (`/jornada/caja`) | Reconciles Dominus cash balance, vault movements, administrative expenses, and rent savings fund (`Fondo de ahorro`). |
+| **Step 5** | **Tanques e inventario** (`/jornada/inventario`) | Records physical stick readings (cm), converts to gallons via gauge tables, computes fuel variations, and evaluates autonomy alerts. |
+| **Step 6** | **Cierre de jornada** (`/jornada/cierre`) | Validates Steps 1–5, locks the date permanently as **Read-Only (`CLOSED`)**, emits `JournalClosedEvent`, and enables daily Excel/PDF downloads. |
 
 <details>
 <summary><strong>📂 View Internal Directory Structure (Backend & Frontend)</strong></summary>
 
 <br>
 
-**Backend Module Layout (Hexagonal / Clean Layering):**
+**Backend Module Layout (Clean / Hexagonal Layering):**
 ```text
 backend/src/main/java/com/edu/unicauca/gasstation/backend/<module>/
+├── package-info.java                 # Spring Modulith @ApplicationModule declaration & public API contract
 ├── api/                              # REST Controllers, Request/Response DTOs & OpenAPI annotations
-├── application/                      # Cross-module query ports (*Query) & event listeners
-├── domain/                           # Pure business rules, domain models & service interfaces
-├── infrastructure/                   # JPA entities, Spring Data repositories & MapStruct mappers
+├── application/                      # Use cases, cross-module *Query implementations & event listeners
+├── domain/                           # Pure business rules, BigDecimal calculations, models & repository ports
+├── infrastructure/                   # JPA entities, Spring Data repositories, adapters & MapStruct mappers
 └── exception/                        # Module-specific domain exceptions
 ```
 
-**Frontend Application Layout (Atomic Design + Feature Modules):**
+**Frontend Application Layout (Atomic Design + 13 Feature Modules):**
 ```text
 frontend/src/
-├── atomic-design/                    # Reusable UI system (atoms, molecules, organisms, pages)
-├── core/                             # Singleton API services, auth guards & JWT HTTP interceptors
-├── features/                         # Domain modules (sales, inventory, shifts, workers, incentives, etc.)
-└── shared/                           # Cross-cutting components, pipes, helpers & DTO contracts
+├── atomic-design/                    # Reusable UI system (atoms, molecules, organisms, templates, pages)
+├── core/                             # Singleton API services, AppConfigService, auth/unsaved guards & JWT interceptor
+├── features/                         # 13 lazy-loaded domains: annual-goals, configuration, expenses, fuel-profit,
+│                                     # incentives, inventory, overtime, performance, sales, shifts, statistics,
+│                                     # variation, workers
+└── shared/                           # Cross-cutting components, pipes, formatting helpers & DTO contracts
 ```
 
 </details>
@@ -109,11 +122,11 @@ frontend/src/
 
 ### Prerequisites
 - **Docker** & **Docker Compose** (v2+)
-- *Optional (for host execution without Docker)*: **JDK 21 LTS**, **Maven 3.9+**, **Node.js 22+**
+- *Optional (for host execution without Docker)*: **JDK 21 LTS**, **Maven 3.9+**, **Node.js 20+**
 
 ### 1. Configure Environment Variables (`.env`)
 
-Create a `.env` file in the root directory of the repository with the following configuration:
+Create a `.env` file in the root directory of the repository:
 
 ```env
 # Container user configuration
@@ -122,14 +135,15 @@ DOCKER_GROUP=gasstation_group
 
 # Frontend - Angular PWA Container
 FRONTEND_PORT=4200
-FRONTEND_PROD_PORT=80
+FRONTEND_PROD_PORT=81
 
 # Backend - Spring Boot API Container
 SERVER_PORT=8080
 JPA_DDL_AUTO=validate
-JPA_SHOW_SQL=true
+JPA_SHOW_SQL=false
 SWAGGER_PATH=/swagger-ui.html
 API_DOCS_PATH=/v3/api-docs
+APP_CORS_ALLOWED_ORIGINS=http://localhost:4200,http://localhost:81
 
 # Database - PostgreSQL 16 Container
 POSTGRES_DB_NAME=gasstation_db
@@ -138,7 +152,7 @@ POSTGRES_DB_PASSWORD=<your_secure_password>
 POSTGRES_LOCAL_PORT=5432
 ```
 
-### 2. Start the Platform with Docker Compose
+### 2. Start the Platform
 
 **Development Mode (Live Reload + Dev Containers):**
 ```bash
@@ -150,62 +164,68 @@ docker compose up --build
 docker compose -f docker-compose.prod.yml up --build -d
 ```
 
-### 3. Service Endpoints & Security Provisioning
+> [!TIP]
+> **On-Premise Windows Deployment (`GasStationControlSetup.exe`):**
+> The official Windows installer (`GasStation Control v1.0.0`) deploys the production stack into `C:\Program Files\GasStationControl` and `C:\ProgramData\GasStationControl`, starts Docker automatically, exposes the PWA on port **`:81`** (`http://localhost:81/` and LAN URL) and the API on **`:8080`**, and provides a visual Start/Stop desktop launcher. See the step-by-step visual guide at https://jfernando014.github.io/WhiteCode/eds-bellavista/#instalacion.
 
-Once the containers report `healthy`, access the platform at:
+### 3. Service Endpoints
 
 | Service | URL / Port | Description |
 | :--- | :--- | :--- |
-| **Frontend Web App (Dev)** | `http://localhost:4200` | Angular 21 PWA application |
-| **Frontend Web App (Prod)** | `http://localhost:80` | Nginx production reverse-proxy bundle |
-| **Backend REST API** | `http://localhost:8080` | Spring Boot REST server |
-| **Swagger UI (OpenAPI 3)** | `http://localhost:8080/swagger-ui.html` | Interactive API documentation & endpoint testing |
-| **OpenAPI JSON Spec** | `http://localhost:8080/v3/api-docs` | Raw OpenAPI 3.0 contract |
-| **PostgreSQL 16 Database** | `localhost:5432` | Database (`gasstation_db`) managed automatically by Flyway |
+| **Frontend Web App (Dev)** | `http://localhost:4200` | Angular 21 PWA with live reload |
+| **Frontend Web App (Prod / Installer)** | `http://localhost:81` (default compose `:80`) | Nginx production PWA bundle (PC & LAN tablets) |
+| **Backend REST API** | `http://localhost:8080` | Spring Boot 3.2 / Modulith REST API |
+| **Swagger UI (OpenAPI 3)** | `http://localhost:8080/swagger-ui.html` | Interactive API documentation |
+| **PostgreSQL 16 Database** | `localhost:5432` | Relational DB managed by Flyway (`V1`–`V52` + August seed) |
 
 > [!NOTE]
 > **Initial Account Provisioning & Security Policy:**
-> On first startup, `AdminInitializer` verifies whether an administrator exists in the `users` table and seeds the bootstrap account with BCrypt hashing if empty. Authentication enforces JWT session expiration and a **5-attempt temporary lockout policy** (`HU-1`).
+> On first startup, `AdminInitializer` seeds the initial administrator account with BCrypt hashing when the `users` table is empty. Authentication enforces stateless JWT tokens and a **5-attempt temporary lockout policy** (`HU-1`).
 
-### 4. Run Automated Tests
+### 4. Run Automated Tests (4-Layer Suite)
 
 ```bash
-# Run Frontend unit tests (Vitest inside Docker)
-docker compose exec frontend npx ng test --watch=false
-
-# Run Backend unit & Testcontainers integration tests
+# 1. Backend unit, Spring Modulith & Testcontainers integration tests (~2,058 tests)
 cd backend && ./mvnw test
+
+# 2. Frontend lint, Vitest unit tests (~654 tests), production build & PWA verification
+cd frontend
+npx ng lint
+npx ng test --watch=false
+npx ng build --configuration=production
+npm run test:pwa
+
+# 3. Critical End-to-End flows (Playwright against running Docker Compose stack)
+cd frontend && npm run test:e2e
 ```
 
 ---
 
 ## 📚 Project Documentation Index
 
-Detailed architectural artifacts, functional inventories, and sprint planning documents are available in the [`docs/`](./docs) directory:
+All living technical documentation resides in [`docs/`](./docs):
 
-- 📄 [**Functional Inventory & Prototypes Map** (`docs/inventario-funcionalidades.md`)](./docs/inventario-funcionalidades.md) — Traceability matrix of all screens (`C-01`–`C-19`) and user stories (`HU-1`–`HU-39`).
-- 🗓️ [**Sprint Roadmap & Milestones** (`docs/plan-trabajo-sprints.md`)](./docs/plan-trabajo-sprints.md) — 3-Sprint execution plan, August baseline verification criteria, and acceptance gates.
-- 👥 [**Team Workload Distribution** (`docs/reparto-tareas-por-persona.md`)](./docs/reparto-tareas-por-persona.md) — Task allocation (`S1`–`S3`), module ownership, and cross-module integration contracts.
-- 💾 [**Database Backups & Restore** (`docs/backup-restore.md`)](./docs/backup-restore.md) — Administrator export/import, PostgreSQL dump format, safety restore, environment variables, and troubleshooting.
+- 🏛️ [**Architecture Decision Records (`docs/adr/`)**](./docs/adr/README.md) — `ADR-001` through `ADR-008` documenting Spring Modulith, immutable closing, versioned parameters, safe backups, Angular PWA, Flyway, JWT security, and CI testing.
+- 💾 [**Database Backups & Restore (`docs/backup-restore.md`)**](./docs/backup-restore.md) — Export/import workflow, `pg_dump`/`pg_restore` TOC filtering, maintenance mode, and troubleshooting.
+- 🧪 [**Client E2E Validation Checklist (`docs/e2e-client-validation-checklist.md`)**](./docs/e2e-client-validation-checklist.md) — Playwright critical flows and assisted client UAT validation script.
+- 🗃️ [**Database Change Control (`docs/database-change-control.md`)**](./docs/database-change-control.md) — Flyway versioning protocol, schema rules, and migration coordination.
+- 📊 [**SR-17 Functional & Mathematical Guide (`docs/SR17-FUNCTIONAL-GUIDE.md`)**](./docs/SR17-FUNCTIONAL-GUIDE.md) — Target distribution formulas, holiday scenarios, performance cohorts, and pending business rules.
+- 🌱 [**August 2026 Calibrated Seed (`docs/august-2026-seed.md`)**](./docs/august-2026-seed.md) — Operational baseline dataset loaded via Flyway repeatable seed `R__seed_august_2026_operational_data.sql`.
+- 🎓 [**Interactive Project & Training Portal (WhiteCode)**](https://jfernando014.github.io/WhiteCode/eds-bellavista/) — Step-by-step Windows/PWA install guide, module training, and 9:16 video capsules.
 
 ---
 
 ## 📐 Engineering & Git Standards
 
 ### Coding Conventions
-- **Codebase Language**: **100% English** across source code, database tables/columns, REST endpoints, and OpenAPI documentation.
-- **Naming Rules**:
-  - `lowerCamelCase` for variables, properties, methods, and functions.
-  - `PascalCase` for classes, interfaces, records, DTOs, and Angular components.
-  - `SCREAMING_SNAKE_CASE` for constants and enum keys.
-- **Database Migrations**: Managed strictly via Flyway (`backend/src/main/resources/db/migration/V1__*.sql` through `V40__*.sql`) with `spring.jpa.hibernate.ddl-auto=validate` and `spring.flyway.out-of-order=true`.
+- **Codebase Language:** **100% English** across source code, database tables/columns, REST endpoints, and OpenAPI documentation (user-facing UI copy in Colombian Spanish).
+- **Naming Rules:** `lowerCamelCase` for variables/methods, `PascalCase` for classes/interfaces/components, `SCREAMING_SNAKE_CASE` for constants/enums.
+- **Database Migrations:** Strictly via Flyway (`V1`–`V52` in `backend/src/main/resources/db/migration/`) with `spring.jpa.hibernate.ddl-auto=validate`, `spring.flyway.out-of-order=true`, zero cross-module foreign keys, and zero sensitive personal data.
 
-### Git Flow & Branching Strategy
-- **`main`**: Protected, production-ready branch. Direct commits to `main` are prohibited.
-- **Branch Naming Convention**:
-  - Frontend features/fixes: `feature/front/<short-description>` or `fix/front/<short-description>`
-  - Backend features/fixes: `feature/back/<short-description>` or `fix/back/<short-description>`
-- **Pull Request Policy**: Every change must be submitted via Pull Request, pass automated GitHub Actions CI checks (`.github/workflows/ci-pipeline.yml`), receive peer review, and delete the feature branch after merging.
+### Git Flow & Pull Request Policy
+- **`main`:** Protected, production-ready branch. Direct commits are prohibited.
+- **Branch Naming:** `feat/<scope>/<short-desc>`, `fix/<scope>/<short-desc>`, `refactor/<scope>/<short-desc>`, `test/<scope>/<short-desc>`, `docs/<short-desc>`.
+- **CI Quality Gate:** Every Pull Request must pass `.github/workflows/ci-pipeline.yml` (Backend + Modulith + Frontend Lint/Tests/Build/PWA + Playwright E2E) and peer review.
 
 ---
 
@@ -215,36 +235,29 @@ Commits follow the **[Platzi Git Commit Guide](https://platzi.com/blog/guia-de-c
 
 ```git
 <emoji> <type>(<scope>): <imperative summary in lower case>
-
-- Detailed bullet point describing specific change 1
-- Detailed bullet point describing specific change 2
 ```
-
-### Core Commit Types
 
 | Type | Description | Type | Description |
 | :--- | :--- | :--- | :--- |
-| `✨ feat` | New feature implementation | `✅ test` | Add or update unit / integration tests |
-| `🐛 fix` | Bug fix | `📝 docs` | Documentation updates |
+| `✨ feat` | New feature implementation | `✅ test` | Add or update unit / integration / E2E tests |
+| `🐛 fix` | Bug fix | `📝 docs` | Documentation and ADR updates |
 | `♻️ refactor` | Code refactoring without behavior change | `🔧 config` | Configuration or build file updates |
 | `💄 ui` | UI layout, CSS, and visual styling | `👷 ci` | CI/CD pipeline and workflow changes |
-| `🗃️ db` | Database migrations, seeds, or schema changes | `🤖 chore` | Maintenance tasks outside `src` or `test` |
+| `🗃️ db` | Database migrations, seeds, or schema changes | `🧹 chore` | Maintenance and cleanup outside `src` |
 | `🛂 auth` | Authentication, security, roles, and permissions | `🔀 merge` | Branch and Pull Request merges |
 
-> 📖 For the complete catalog of specialized commit emojis (performance, accessibility, dependencies, etc.), refer to the **[Official Platzi Git Commit Guide](https://platzi.com/blog/guia-de-commits-en-git/)**.
-
 > [!IMPORTANT]
-> **AI Co-Authorship Policy**: To maintain accurate repository analytics and ensure the GitHub contributor graph strictly reflects the human engineering team, `Co-authored-by:` trailers referencing automated assistants (such as Cursor or GitHub Copilot) must **never** be included in commits or Pull Request merges.
+> **AI Co-Authorship Policy:** `Co-authored-by:` trailers referencing automated assistants must **never** be included in commits or Pull Request merges.
 
 ---
 
-## 👥 Engineering Team
+## 👥 Engineering Team — WhiteCode (Universidad del Cauca · FIET)
 
 | Developer | GitHub | Primary Modules & Role |
 | :--- | :--- | :--- |
-| **Juan Fernando Portilla Collazos** | [@Jfernando014](https://github.com/Jfernando014) | `sales` (Steps 2, 4, 6), `security` & Repository Lead |
-| **Santiago Alejandro Hurtado Campo** | [@santihurtado114](https://github.com/santihurtado114) | `sales` (Steps 1, 3, 4, 5) & `workers` |
-| **José Alejandro Rodríguez Dueñas** | [@joserodriguezgn](https://github.com/joserodriguezgn) | `inventory` (Stock, Tanks, Prices & ONAC Inspections) |
-| **Nicolle Alexandra Montaño Cifuentes** | [@NICOLLEUNI](https://github.com/NICOLLEUNI) | `shifts` (Schedules & Parameters) & `incentives` |
-| **Javier Mauricio Solano Páez** | [@javiersolanop777](https://github.com/javiersolanop777) | `reports`, `statistics` & DevOps / Production Infrastructure |
-| **José Nicolás Bambague Sánchez** | [@nicolas28B](https://github.com/nicolas28B) | QA, Testing, Historical Data Migration & DevOps CI |
+| **Juan Fernando Portilla Collazos** | [@Jfernando014](https://github.com/Jfernando014) | Project Lead, `sales` (Steps 2, 4, 6), `appearance`, `security`, Integration & E2E QA |
+| **Santiago Alejandro Hurtado Campo** | [@santihurtado114](https://github.com/santihurtado114) | `sales` (Steps 1, 3, 4, 5), Cash Reconciliation & `workers` |
+| **José Alejandro Rodríguez Dueñas** | [@joserodriguezgn](https://github.com/joserodriguezgn) | `inventory` (Tanks, Gauge Tables, Prices & ONAC Inspections) & Styled Excel Reports |
+| **Nicolle Alexandra Montaño Cifuentes** | [@NICOLLEUNI](https://github.com/NICOLLEUNI) | `shifts` (Schedules, Overtime & Parameters), `incentives`, Fuel Profit & Test Optimization |
+| **Javier Mauricio Solano Páez** | [@javiersolanop777](https://github.com/javiersolanop777) | `reports`, `backup`, Production Docker/Windows Installer & Database Governance |
+| **José Nicolás Bambague Sánchez** | [@nicolas28B](https://github.com/nicolas28B) | `statistics`, `competition`, Targets & Performance Stabilization (`SR-17`) |

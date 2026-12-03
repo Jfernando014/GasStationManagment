@@ -5,7 +5,7 @@ Validación del 01/12/2026 sobre `fix/own-sprints-technical-debt`, HEAD `567cb79
 ## Fuentes y método
 
 - **OBJ**: [Excel original de objetivos](<references/6 OBJETIVOS VENDEDORES BELLAVISTA AGOSTO 2026 (2).xlsx>). **HU**: [historias y criterios originales](<references/Historias Usuario Estacion.xlsx>), hojas `Estadísticas y Ventas` e `Incentivos`. El prototipo está en `references/prototipo/css/`; sus ejemplos ilustrativos no acreditan parámetros vigentes.
-- Se reutilizan [el plan final](SR17-FINAL-PLAN.md) y [el seguimiento](SR17-PROGRESS.md), especialmente las evidencias de cierre automático, exportaciones y competencia del incremento 2 y las revisiones del 30/11. Las interfaces y sus compilaciones siguen vigentes. No se repitieron suites generales.
+- Se reutilizan las evidencias previas de cierre automático, exportaciones y competencia del incremento 2 y las revisiones del 30/11. Las interfaces y sus compilaciones siguen vigentes. No se repitieron suites generales.
 - No hay un archivo separado de tareas/criterios de SCRUM-83 ni otros Excel de precios, inventario de lubricantes o incentivos originales en `docs/references`. La trazabilidad disponible de tareas es el plan anterior; las HU sí se leyeron del libro original. No se presenta un fixture transcrito como otro Excel del cliente.
 - Se extrajeron **fórmulas XML y valores** de ambos XLSX. Los resultados esperados del reparto se recalcularon desde `PARAMETROS`, su matriz de horas y `ESQUEMA TURNOS`, con enteros `BigInt` y cocientes exactos, sin consultar resultados del servidor. Se cotejaron también `sr17-metas-excel.json`, `sr17-metas-roster.sql` y el flujo/selectores de `sr17-metas-browser.mjs`.
 - Para históricos, el esperado sale de los cierres SQL y de las celdas originales, por separado. Los promedios y factores se obtienen de sumas/conteos de esos cierres; la respuesta HTTP es el **resultado observado**, nunca su propio oráculo.
@@ -169,13 +169,13 @@ Posibles afectaciones que quedan visibles: la nueva proyección exige jornada ce
 | Frontend, dentro de `features/annual-goals/` | `components/distribution-profile-form.component.ts`; `goal-compliance.component.html`; `scheduled-distribution.component.ts/.html`; `target-registration.component.ts/.spec.ts`; `pages/annual-goals-page.component.css` |
 | Frontend, dentro de `features/performance/` | `components/approved-compliance.component.html`; `daily-recorded-closes.component.ts`; `day-sales-card/day-sales-card.component.html`; `normalized-sales-table/normalized-sales-table.component.html`; `performance-parameters.component.ts/.html`; `helpers/performance-view.helpers.ts`; `pages/performance-page.component.ts/.html` |
 | Frontend, Estadísticas y DTO | `features/statistics/components/scenarios.component.ts/.html`; `features/statistics/statistics-workspace.ts`; nuevo `features/statistics/sr17-functional.spec.ts`; `shared/models/dtos/sales-statistics.dto.ts` |
-| Documentación | Esta guía y `docs/SR17-PROGRESS.md`. Scripts, capturas, descargas y logs locales permanecen en `backend/target/`, ignorados por Git. |
+| Documentación | Esta guía y las decisiones arquitectónicas en `docs/adr/`. Scripts, capturas, descargas y logs locales permanecen en `backend/target/`, ignorados por Git. |
 
 Pendientes comerciales: ratificar la vigencia mensual técnica descrita debajo; resolver explícitamente instalaciones que tengan varios perfiles legados sin asociación; máximas anuales; equivalencia de semanas no cubiertas por el libro; aprobación comercial de estimaciones/cohortes y umbral de muestra; reglas y fuentes faltantes de bonos, productos, precios e históricos ya enumeradas. Los soportes Dominus de los 6,400 gal siguen pendientes. No se recuperaron ni recalcularon nuevamente los datos originales.
 
 ## Cierre técnico previo al PR · 01/12/2026
 
-La evidencia histórica anterior se conserva como registro del incremento; el bloqueo temporal de publicación descrito en ella queda sustituido por V52. Véase el [cierre técnico](SR17-PREPR-TECHNICAL-CLOSURE.md) para suites, alcance, privacidad y entorno habitual.
+La evidencia histórica anterior se conserva como registro del incremento; el bloqueo temporal de publicación descrito en ella queda sustituido por V52 (véase también [ADR-003](./adr/ADR-003-effective-dated-versioned-parameters-and-targets.md)).
 
 | Funcionalidad / HU | Fuente y fórmula | Responsable | Esperado → obtenido | Estado |
 | --- | --- | --- | --- | --- |
