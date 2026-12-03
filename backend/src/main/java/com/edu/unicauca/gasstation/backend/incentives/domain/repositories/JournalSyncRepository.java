@@ -13,6 +13,11 @@ public interface JournalSyncRepository {
 
     Optional<JournalSync> findByDate(LocalDate journalDate);
 
+    /** Inclusive range; implementations may batch this lookup. */
+    default List<JournalSync> findBetween(LocalDate from,LocalDate to) {
+        return from.datesUntil(to.plusDays(1)).flatMap(date->findByDate(date).stream()).toList();
+    }
+
     /** The latest date that has a state, whatever it is; empty if none has. */
     Optional<LocalDate> findLastDate();
 

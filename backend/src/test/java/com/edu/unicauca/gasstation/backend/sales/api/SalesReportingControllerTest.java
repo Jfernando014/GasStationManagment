@@ -50,6 +50,7 @@ class SalesReportingControllerTest {
     @MockBean ScheduleWorkerDirectory workers;
     @MockBean SalesTargetService targets;
     @MockBean SalesDistributionService distribution;
+    @MockBean HistoricalSalesAnalysisService history;
 
     String bearer(String authority) {
         var user = User.withUsername("reporting-test").password("unused").authorities(authority).build();
@@ -150,6 +151,21 @@ class SalesReportingControllerTest {
         mvc.perform(post(BASE + "/trends/explicit").header("Authorization", bearer("ADMIN")).contentType(MediaType.APPLICATION_JSON)
                 .content(TREND.replace("\"period\":\"DAY\"", "\"period\":" + period))).andExpect(status().isBadRequest());
     }
+    @Test void historicalTrendsRequireAdminAndUseTheConnectedHistoryService() throws Exception {
+        when(history.trends(any(),any(),any(),any(),anyInt())).thenReturn(
+                com.edu.unicauca.gasstation.backend.sales.api.dto.StatisticsChartResponse.of(
+                        com.edu.unicauca.gasstation.backend.sales.api.dto.StatisticsChartResponse.Source.REAL_HISTORICAL_SALES,
+                        com.edu.unicauca.gasstation.backend.sales.api.dto.StatisticsChartResponse.Availability.UNAVAILABLE,
+                        "INCOMPLETE_HISTORY",LocalDate.of(2026,8,1),LocalDate.of(2026,8,31),2,List.of()));
+        mvc.perform(get(BASE+"/trends"+QUERY+"&category=BASKET").header("Authorization",bearer("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.source").value("REAL_HISTORICAL_SALES"))
+                .andExpect(jsonPath("$.reason").value("INCOMPLETE_HISTORY"));
+        clearInvocations(history);
+        mvc.perform(get(BASE+"/trends"+QUERY+"&category=BASKET").header("Authorization",bearer("USER")))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(history);
+    }
+
     @Test void corruptSourceReturns502AndMissingTarget404() throws Exception {
         when(sales.read(any(), any())).thenReturn(null);
         mvc.perform(get(BASE + "/basket" + QUERY).header("Authorization", bearer("ADMIN"))).andExpect(status().isBadGateway())

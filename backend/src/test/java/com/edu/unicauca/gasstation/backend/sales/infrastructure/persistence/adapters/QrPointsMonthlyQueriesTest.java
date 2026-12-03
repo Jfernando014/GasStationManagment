@@ -30,7 +30,7 @@ class QrPointsMonthlyQueriesTest {
     private static final LocalDate DAY6 = LocalDate.of(2026, 8, 6);
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> POSTGRES = new com.edu.unicauca.gasstation.backend.statistics.IsolatedPostgresContainer("postgres:16-alpine");
 
     static JdbcTemplate jdbc;
     static QrPointsRepositoryAdapter adapter;

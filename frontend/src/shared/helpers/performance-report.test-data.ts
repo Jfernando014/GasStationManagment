@@ -4,14 +4,16 @@ import { performanceFixture, performanceQuery } from './seller-performance.test-
 /** Test fixtures only; no application fallback. */
 export function fullPerformanceFixture(query: PerformanceQuery = performanceQuery) {
   const data = performanceFixture(query);
+  const prior = query.historicalReference && query.from === query.to;
   const common = { workerId: data.compliance.sellers[0].workerId, recordedName: 'Ángela Pérez',
     scenario: { weekday: 'MONDAY', period: 'NIGHT', dayType: 'REGULAR', workedCode: 'NOCHE', effectiveRole: 'TITULAR' },
     sales: '120', observations: 1, availability: 'AVAILABLE', reason: null as string | null };
   return { ...data, comparison: {
     window: { from: query.from, to: query.to }, measure: query.measure, availability: 'AVAILABLE', reason: null as string | null,
-    baselineDefinition: 'ALL_CONFIRMED_EQUIVALENT_SELLER_SHIFTS_IN_REQUESTED_WINDOW_INCLUDING_SELLER', coverage: data.compliance.coverage,
-    sellers: [{ ...common, sellerAverage: '120', stationSales: '120', stationObservations: 1, stationAverage: '120',
-      relativeAverage: { numerator: '120', denominator: '120' } as { numerator: string; denominator: string } | null, relativePercent: '100' as string | null }]
+    baselineDefinition: prior ? 'PRIOR_CONFIRMED_EQUIVALENT_SELLER_SHIFTS' : 'ALL_CONFIRMED_EQUIVALENT_SELLER_SHIFTS_IN_REQUESTED_WINDOW_INCLUDING_SELLER', coverage: data.compliance.coverage,
+    sellers: [{ ...common, sellerAverage: '120', stationSales: prior ? '80' : '120', stationObservations: 1, stationAverage: prior ? '80' : '120',
+      relativeAverage: { numerator: '120', denominator: prior ? '80' : '120' } as { numerator: string; denominator: string } | null,
+      relativePercent: (prior ? '150' : '100') as string | null }]
   }, normalization: {
     window: { from: query.from, to: query.to }, measure: query.measure, availability: 'AVAILABLE', reason: null as string | null,
     coverage: data.compliance.coverage,

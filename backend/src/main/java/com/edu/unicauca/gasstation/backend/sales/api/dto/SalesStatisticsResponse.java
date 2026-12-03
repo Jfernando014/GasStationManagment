@@ -20,8 +20,14 @@ public record SalesStatisticsResponse(LocalDate from, LocalDate to, SalesTargetC
     }
     public static SalesStatisticsResponse from(ScenarioComparison result, int scale) {
         return response(result.from(), result.to(), result.category(), result.unit(), scale,
-                List.of(series(result.first().scenario().dayOfWeek(), result.first().scenario().journey(), result.first().sales(), scale),
-                        series(result.second().scenario().dayOfWeek(), result.second().scenario().journey(), result.second().sales(), scale)));
+                List.of(scenarioSeries(result.first(), scale), scenarioSeries(result.second(), scale)));
+    }
+    private static Series scenarioSeries(ScenarioResult result, int scale) {
+        var scenario = result.scenario();
+        var original = series(scenario.dayType() == DayType.HOLIDAY ? null : scenario.dayOfWeek(), scenario.journey(), result.sales(), scale);
+        String label = scenario.dayType() == DayType.HOLIDAY ? "Festivo / " + original.label()
+                : scenario.dayType() == DayType.REGULAR ? original.label().replace(" / ", " no festivo / ") : original.label();
+        return new Series(label, original.dayOfWeek(), original.journey(), original.total(), original.observations(), original.available(), original.average(), original.exactAverage());
     }
     private static SalesStatisticsResponse response(LocalDate from, LocalDate to, SalesTargetCategory category,
                                                      SalesTargetUnit unit, int scale, List<Series> series) {

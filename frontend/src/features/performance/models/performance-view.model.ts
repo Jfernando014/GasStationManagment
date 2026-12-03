@@ -1,12 +1,9 @@
-/** First day with confirmed history (from the sheets of the client); "Todo el historial" starts here. */
+/** Legacy initial selection, editable in Historial/Rango; not a boundary inferred from the backend. */
 export const HISTORY_START = '2025-10-17';
 
-/** Below this many shifts a scenario is too small to compare, so it is shown in gray. */
-export const FEW_TURNS = 3;
+export type PerformanceMode = 'dia' | 'semana' | 'mes' | 'historial' | 'rango';
 
-export type PerformanceMode = 'dia' | 'mes' | 'historial';
-
-export type PerformanceTab = 'estacion' | 'ajustado';
+export type PerformanceTab = 'cumplimiento' | 'estacion' | 'ajustado';
 
 /** One line of the detail of a seller: a day of the week (and a kind of shift when it is needed to tell them apart). */
 export interface ScenarioLine {
@@ -14,6 +11,7 @@ export interface ScenarioLine {
   /** "Viernes", "Viernes · Festivo", "Viernes · de noche". */
   label: string;
   observations: number;
+  stationObservations: number;
   /** Average of the seller and of the station, as decimal text with two decimals. */
   sellerAverage: string;
   stationAverage: string;
@@ -33,7 +31,7 @@ export interface ScenarioLine {
 export interface SellerView {
   workerId: string;
   name: string;
-  /** "Titular" or "Apoyo": the role in which the seller has more shifts. */
+  /** Roles present in the selected scenarios, without assigning a majority role. */
   roleLabel: string;
   /** False when no scenario of the seller could be compared. */
   hasData: boolean;
@@ -80,6 +78,9 @@ export interface DaySaleView {
   /** Sales as decimal text; null for someone who rested. */
   sales: string | null;
   salesText: string;
+  targetText?: string;
+  complianceText?: string;
+  rank?: number;
   salesValue: number;
   /** Width of the bar, 0 to 100. */
   width: number;

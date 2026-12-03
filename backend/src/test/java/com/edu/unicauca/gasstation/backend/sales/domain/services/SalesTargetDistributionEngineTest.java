@@ -15,6 +15,36 @@ import static org.assertj.core.api.Assertions.*;
 class SalesTargetDistributionEngineTest {
     private final SalesTargetDistributionEngine engine = new SalesTargetDistributionEngine();
     @Test
+    void augustTwentiethUsesWeightedAllocationRatherThanLinearStationIndicator() {
+        var result = engine.calculate(new Input(SalesTargetTestData.fuel(8,"26920"),
+                SalesTargetDistributionTestData.workbook(), SalesTargetDistributionTestData.workbookSchedule(), 12));
+        var expected = new BigDecimal("26920").multiply(new BigDecimal("756.20"))
+                .multiply(new BigDecimal("158.10"))
+                .divide(new BigDecimal("3649264.488"), 12, RoundingMode.HALF_EVEN);
+        var weighted = result.byDate().get(LocalDate.of(2026,8,20)).official();
+        assertThat(weighted).isCloseTo(expected, within(new BigDecimal("0.0000000001")));
+        assertThat(expected).isEqualByComparingTo("881.938410598426");
+        assertThat(weighted).isNotEqualByComparingTo(new BigDecimal("26920").divide(new BigDecimal("31"), 12, RoundingMode.HALF_EVEN));
+    }
+
+    @Test
+    void modifiedBudgetConservesExactTotalsAndWorkbookDayProportions() {
+        var result = engine.calculate(new Input(SalesTargetTestData.fuel(8,"30000.123456789012"),
+                SalesTargetDistributionTestData.workbook(), SalesTargetDistributionTestData.workbookSchedule(), 12));
+        var budget = new BigDecimal("30000.123456789012");
+        var expected = budget.multiply(new BigDecimal("756.20")).multiply(new BigDecimal("158.10"))
+                .divide(new BigDecimal("3649264.488"), 12, RoundingMode.HALF_EVEN);
+        assertThat(result.byDate().get(LocalDate.of(2026,8,20)).official())
+                .isCloseTo(expected, within(new BigDecimal("0.0000000001")));
+        assertThat(result.byWorker().values().stream().map(Totals::official).reduce(BigDecimal.ZERO,BigDecimal::add))
+                .isEqualByComparingTo(budget);
+        assertThat(result.byWorker().values().stream().map(Totals::reference).reduce(BigDecimal.ZERO,BigDecimal::add))
+                .isEqualByComparingTo(budget);
+        assertThat(result.uncoveredHours()).containsExactly(new HourKey(LocalDate.of(2026,8,23),6),
+                new HourKey(LocalDate.of(2026,8,23),7),new HourKey(LocalDate.of(2026,8,23),8));
+    }
+
+    @Test
     void matchesOriginalWorkbookCachedSharesUsingOriginalParametersAndSchedule() {
         var result=engine.calculate(new Input(SalesTargetTestData.fuel(8,"26920"),SalesTargetDistributionTestData.workbook(),
                 SalesTargetDistributionTestData.workbookSchedule(),12));

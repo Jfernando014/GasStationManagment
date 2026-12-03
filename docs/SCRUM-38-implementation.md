@@ -214,3 +214,81 @@ Created test files:
 - `backend/src/test/resources/dominus/cash-complement.json`.
 
 Documentation: `docs/SCRUM-38-implementation.md` (this file).
+
+## Prioridad 4A: integración Angular verificada (2026-11-20)
+
+Esta sección registra el flujo actual y amplía el alcance backend original descrito arriba.
+La tarjeta compartida **Descargas del día**, utilizada en Jornada (paso 6) y en
+Rendimiento / Balance y descargas, ofrece los cinco contratos existentes:
+
+| Acceso | Contrato utilizado |
+| --- | --- |
+| Dominus con saldo en caja (PDF) | `POST /api/v1/sales/dominus/cash-complement` |
+| PLANILLA VENTAS | `GET /api/v1/sales/downloads/{date}/sales-sheet` |
+| LUBRICANTES Y VARIOS | `GET /api/v1/sales/downloads/{date}/lubricants-and-misc` |
+| VARIACIÓN | `GET /api/v1/reports/variation/{date}` |
+| COMPLEMENTO DOMINUS (XLSX) | `GET /api/v1/reports/dominus-complement/{date}` |
+
+El botón PDF abre un editor reutilizable. Se selecciona el original y se introduce
+la estación, el administrador opcional, cada sección del DTO, sus totales y saldos
+independientes. Los campos monetarios empiezan vacíos: el usuario aporta valores
+verificados. Se admiten celdas opcionales vacías, importes intermedios o detalle
+mutuamente excluyentes, y hasta 20 filas adicionales por sección, sujetas al límite
+de una página del backend. No se calcula ni reconstruye dinero con precios actuales.
+Los decimales con signo y hasta dos cifras fraccionarias se serializan como tokens
+JSON exactos; el multipart conserva los tipos PDF/JSON y el navegador fija su boundary.
+
+Se validan fecha, textos, importes, obligatoriedad, extensión, MIME, tamaño y archivo
+vacío. Los documentos corruptos o cifrados se rechazan en el backend. Los errores
+400/401/403/413/415/422/500 tienen mensajes específicos, se permite reintentar y se
+evitan envíos duplicados. Cerrar el editor cancela su petición HTTP. Cambiar de fecha
+cierra el editor anterior. La descarga reutiliza el helper de blobs existente.
+
+Los dos Excel de Sales conservan sus adaptadores anteriores. Los dos de Reports se
+descargan sin modificar el formato que ya produce su backend ni rellenar valores
+ausentes. Un 404 de Reports indica información insuficiente para la fecha: habilitar
+el contrato no garantiza que existan datos para cualquier día. No se modifica el
+balance por período ni se avanza a prioridad 4B.
+
+### Evidencia y pruebas
+
+- Angular dirigido inicial: **66/66** en 7 archivos. Regresión ampliada de contratos,
+  adaptadores, helpers, Jornada y Rendimiento: **85/85** en 9 archivos.
+- Backend dirigido y regresión: **61 casos distintos aprobados** (60 de la selección
+  inicial y la integración nueva repetida aisladamente hasta quedar aprobada).
+  Incluye SCRUM-38, descargas diarias, Reports y límites entre módulos.
+- La integración nueva se ejecuta con `-Dtest=DominusDownloadsRealHttpIntegrationTest
+  -Dpriority4a.browser=true`. Usa Java 21, Testcontainers `postgres:16-alpine`, esquema
+  nuevo y autenticación ADMIN real. No carga el seed operativo de agosto. Los únicos
+  cierres, productos y mediciones son fixtures explícitos de octubre en ese contenedor.
+- Chrome realiza el POST multipart real: un PDF corrupto devuelve 400; tras corregir
+  la selección, se descarga un PDF de tres páginas. PDFBox comprueba en el archivo
+  descargado las dimensiones, rotación, contenido y píxeles de ambas páginas originales,
+  y los importes exactos `999.999.999.999,99` y `-12,30` de la página añadida.
+- Desde Angular se descargan además los **cuatro XLSX** mediante HTTP real. POI abre
+  los cuatro archivos y comprueba el producto de prueba y su precio registrado en
+  LUBRICANTES Y VARIOS. No hay fixtures de respuestas HTTP de negocio.
+- Cuatro capturas (escritorio/móvil/error/Excel), sin excepciones de aplicación,
+  desbordamiento horizontal de página ni peticiones externas enviadas.
+- Build, lint dirigido, sintaxis de guiones y `git diff --check` correctos. PWA: **5/5**.
+  Persisten advertencias previas de presupuesto de tamaño, CommonJS y versión Flyway.
+
+Artefactos locales ignorados en `backend/target/priority4a-real-browser/`:
+`browser-download.pdf`, los cuatro `browser-*.xlsx`, capturas, `http-results.json` y
+`result.json`. El informe agregado queda en `backend/target/priority4a-result.json`.
+Los primeros intentos detectaron un salto de línea esperado por el extractor de texto
+y los nombres dinámicos ausentes en el HTML nativo; ambos se corrigieron. Los logs
+iniciales y el resultado final quedan conservados en `backend/target/priority4a-*`.
+
+No cambian backend de producción, dependencias, migraciones V1–V42, seed, Docker,
+LAN, instalador ni `docs/references`. No se hacen operaciones de publicación ni de rama.
+La suite completa de prioridad 3 no se repite.
+
+### Límites conservados
+
+El diseño comercial del complemento PDF y el formato definitivo de los Excel siguen
+pendientes de aprobación del cliente. El PDF generado se descarga, no se adjunta a la
+jornada: no existe ese contrato en SCRUM-38. Los importes del complemento PDF se
+capturan expresamente; no hay extracción automática del original, conciliación o
+autorrelleno desde fuentes incompatibles. El balance por período pertenece al trabajo
+posterior y permanece fuera de esta entrega.

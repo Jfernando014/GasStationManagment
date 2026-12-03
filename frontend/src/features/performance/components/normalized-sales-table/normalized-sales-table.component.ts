@@ -5,7 +5,7 @@ import { InfoTooltipComponent } from '../../../../atomic-design/atoms/info-toolt
 import { ShiftChipComponent } from '../../../../atomic-design/atoms/shift-chip/shift-chip.component';
 import { SkeletonComponent } from '../../../../atomic-design/atoms/skeleton/skeleton.component';
 import { EmptyStateComponent } from '../../../../atomic-design/molecules/empty-state/empty-state.component';
-import { formatStatistics } from '../../../../shared/helpers/sales-statistics.helpers';
+import { factorOrigin, performanceAmount, performanceFactor, vendorName } from '../../helpers/performance-display';
 import { NormalizedSale, SellerCompliance } from '../../../../shared/models/dtos/seller-performance.dto';
 import { plainReason, plainScenario } from '../../helpers/performance-view.helpers';
 
@@ -35,10 +35,13 @@ export class NormalizedSalesTableComponent {
   readonly toggleWorker = output<string>();
 
   protected readonly skeletonRows = [0, 1, 2, 3];
-  protected readonly format = formatStatistics;
+  protected readonly amount = performanceAmount;
+  protected readonly factor = performanceFactor;
+  protected readonly origin = factorOrigin;
+  protected readonly name = vendorName;
   protected readonly reasonText = plainReason;
   protected readonly scenarioText = plainScenario;
-  protected readonly explanation = 'Un turno de noche y uno de día no se venden igual. El factor de ajuste deja las ventas de todos los turnos en una misma escala para poder compararlos. Los factores solo se leen aquí: no se pueden cambiar desde esta pantalla.';
+  protected readonly explanation = 'La venta ajustada es la venta confirmada multiplicada por el factor de su jornada.';
 
   protected included(workerId: string): boolean {
     return !this.excluded().includes(workerId);

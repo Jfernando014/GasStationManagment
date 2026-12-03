@@ -57,7 +57,7 @@ class SalesTargetApiIntegrationTest {
     static class Application { }
 
     @Container @ServiceConnection
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> POSTGRES = new com.edu.unicauca.gasstation.backend.statistics.IsolatedPostgresContainer("postgres:16-alpine");
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired JwtService jwt;
@@ -65,12 +65,13 @@ class SalesTargetApiIntegrationTest {
     @MockBean AuthenticationProvider provider;
     @MockBean ShiftExternalService shifts;
     @MockBean ScheduleWorkerDirectory workers;
+    @MockBean com.edu.unicauca.gasstation.backend.sales.application.HistoricalSalesAnalysisService history;
     @Autowired ObjectMapper json;
     String token;
 
     @BeforeEach
     void setup() {
-        jdbc.execute("TRUNCATE TABLE sales_targets");
+        jdbc.execute("TRUNCATE TABLE sales_target_revision, sales_targets");
         jdbc.execute("TRUNCATE TABLE sales_distribution_profiles, sales_distribution_hour_weights, sales_distribution_day_baselines, sales_distribution_support_codes");
         var user = User.withUsername("admin-test").password("unused").authorities("ADMIN").build();
         when(users.loadUserByUsername("admin-test")).thenReturn(user);
@@ -112,8 +113,14 @@ class SalesTargetApiIntegrationTest {
     }
 
     private long createProfile() throws Exception {
+        return createProfile(null);
+    }
+
+    private long createProfile(String effectiveFromMonth) throws Exception {
+        var body = json.valueToTree(SalesTargetDistributionTestData.workbook());
+        if (effectiveFromMonth != null) ((com.fasterxml.jackson.databind.node.ObjectNode) body).put("effectiveFromMonth", effectiveFromMonth);
         var response=mvc.perform(post("/api/v1/sales/distribution-profiles").header("Authorization",token)
-                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(SalesTargetDistributionTestData.workbook())))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.createdAt").isNotEmpty()).andReturn().getResponse();
         var id=json.readTree(response.getContentAsString()).get("id").asLong();
         mvc.perform(get(response.getHeader("Location")).header("Authorization",token)).andExpect(status().isOk());
@@ -122,7 +129,7 @@ class SalesTargetApiIntegrationTest {
 
     @Test
     void persistsCompleteImmutableParameterSnapshotsAndNumericValues() throws Exception {
-        long first=createProfile(), second=createProfile();
+        long first=createProfile(), second=createProfile(java.time.YearMonth.now(java.time.ZoneId.of("America/Bogota")).plusMonths(1).toString());
         assertThat(second).isNotEqualTo(first);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM sales_distribution_hour_weights WHERE profile_id=?",Integer.class,first)).isEqualTo(24);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM sales_distribution_day_baselines WHERE profile_id=?",Integer.class,first)).isEqualTo(7);

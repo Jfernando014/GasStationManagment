@@ -1,4 +1,11 @@
 <div class="rs-seccion">
+  <div class="stats-toolbar" aria-label="Período de escenarios">
+    <label class="stats-field">Desde<input class="flat-input" type="date" name="scenarioFrom" [ngModel]="workspace.from()" (ngModelChange)="workspace.setRange($event, workspace.to())"></label>
+    <label class="stats-field">Hasta<input class="flat-input" type="date" name="scenarioTo" [ngModel]="workspace.to()" (ngModelChange)="workspace.setRange(workspace.from(), $event)"></label>
+    <label class="stats-field">Medida<select class="flat-select" name="scenarioCategory" [ngModel]="workspace.category()" (ngModelChange)="workspace.setCategory($event)"><option value="FUEL_AGGREGATE">Combustibles · galones</option><option value="BASKET">Canastilla · COP</option></select></label>
+  </div>
+  @if (workspace.rangeError()) { <p class="stats-error" role="alert">{{ workspace.rangeError() }}</p> }
+  @if (workspace.source() === 'explicit') { <p class="stats-note">Las observaciones explícitas no tienen clasificación de festivos. Usa el histórico confirmado para comparar por tipo de día.</p> }
   <div class="scenario-comparison-grid stats-scenarios">
     @for (scenario of scenarios; track $index; let index = $index) {
       @if (index === 1) {
@@ -10,21 +17,32 @@
       }
       <section class="scenario-card" [class.active-a]="index === 0" [class.active-b]="index === 1" [attr.aria-label]="'Escenario ' + (index === 0 ? 'A' : 'B')">
         <div class="scenario-header-tag" [class.tag-a]="index === 0" [class.tag-b]="index === 1">ESCENARIO {{ index === 0 ? 'A (BASE)' : 'B (OBJETIVO)' }}</div>
-        <label class="stats-field">Día de la Semana
+        <label class="stats-field">Tipo de día
+          <select class="flat-select" [name]="'scenarioDayType' + index" [(ngModel)]="scenario.dayType" (ngModelChange)="workspace.invalidateComparison()" [disabled]="workspace.source() !== 'historical'">
+            <option value="ALL">Día de semana · incluye festivos</option><option value="REGULAR">Día de semana · sin festivos</option><option value="HOLIDAY">Festivo · cualquier día de semana</option>
+          </select>
+        </label>
+        @if (scenario.dayType !== 'HOLIDAY') {
+        <label class="stats-field">Día de la semana
           <select class="flat-select" [(ngModel)]="scenario.dayOfWeek" (ngModelChange)="workspace.invalidateComparison()">
             @for (day of days; track day.value) { <option [value]="day.value">{{ day.label }}</option> }
           </select>
         </label>
-        <label class="stats-field">Turno Operativo
+        }
+        <label class="stats-field">Turno operativo
           <select class="flat-select" [(ngModel)]="scenario.journey" (ngModelChange)="workspace.invalidateComparison()">
-            <option value="DAY">Turno Día (06:00 - 18:00)</option><option value="NIGHT">Turno Noche (18:00 - 06:00)</option>
+            <option value="DAY">Jornada día (clasificación histórica)</option><option value="NIGHT">Jornada noche (clasificación histórica)</option>
           </select>
         </label>
-        <div class="stats-scenario-result"><span>ESTIMACIÓN DE DESPACHO</span>
+        <div class="stats-scenario-result"><span>PROMEDIO DEL ESCENARIO</span>
           <strong class="tnum" [class.stats-orange]="index === 1">{{ format(workspace.comparison()?.series?.[index]?.average ?? null) }} {{ workspace.comparison()?.series?.[index]?.available ? workspace.unit() : '' }}</strong>
+          @if (workspace.comparison()?.series?.[index]; as result) {
+            <small>{{ result.observations }} {{ result.observations === 1 ? 'observación confirmada' : 'observaciones confirmadas' }}</small>
+            @if (!result.available) { <p class="stats-note">No hay observaciones para este escenario en el período seleccionado. No equivale a una venta cero.</p> }
+          }
         </div>
       </section>
     }
   </div>
-  <p class="stats-note">Período: {{ workspace.from() }} al {{ workspace.to() }} · {{ workspace.unit() }} · Promedios de observaciones proporcionadas por el cliente; no son ventas proyectadas. Se ajusta en Promedios por turno.</p>
+  <p class="stats-note">{{ workspace.sourceLabel() }} · Una observación por fecha y jornada; los festivos usan el calendario histórico de Personal.</p>
 </div>

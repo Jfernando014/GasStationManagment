@@ -95,6 +95,14 @@ public class ReportController {
         }
     }
 
+    @Operation(summary = "Confirmed operational balance data and missing dates (ADMIN)")
+    @GetMapping(value = "/balance/data", produces = "application/json")
+    public com.edu.unicauca.gasstation.backend.reports.domain.models.BalanceReport balanceData(
+            @RequestParam LocalDate from, @RequestParam LocalDate to, Authentication authentication) {
+        ReportAdminAuthorization.requireAdmin(authentication);
+        return balanceReportService.build(from, to);
+    }
+
     @Operation(summary = "Download the executive balance PowerPoint of a period (ADMIN)")
     @ApiResponse(responseCode = "200", description = "PowerPoint file (.pptx)",
             content = @Content(mediaType = PPTX, schema = @Schema(type = "string", format = "binary")))

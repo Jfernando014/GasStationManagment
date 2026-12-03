@@ -56,7 +56,7 @@ import static org.mockito.Mockito.*;
 @Testcontainers
 class ShiftSaleHistoryEventIntegrationTest {
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> POSTGRES = new com.edu.unicauca.gasstation.backend.statistics.IsolatedPostgresContainer("postgres:16-alpine");
     private static AnnotationConfigApplicationContext context;
     private static JdbcTemplate jdbc;
     private static TransactionTemplate transactions;
@@ -231,8 +231,9 @@ class ShiftSaleHistoryEventIntegrationTest {
     }
 
     @Test
-    void aClosedJournalWithoutSalesIsConfirmedWithoutInventedRowsOrStaffQueries() {
+    void aClosedJournalWithoutSalesIsConfirmedOnlyWithConfirmedEmptyStaff() {
         when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of());
+        when(staff.getDayStaff(DATE)).thenReturn(day());
 
         closeJournal();
 
@@ -241,7 +242,7 @@ class ShiftSaleHistoryEventIntegrationTest {
         assertThat(state.saleCount()).isZero();
         assertThat(history.findByDate(DATE)).isEmpty();
         assertThat(incompleteOwnPublications()).isZero();
-        verifyNoInteractions(staff);
+        verify(staff).getDayStaff(DATE);
     }
 
     @ParameterizedTest

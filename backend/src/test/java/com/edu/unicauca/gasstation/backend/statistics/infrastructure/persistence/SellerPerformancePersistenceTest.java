@@ -41,7 +41,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Testcontainers
 class SellerPerformancePersistenceTest {
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> POSTGRES = new com.edu.unicauca.gasstation.backend.statistics.IsolatedPostgresContainer("postgres:16-alpine");
     private static HikariDataSource datasource;
     private static AnnotationConfigApplicationContext context;
     private static JdbcTemplate jdbc;
@@ -125,7 +125,7 @@ class SellerPerformancePersistenceTest {
         repository.saveJournal(journal(DATE), List.of());
         var empty = service.compliance(SINGLE_DAY, FUEL_GALLONS, List.of(), 2);
         assertThat(empty.availability()).isEqualTo(NO_DATA);
-        assertThat(empty.coverage().getFirst().status()).isEqualTo(PROCESSED_EMPTY);
+        assertThat(empty.coverage().getFirst().status()).isEqualTo(com.edu.unicauca.gasstation.backend.statistics.domain.calculation.SellerPerformance.CoverageStatus.PROCESSED_EMPTY);
         var tomorrow = DATE.plusDays(1);
         var zero = sale(tomorrow, A, "DIA",
                 com.edu.unicauca.gasstation.backend.statistics.domain.models.ShiftSaleHistory.EffectiveRole.TITULAR,
@@ -137,7 +137,7 @@ class SellerPerformancePersistenceTest {
 
         assertThat(observed.availability()).isEqualTo(AVAILABLE);
         assertThat(observed.sellers().getFirst().percent()).isZero();
-        assertThat(observed.coverage().getFirst().status()).isEqualTo(PROCESSED);
+        assertThat(observed.coverage().getFirst().status()).isEqualTo(com.edu.unicauca.gasstation.backend.statistics.domain.calculation.SellerPerformance.CoverageStatus.PROCESSED);
     }
 
     @Test
@@ -198,7 +198,11 @@ class SellerPerformancePersistenceTest {
         repository.markPending(journal(DATE.plusDays(1)), "worker unavailable");
         var incomplete = service.compliance(new Window(DATE, DATE.plusDays(1)), FUEL_GALLONS, List.of(), 2);
         assertThat(incomplete.reason()).isEqualTo(Reason.HISTORY_INCOMPLETE);
-        assertThat(incomplete.sellers()).isEmpty();
+        assertThat(incomplete.sellers()).hasSize(1);
+        assertThat(incomplete.sellers().getFirst().sales()).isEqualByComparingTo("100");
+        assertThat(incomplete.sellers().getFirst().target()).isNull();
+        assertThat(incomplete.sellers().getFirst().percent()).isNull();
+        assertThat(incomplete.sellers().getFirst().availability()).isEqualTo(UNAVAILABLE);
     }
 
     @Test

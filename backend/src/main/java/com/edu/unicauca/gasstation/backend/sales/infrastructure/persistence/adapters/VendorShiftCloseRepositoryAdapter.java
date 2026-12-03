@@ -1,6 +1,8 @@
 package com.edu.unicauca.gasstation.backend.sales.infrastructure.persistence.adapters;
 
 import com.edu.unicauca.gasstation.backend.sales.domain.models.DiscrepancyStatus;
+import com.edu.unicauca.gasstation.backend.inventory.ProductQuery;
+import com.edu.unicauca.gasstation.backend.inventory.ProductInfo;
 import com.edu.unicauca.gasstation.backend.sales.domain.models.VendorCloseProduct;
 import com.edu.unicauca.gasstation.backend.sales.domain.models.VendorShiftClose;
 import com.edu.unicauca.gasstation.backend.sales.domain.repositories.VendorShiftCloseRepository;
@@ -28,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class VendorShiftCloseRepositoryAdapter implements VendorShiftCloseRepository {
 
     private final VendorShiftCloseJpaRepository jpaRepository;
+    private final Optional<ProductQuery> productCatalog;
 
     @Override
     @Transactional
@@ -239,6 +242,9 @@ public class VendorShiftCloseRepositoryAdapter implements VendorShiftCloseReposi
                 VendorCloseProductEntity pe = VendorCloseProductEntity.builder()
                         .id(p.id())
                         .sku(p.sku())
+                        .productId(p.productId() != null ? p.productId() : productCatalog
+                                .flatMap(catalog -> catalog.findByCode(p.sku()))
+                                .map(ProductInfo::id).orElse(null))
                         .productName(p.productName())
                         .category(p.category())
                         .unitsSold(p.unitsSold())
@@ -261,7 +267,8 @@ public class VendorShiftCloseRepositoryAdapter implements VendorShiftCloseReposi
                         p.getCategory(),
                         p.getUnitsSold(),
                         p.getUnitPrice(),
-                        p.getTotalAmount()
+                        p.getTotalAmount(),
+                        p.getProductId()
                 )).toList()
                 : List.of();
 

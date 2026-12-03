@@ -86,10 +86,10 @@ function object(value: unknown): Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error('Respuesta estadística inválida');
   return value as Record<string, unknown>;
 }
-export function parseStatistics(text: string, request: ExplicitStatisticsRequest): SalesStatisticsResponse {
+export function parseStatistics(text: string, request: ExplicitStatisticsRequest, source: SalesStatisticsResponse['source'] = 'CLIENT_SUPPLIED_OBSERVATIONS'): SalesStatisticsResponse {
   const row = object(exactJson(text));
   const unit = request.category === 'BASKET' ? 'COP' : 'GALLONS';
-  if (row['source'] !== 'CLIENT_SUPPLIED_OBSERVATIONS' || row['category'] !== request.category || row['unit'] !== unit ||
+  if (row['source'] !== source || row['category'] !== request.category || row['unit'] !== unit ||
       row['from'] !== request.from || row['to'] !== request.to || Number(row['outputScale']) !== request.outputScale ||
       row['roundingMode'] !== 'HALF_EVEN' || !Array.isArray(row['series']) || row['series'].length !== 2)
     throw new Error('La respuesta no corresponde al análisis solicitado.');
@@ -110,7 +110,7 @@ export function parseStatistics(text: string, request: ExplicitStatisticsRequest
       total: available ? decimal(data['total']) : null, average: available ? decimal(data['average']) : null,
       exactAverage: fraction ? { numerator: fraction['numerator'] as string, denominator: fraction['denominator'] as string } : null };
   });
-  return { from: request.from, to: request.to, category: request.category, unit, source: 'CLIENT_SUPPLIED_OBSERVATIONS',
+  return { from: request.from, to: request.to, category: request.category, unit, source,
     outputScale: request.outputScale, roundingMode: 'HALF_EVEN', series };
 }
 

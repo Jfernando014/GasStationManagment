@@ -1,90 +1,160 @@
 <div class="inv-subview rs-vista performance-page">
-  <div class="rs-cabecera">
+  <header class="performance-heading">
     <div class="jr-paso-cabecera">
       <h1>Rendimiento</h1>
-      <p>Cuánto vende cada vendedor comparado con la estación en los mismos días, turnos y rol.</p>
+      <p>Ventas por vendedor, comparación con la estación y ajuste por turno.</p>
     </div>
     <div class="performance-actions">
-      @if (fromJournal()) { <a appButton variant="ghost" size="sm" routerLink="/jornada/cerrada" [queryParams]="{ date: journalDate() }">← Volver a Jornada cerrada</a> }
-      <button appButton variant="secondary" size="sm" type="button" (click)="openDownloads()">Descargar</button>
+      @if (fromJournal()) { <a appButton variant="secondary" size="sm" routerLink="/jornada/cerrada" [queryParams]="{ date: journalDate() }">Volver a Jornada cerrada</a> }
+      <button appButton variant="secondary" size="sm" type="button" (click)="openDownloads()">Balance y descargas</button>
     </div>
-  </div>
+  </header>
 
-  <app-tabs idPrefix="performance" label="Rendimiento" [tabs]="tabs" [active]="tab()" (activeChange)="selectTab($event)" />
+  <app-tabs class="performance-tabs" idPrefix="performance" label="Rendimiento" [tabs]="tabs" [active]="tab()" (activeChange)="selectTab($event)" />
 
-  <app-performance-filters
-    [mode]="mode()" [date]="date()" [month]="month()" [measure]="measure()" [monthOptions]="monthOptions" [today]="today"
-    (modeChange)="setMode($event)" (dateChange)="setDate($event)" (monthChange)="setMonth($event)"
-    (measureChange)="setMeasure($event)" (searchChange)="setSearch($event)" />
+  <section class="ps-card performance-card" aria-label="Filtros de rendimiento">
+    <app-performance-filters
+      [mode]="mode()" [date]="date()" [month]="month()" [measure]="measure()" [monthOptions]="monthOptions" [today]="today"
+      [showWeek]="tab() === 'cumplimiento'" [showSearch]="false"
+      (modeChange)="setMode($event)" (dateChange)="setDate($event)" (monthChange)="setMonth($event)" (measureChange)="setMeasure($event)" />
 
-  <div class="panel" role="tabpanel" [id]="'performance-panel-' + tab()" [attr.aria-labelledby]="'performance-tab-' + tab()"
-    [class.is-busy]="busy()" [attr.aria-busy]="loading()">
-    @if (rangeError()) {
-      <app-warning-panel><b>No se puede consultar este período.</b> {{ rangeError() }}</app-warning-panel>
-    }
-
-    @if (error()) {
-      <section class="state">
-        <app-empty-state tone="error" heading="No pudimos cargar el rendimiento" [description]="error()">
-          <button appButton variant="secondary" size="sm" type="button" (click)="retry()">Reintentar</button>
-        </app-empty-state>
-      </section>
-    } @else if (loadingFirst()) {
-      @if (tab() === 'ajustado') {
-        <app-normalized-sales-table [rows]="[]" [loading]="true" />
-      } @else if (mode() === 'dia') {
-        <app-day-sales-card [rows]="[]" [dayLabel]="dayLabel()" [date]="date()" [loading]="true" />
-      } @else {
-        <app-divergent-index-chart [model]="chart()" [loading]="true" />
-        <app-seller-comparison-table [sellers]="[]" [loading]="true" />
-      }
-    } @else if (shown(); as view) {
-      @if (notice(); as warning) {
-        <app-warning-panel [collapsible]="warning.pending.length > 0" [open]="false">
-          <b>{{ warning.title }}</b> {{ warning.text }}
-          <ul panelDetails class="pending">
-            @for (day of warning.pending; track day.date) {
-              <li>{{ day.date }} · {{ day.status === 'PENDING' ? 'Procesamiento pendiente' : 'Sin historial confirmado' }}</li>
-            }
-          </ul>
-        </app-warning-panel>
-      }
-
-      @if (noCloses()) {
-        <section class="state">
-          <app-empty-state [heading]="notice() ? 'Todavía no hay nada para mostrar' : 'No hay jornadas cerradas en este período'"
-            description="Cuando se cierren jornadas con ventas, aquí aparecerá la comparación. Lo que falta no se rellena con ceros." />
-        </section>
-      } @else if (tab() === 'ajustado') {
-        <app-normalized-sales-table [rows]="normalizedRows()" [people]="people()" [excluded]="excludedWorkers()" [unit]="unit()"
-          [noMatches]="noMatches()" [version]="version()" (toggleWorker)="toggleWorker($event)" />
-      } @else if (view.mode === 'dia') {
-        <div class="info" role="note">
-          <span class="dot" aria-hidden="true"></span>
-          <p>En un solo día no hay con qué comparar. Cada vendedor fue el único en su turno, así que su índice siempre daría 100 %. Para ver el índice, elige <b>Mes</b> o <b>Todo el historial</b>.</p>
-        </div>
-        @if (!dayRows().length) {
-          <section class="state"><app-empty-state heading="Sin coincidencias" description="Ningún vendedor coincide con lo que escribiste." /></section>
-        } @else {
-          <app-day-sales-card [rows]="dayRows()" [dayLabel]="dayLabel()" [date]="view.date" [total]="dayTotal()" [version]="version()" />
+    <div class="performance-scope">
+      @if (mode() === 'historial' || mode() === 'rango' || mode() === 'semana') {
+        <label class="ps-campo">Desde<input class="flat-input" type="date" name="performance-from" [ngModel]="explicitFrom()" (ngModelChange)="explicitFrom.set($event)"></label>
+        @if (mode() !== 'historial') {
+          <label class="ps-campo">Hasta<input class="flat-input" type="date" name="performance-to" [ngModel]="explicitTo()" (ngModelChange)="explicitTo.set($event)"></label>
         }
-      } @else if (!sellerViews().length) {
-        <section class="state"><app-empty-state heading="Sin coincidencias" description="Ningún vendedor coincide con lo que escribiste." /></section>
-      } @else {
-        @if (chart().bars.length) { <app-divergent-index-chart [model]="chart()" [version]="version()" /> }
-        <app-seller-comparison-table [sellers]="sellerViews()" [unit]="unit()" [range]="rangeLabel()" [version]="version()" />
       }
+      <label class="ps-campo">Vendedor
+        <select id="performance-scope-worker" class="flat-select" [ngModel]="scopeWorker()" (ngModelChange)="selectWorker($event)">
+          <option value="">Todos los vendedores</option>
+          @for (person of sellerOptions(); track person.id) { <option [value]="person.id">{{ person.name }}</option> }
+        </select>
+      </label>
+    </div>
+    @if (directoryError()) { <p class="performance-notice">El directorio de vendedores no está disponible.</p> }
+    @if (tab() !== 'cumplimiento' && !noCloses()) {
+      <details class="performance-detail">
+        <summary>Filtros de escenarios</summary>
+        <div class="performance-scope">
+          @if (mode() !== 'dia') {
+            <label class="ps-campo">Día de semana<select class="flat-select" [ngModel]="scenarioWeekday()" (ngModelChange)="scenarioWeekday.set($event)">
+              <option value="">Todos</option>@for (day of weekdays; track day.value) { <option [value]="day.value">{{ day.label }}</option> }
+            </select></label>
+            <label class="ps-campo">Jornada<select class="flat-select" [ngModel]="scenarioPeriod()" (ngModelChange)="scenarioPeriod.set($event)">
+              <option value="">Todas</option><option value="DAY">Día</option><option value="NIGHT">Noche</option>
+            </select></label>
+            <label class="ps-campo">Tipo de día<select class="flat-select" [ngModel]="scenarioDayType()" (ngModelChange)="scenarioDayType.set($event)">
+              <option value="">Todos</option><option value="REGULAR">Regular</option><option value="HOLIDAY">Festivo</option>
+            </select></label>
+          }
+          <label class="ps-campo">Turno<select id="performance-scope-shift" class="flat-select" [ngModel]="workedCode()" (ngModelChange)="workedCode.set($event)">
+            <option value="">Todos los turnos</option>@for (code of codeOptions(); track code) { <option [value]="code">{{ catalog()[code]?.name || code }}</option> }
+          </select></label>
+          <label class="ps-campo">Rol<select id="performance-scope-role" class="flat-select" [ngModel]="effectiveRole()" (ngModelChange)="effectiveRole.set($event)">
+            <option value="">Todos los roles</option><option value="TITULAR">Titular</option><option value="APOYO">Apoyo</option>
+          </select></label>
+        </div>
+      </details>
     }
-  </div>
+  </section>
+  @if (rangeError()) { <app-warning-panel>{{ rangeError() }}</app-warning-panel> }
+
+  @if (tab() === 'cumplimiento') {
+    <section role="tabpanel" id="performance-panel-cumplimiento" aria-labelledby="performance-tab-cumplimiento">
+      <app-approved-compliance [query]="complianceQuery()" [seller]="scopeWorker()" [names]="names()" />
+    </section>
+  } @else {
+    <section class="panel" role="tabpanel" [id]="'performance-panel-' + tab()" [attr.aria-labelledby]="'performance-tab-' + tab()"
+      [class.is-busy]="busy()" [attr.aria-busy]="loading()">
+      @if (error()) {
+        <section class="ps-card performance-card">
+          <app-empty-state tone="error" heading="No pudimos cargar el rendimiento" [description]="error()">
+            <button appButton variant="secondary" size="sm" type="button" (click)="retry()">Reintentar</button>
+          </app-empty-state>
+        </section>
+      } @else if (loadingFirst()) {
+        <p class="performance-notice" role="status">Consultando ventas y escenarios…</p>
+      } @else if (shown(); as view) {
+        <div class="ps-card performance-card">
+          <div class="performance-heading">
+            <div><h2 class="ps-card-titulo">{{ tab() === 'estacion' ? 'Comparación del período' : 'Ajuste del período' }}</h2>
+              <p class="ps-nota">{{ displayDate(view.data.compliance.window.from) }} a {{ displayDate(view.data.compliance.window.to) }} · {{ unit() }}</p>
+            </div>
+            <button appButton variant="secondary" size="sm" type="button" [disabled]="exporting() || loading()" (click)="exportReport()">Exportar escenarios (.xlsx)</button>
+          </div>
+          @if (notice(); as warning) { <p class="performance-notice" role="status"><strong>{{ warning.title }}</strong> {{ warning.text }}</p> }
+          <app-performance-coverage [days]="tab() === 'ajustado' ? view.data.normalization.coverage : view.data.comparison.coverage" />
+        </div>
+        @if (exportError()) { <p role="alert" class="performance-notice">{{ exportError() }}</p> }
+        @if (noCloses()) {
+          <div class="ps-card performance-card"><app-empty-state heading="Sin jornadas cerradas para este período" description="La cobertura distingue las jornadas pendientes y las fechas sin registro." /></div>
+        } @else if (tab() === 'ajustado') {
+          <app-normalized-sales-table [rows]="normalizedRows()" [people]="scopeWorker() ? [] : people()" [excluded]="excludedWorkers()" [unit]="unit()"
+            [noMatches]="dayHasScope() || !!scopeWorker() || noMatches()" [version]="version()" (toggleWorker)="toggleWorker($event)" />
+        } @else {
+          @if (view.mode === 'dia' && !dayHasScope() && dayRows().length) {
+            <app-day-sales-card [rows]="dayRows()" [dayLabel]="dayLabel()" [date]="view.date" [total]="dayTotal()" [version]="version()" />
+          }
+          @if (chart().bars.length) { <app-divergent-index-chart [model]="chart()" [version]="version()" /> }
+          @if (sellerViews().length) {
+            <app-seller-comparison-table [sellers]="sellerViews()" [range]="rangeLabel()" [version]="version()" />
+          } @else {
+            <div class="ps-card performance-card"><app-empty-state heading="Sin coincidencias" description="Revisa el vendedor y los filtros de escenarios." /></div>
+          }
+        }
+      }
+    </section>
+  }
+
+  @if (shown(); as view) {
+    @if (view.mode === 'dia' && tab() === 'estacion') {
+      <details class="ps-card performance-detail" [open]="closesOpen()" (toggle)="closesOpen.set($any($event.target).open)">
+        <summary>Cierres y productos de la jornada</summary>
+        @if (closesOpen()) { <app-daily-recorded-closes [date]="view.date" (incentiveRequested)="openClosingIncentive($event)" /> }
+      </details>
+    }
+  }
+
+  <details class="ps-card performance-detail" (toggle)="historicalOpen.set($any($event.target).open)">
+    <summary>Histórico del vendedor</summary>
+    @if (historicalOpen()) {
+      @if (selectedWorker()) {
+        <div class="performance-actions">
+          <b>{{ name(selectedWorker()) }} · Todos los cierres confirmados</b>
+          <button type="button" appButton variant="secondary" size="sm" [disabled]="historyExporting()" (click)="exportHistory()">Exportar histórico (.xlsx)</button>
+        </div>
+        <app-worker-profile-performance-tab [workerId]="selectedWorker()" [catalog]="catalog()" [active]="true" />
+        @if (historyExportError()) { <p class="performance-notice" role="alert">{{ historyExportError() }}</p> }
+      } @else { <p class="ps-nota">Selecciona un vendedor para ver sus turnos, promedios y venta máxima.</p> }
+    }
+  </details>
+
+  <details class="ps-card performance-detail" [open]="incentivesOpen()" (toggle)="incentivesOpen.set($any($event.target).open)">
+    <summary>Incentivos</summary>
+    @if (incentivesOpen()) {
+      <app-monthly-earned-incentives [month]="incentiveMonth()" [date]="mode() === 'dia' ? date() : undefined"
+        [vendorDocument]="incentiveDocument()" />
+    }
+  </details>
+
+  @if (tab() === 'ajustado') {
+    <details class="ps-card performance-detail" (toggle)="parametersOpen.set($any($event.target).open)">
+      <summary>Configuración de factores y turnos</summary>
+      @if (parametersOpen()) { @if (range(); as window) {
+        <app-performance-parameters [from]="window.from" [to]="window.to" [measure]="measure()" [catalog]="catalog()" [historicalCodes]="codeOptions()" (saved)="retry()" />
+      } }
+    </details>
+  }
 </div>
 
 @if (dialog() === 'downloads') {
   <app-statistics-dialog heading="Balance y descargas" subtitle="Archivos de una jornada operativa" (closed)="dialog.set(null)">
-    <p class="ps-nota">La fecha de las descargas es independiente del período de rendimiento. Cada archivo corresponde a una sola jornada, no al balance del período.</p>
+    <p class="ps-nota">Elige la jornada de los archivos operativos.</p>
     <label class="ps-campo">Fecha operativa de los archivos diarios<input type="date" class="flat-input" [formControl]="downloadDate"></label>
     @if (downloadError()) { <p class="performance-notice" role="status">{{ downloadError() }}</p> }
     @else { @for (date of [downloadDateValue()]; track date) { <app-daily-downloads [atrDate]="date" /> } }
-    <p class="ps-nota">Los botones habilitados permiten solicitar los archivos integrados. Si la fecha no tiene datos de cierre, el servidor informa que no hay archivo disponible.</p>
-    <p class="ps-nota">El balance PPTX de estadísticas se genera en <a routerLink="/resultados/estadisticas">Resultados › Estadísticas</a>. La exportación específica de este reporte de rendimiento aún no tiene contrato.</p>
+
+    <p class="ps-nota">El balance PPTX operativo y el análisis de estadísticas se descargan en <a routerLink="/resultados/estadisticas">Resultados › Estadísticas</a>.</p>
   </app-statistics-dialog>
 }

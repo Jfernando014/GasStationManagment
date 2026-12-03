@@ -40,8 +40,10 @@ public final class WorkerPerformanceCalculator {
     private static final class CohortAccumulator {
         private BigDecimal totalGallons = BigDecimal.ZERO;
         private long count;
+        private boolean adjustment;
 
-        void add(BigDecimal gallons) {
+        void add(BigDecimal gallons, boolean adjustment) {
+            this.adjustment |= adjustment;
             totalGallons = totalGallons.add(gallons);
             count++;
         }
@@ -50,9 +52,11 @@ public final class WorkerPerformanceCalculator {
     private static final class CellAccumulator {
         private BigDecimal totalGallons = BigDecimal.ZERO;
         private int count;
+        private boolean adjustment;
         private final Map<String, Integer> countByCode = new HashMap<>();
 
-        void add(String workedCode, BigDecimal gallons) {
+        void add(String workedCode, BigDecimal gallons, boolean adjustment) {
+            this.adjustment |= adjustment;
             totalGallons = totalGallons.add(gallons);
             count++;
             countByCode.merge(workedCode, 1, Integer::sum);
@@ -73,6 +77,8 @@ public final class WorkerPerformanceCalculator {
 
         private BigDecimal computePerformancePercent(PerformanceWeekday weekday, EffectiveRole role,
                                                      Map<CohortKey, CohortAccumulator> stationCohorts) {
+            if (adjustment || countByCode.keySet().stream().anyMatch(code ->
+                    stationCohorts.get(new CohortKey(weekday, role, code)).adjustment)) return null;
             // Exact rational cross-product keeps cohort averages unrounded until the final division.
             BigInteger totalDenom = BigInteger.ONE;
             for (String code : countByCode.keySet()) {
@@ -127,7 +133,7 @@ public final class WorkerPerformanceCalculator {
             PerformanceWeekday weekday = bucketOf(sale.journal().journalDate(), weekdayCache, isHoliday);
             CohortKey key = new CohortKey(weekday, sale.effectiveRole(), sale.workedCode());
             stationCohorts.computeIfAbsent(key, ignored -> new CohortAccumulator())
-                    .add(Measure.FUEL_GALLONS.value(sale));
+                    .add(Measure.FUEL_GALLONS.value(sale), Measure.FUEL_GALLONS.containsAdjustment(sale));
         }
 
         LocalDate periodFrom = null;
@@ -160,7 +166,7 @@ public final class WorkerPerformanceCalculator {
             }
 
             workerCells.computeIfAbsent(new BucketKey(weekday, sale.effectiveRole()), ignored -> new CellAccumulator())
-                    .add(sale.workedCode(), gallons);
+                    .add(sale.workedCode(), gallons, Measure.FUEL_GALLONS.containsAdjustment(sale));
         }
 
         Map<PerformanceWeekday, RolePerformance[]> rowCells = new EnumMap<>(PerformanceWeekday.class);

@@ -1,0 +1,42 @@
+<form class="performance-card" [formGroup]="form" (ngSubmit)="save()">
+  <p class="ps-nota">Los códigos y turnos se consultan en Personal y los cierres históricos. No es necesario reclasificarlos para consultar Rendimiento. Una corrección excepcional exige procedencia y vigencia explícitas; los factores configurados solo aplican a la ventana y medida exactas.</p>
+  <div class="performance-scope">
+    <label class="ps-campo">Parámetro
+      <select class="flat-select" formControlName="kind"><option value="multipliers">Factor por jornada</option><option value="classifications">Clasificación de turno</option></select>
+    </label>
+    <label class="ps-campo">Desde<input type="date" class="flat-input" formControlName="from"></label>
+    <label class="ps-campo">Hasta<input type="date" class="flat-input" formControlName="to"></label>
+    <label class="ps-campo">Jornada
+      <select class="flat-select" formControlName="period"><option value="DAY">Diurna</option><option value="NIGHT">Nocturna</option></select>
+    </label>
+    @if (form.controls.kind.value === 'multipliers') {
+      <label class="ps-campo">Categoría<select class="flat-select" formControlName="measure"><option value="FUEL_GALLONS">Combustibles</option><option value="BASKET_COP">Canastilla</option></select></label>
+      <label class="ps-campo">Factor<input class="flat-input" formControlName="value" inputmode="decimal" autocomplete="off"></label>
+    } @else {
+      <label class="ps-campo">Turno<select class="flat-select" formControlName="workedCode">
+        <option value="">Selecciona un turno</option>
+        @for (code of codes(); track code) { <option [value]="code">{{ shiftName(code) }}</option> }
+      </select></label>
+    }
+    <label class="ps-campo">Procedencia<input class="flat-input" formControlName="source" maxlength="500" required placeholder="Acta o documento"></label>
+  </div>
+  <label><input type="checkbox" formControlName="approved"> Confirmo el valor y su vigencia.</label>
+  <div class="performance-actions">
+    <button type="submit" appButton variant="primary" size="sm" [disabled]="saving() || !form.controls.approved.value">Registrar revisión</button>
+    <button type="button" appButton variant="secondary" size="sm" [disabled]="saving() || loading()" (click)="load()">Consultar revisiones</button>
+  </div>
+</form>
+@if (error()) { <p class="performance-notice" role="alert">{{ error() }}</p> }
+@if (success()) { <p role="status">{{ success() }}</p> }
+@if (loading()) { <p role="status">Consultando revisiones…</p> }
+<div class="performance-table-scroll">
+  <table class="ps-tabla table-cards" aria-label="Revisiones de factores y turnos">
+    <thead><tr><th>Parámetro</th><th>Turno</th><th>Categoría</th><th>Vigencia</th><th>Valor</th><th>Procedencia</th><th>Registrado por</th></tr></thead>
+    <tbody>
+      @for (row of rows(); track row.key) {
+        <tr><td class="tc-title">{{ row.type }}</td><td data-label="Turno">{{ row.shift }}</td><td data-label="Categoría">{{ row.category }}</td><td data-label="Vigencia">{{ row.from }} a {{ row.to }}</td>
+          <td data-label="Valor">{{ row.value }}</td><td data-label="Procedencia">{{ row.source }}</td><td data-label="Registrado por">{{ row.actor }}</td></tr>
+      } @empty { <tr><td colspan="7">Sin revisiones para estas fechas.</td></tr> }
+    </tbody>
+  </table>
+</div>

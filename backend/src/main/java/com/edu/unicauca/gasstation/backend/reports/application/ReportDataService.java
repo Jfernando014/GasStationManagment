@@ -78,6 +78,11 @@ public class ReportDataService {
         return migrated.map(this::buildMigrated);
     }
 
+    /** Frozen historical source only; never substitutes an open live journal in a final balance. */
+    public Optional<ReportDay> findMigratedDay(LocalDate date) {
+        return migratedHistoryQuery.findDay(date).map(this::buildMigrated);
+    }
+
     private ReportDay buildLive(LocalDate date, DaySummary day, List<VendorCloseSummary> vendors,
                                 InventoryClosingSnapshot inventory, CashBalanceTableInfo cash,
                                 MigratedDay migrated) {
@@ -129,9 +134,9 @@ public class ReportDataService {
     }
 
     private VendorRow toVendorRow(VendorSale vendor) {
-        BigDecimal tirilla = vendor.totalDelivered() == null
+        BigDecimal tirilla = vendor.totalDelivered() == null || vendor.discrepancy() == null
                 ? null
-                : vendor.totalDelivered().subtract(zero(vendor.discrepancy()));
+                : vendor.totalDelivered().subtract(vendor.discrepancy());
         return new VendorRow(vendor.vendorDocument(), vendor.vendorName(), vendor.shiftName(),
                 vendor.totalGallons(), vendor.basketAmount(), vendor.totalDelivered(), tirilla,
                 vendor.discrepancy(), vendor.resultStatus());
@@ -174,14 +179,12 @@ public class ReportDataService {
     }
 
     private static BigDecimal sum(List<BigDecimal> values) {
+        if (values.isEmpty() || values.stream().anyMatch(java.util.Objects::isNull)) return null;
         BigDecimal total = BigDecimal.ZERO;
         for (BigDecimal value : values) {
-            total = total.add(zero(value));
+            total = total.add(value);
         }
         return total;
     }
 
-    private static BigDecimal zero(BigDecimal value) {
-        return value == null ? BigDecimal.ZERO : value;
-    }
 }

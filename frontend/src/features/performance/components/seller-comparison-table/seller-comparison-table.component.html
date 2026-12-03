@@ -1,7 +1,7 @@
 <section class="card" aria-labelledby="why-title" [attr.aria-busy]="loading()">
   <div class="head">
-    <h2 id="why-title">¿Y por qué?</h2>
-    <p class="sub">Toca un vendedor para ver el detalle por día de la semana.</p>
+    <h2 id="why-title">Comparación por vendedor</h2>
+    <p class="sub">Abre un vendedor para comparar sus escenarios equivalentes.</p>
   </div>
 
   <div class="cols">
@@ -39,13 +39,13 @@
               </span>
               @if (view.hasData) {
                 <span class="num" data-label="Turnos comparados">{{ view.turns }}</span>
-                <span class="num" data-label="Su promedio">{{ view.sellerAverage }} {{ unit() }}</span>
-                <span class="num" data-label="Promedio de la estación">{{ view.stationAverage }} {{ unit() }}</span>
+                <span class="num" data-label="Su promedio">{{ view.sellerAverage }}</span>
+                <span class="num" data-label="Promedio de la estación">{{ view.stationAverage }}</span>
                 <app-comparison-line class="hide-sm" [seller]="view.sellerValue" [station]="view.stationValue" [maximum]="maximum()"
                   [description]="'Su promedio ' + view.sellerAverage + ' frente a ' + view.stationAverage + ' de la estación'" />
                 <span class="num idx"><span class="pill" [class.is-up]="tone(view.indexValue) === 'up'" [class.is-down]="tone(view.indexValue) === 'down'">{{ sign(view.indexValue) }} {{ view.indexText }}</span></span>
               } @else {
-                <span class="nodata">Sin datos suficientes</span>
+                <span class="nodata">{{ view.titular.length + view.support.length > 1 ? 'Ver escenarios por separado' : 'Sin datos suficientes' }}</span>
               }
               <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4"
                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
@@ -57,13 +57,13 @@
                 <div class="detail-body">
                   @if (view.titular.length) {
                     <div class="dcols" aria-hidden="true">
-                      <span>Como titular</span><span class="num">Turnos</span><span class="num">Vendedor</span><span class="num">Estación</span><span class="hide-sm"></span><span class="num">Índice</span>
+                      <span>Como titular</span><span class="num">Observaciones</span><span class="num">Vendedor</span><span class="num">Estación</span><span class="hide-sm"></span><span class="num">Índice</span>
                     </div>
                     <ul class="lines">
                       @for (line of view.titular; track line.key) {
                         <li class="line" [class.is-few]="line.few" [attr.aria-label]="lineSentence(line)">
                           <span class="lname">{{ withHours(line.label) }}</span>
-                          <span class="num lmetric" data-label="Turnos">{{ line.observations }}</span>
+                          <span class="num lmetric" data-label="Observaciones vendedor / estación">{{ line.observations }} / {{ line.stationObservations }}</span>
                           <span class="num lmetric" data-label="Vendedor">{{ line.sellerAverage }}</span>
                           <span class="num lmetric" data-label="Estación">{{ line.stationAverage }}</span>
                           <app-comparison-line class="hide-sm" [seller]="line.sellerValue" [station]="line.stationValue" [maximum]="maximum()"
@@ -78,7 +78,7 @@
                           @if (line.percentText === null) {
                             <span class="few">{{ line.reason }}</span>
                           } @else if (line.few) {
-                            <span class="few">Pocos turnos: no es una cifra firme.</span>
+                            <span class="few">Muestra reducida</span>
                           }
                         </li>
                       }
@@ -100,7 +100,7 @@
                         @for (line of view.support; track line.key) {
                           <li class="line" [class.is-few]="line.few" [attr.aria-label]="lineSentence(line)">
                             <span class="lname">{{ withHours(line.label) }}</span>
-                            <span class="num lmetric" data-label="Turnos">{{ line.observations }}</span>
+                            <span class="num lmetric" data-label="Observaciones vendedor / estación">{{ line.observations }} / {{ line.stationObservations }}</span>
                             <span class="num lmetric" data-label="Vendedor">{{ line.sellerAverage }}</span>
                             <span class="num lmetric" data-label="Estación">{{ line.stationAverage }}</span>
                             <app-comparison-line class="hide-sm" [seller]="line.sellerValue" [station]="line.stationValue" [maximum]="maximum()"
@@ -115,7 +115,7 @@
                             @if (line.percentText === null) {
                               <span class="few">{{ line.reason }}</span>
                             } @else if (line.few) {
-                              <span class="few">Pocos turnos: no es una cifra firme.</span>
+                              <span class="few">Muestra reducida</span>
                             }
                           </li>
                         }

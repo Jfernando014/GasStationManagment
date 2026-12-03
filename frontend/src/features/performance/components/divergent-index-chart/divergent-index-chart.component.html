@@ -43,7 +43,10 @@
       <span></span>
       <div class="marks">
         @for (mark of model().axis; track mark.position) {
-          <span class="mark" [class.is-center]="mark.emphasis" [style.left.%]="mark.position">{{ mark.text }}</span>
+          <span class="mark" [class.is-center]="mark.emphasis" [style.left.%]="mark.position">
+            @if (mark.emphasis) { 100 %<span class="axis-reference"> · igual a la estación</span> }
+            @else { {{ mark.text }} }
+          </span>
         }
       </div>
       <span></span>

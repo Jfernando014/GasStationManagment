@@ -1,0 +1,114 @@
+<form class="goals-form" (ngSubmit)="consult()">
+  <div class="goals-period-toolbar">
+    <label class="ps-campo">Categoría
+      <select class="flat-select" name="category" [ngModel]="category()" (ngModelChange)="category.set($event); resetPeriod()" [disabled]="saving()">
+        <option value="FUEL_AGGREGATE">Combustibles</option><option value="BASKET">Canastilla</option>
+      </select>
+    </label>
+    <label class="ps-campo">Período
+      <select class="flat-select" name="period" [(ngModel)]="period" (ngModelChange)="resetPeriod()" [disabled]="saving()">
+        <option value="month">Mes</option><option value="day">Día</option><option value="week">Semana</option>
+      </select>
+    </label>
+    @if (period !== 'month') {
+      <label class="ps-campo">{{ period === 'day' ? 'Fecha' : 'Desde' }}
+        <input class="flat-input" type="date" name="from" [(ngModel)]="from" (ngModelChange)="dateChanged()">
+      </label>
+    }
+    @if (period === 'week') {
+      <label class="ps-campo">Hasta<input class="flat-input" type="date" name="to" [(ngModel)]="to" (ngModelChange)="invalidate()"></label>
+    }
+  </div>
+  <div class="goals-actions">
+    <button type="submit" appButton variant="primary" size="sm" [disabled]="loading() || saving() || !target() || !profileId">Calcular reparto</button>
+    <button type="button" appButton variant="secondary" size="sm" [disabled]="!view()?.total || exporting()" (click)="export()">Exportar reparto (.xlsx)</button>
+  </div>
+  @if (profiles().length) {
+    <details class="goals-detail">
+      <summary>Comparar perfiles o turnos trabajados</summary>
+      <div class="goals-period-toolbar">
+        <label class="ps-campo">Perfil
+          <select class="flat-select" name="profile" [(ngModel)]="profileId" (ngModelChange)="invalidate()" [disabled]="saving()">
+            @for (row of profiles(); track row.id) { <option [value]="row.id">{{ sourceLabel(row.profile.name) }} · {{ row.effectiveFromMonth?.slice(0, 7) || 'Perfil inicial' }}</option> }
+          </select>
+        </label>
+        <label class="ps-campo">Turnos
+          <select class="flat-select" name="source" [(ngModel)]="source" (ngModelChange)="invalidate()" [disabled]="saving()">
+            <option value="PLANNED">Malla programada</option><option value="EFFECTIVE">Turnos trabajados</option>
+          </select>
+        </label>
+      </div>
+    </details>
+  }
+</form>
+@if (!target()) { <p class="goals-notice" role="status">Falta la meta mensual de {{ category() === 'BASKET' ? 'canastilla' : 'combustibles' }}. Regístrala en Configuración de presupuestos.</p> }
+@if (profilesLoading()) { <p role="status">Consultando perfiles…</p> }
+@if (profilesError()) {
+  <p class="goals-notice goals-error" role="alert">{{ profilesError() }}</p>
+  <button appButton variant="ghost" size="sm" type="button" (click)="loadProfiles()">Reintentar perfiles</button>
+}
+@if (!profilesLoading() && !profilesError() && !profiles().length) { <p class="goals-notice" role="status">Falta un perfil de reparto. Regístralo en Parámetros de reparto.</p> }
+@if (loading()) { <p role="status">Calculando distribución…</p> }
+@if (error()) { <p class="goals-notice goals-error" role="alert">{{ error() }}</p> }
+@if (directoryError()) { <p class="goals-notice" role="status">El catálogo de vendedores no está disponible.</p> }
+@if (view(); as result) {
+  @if (result.reason && result.reason !== 'UNCOVERED_WEIGHTED_HOURS_REDISTRIBUTED') {
+    <p class="goals-notice" role="status">{{ projectionIssue(result.reason) || 'No se pudo calcular el reparto de este período.' }}
+      @if (result.reason === 'NO_PERSISTED_ASSIGNMENTS' || result.reason === 'INCOMPLETE_PERSISTED_SCHEDULE') {
+        <a routerLink="/personal/turnos">Abrir malla de turnos</a>
+      }
+    </p>
+  }
+  @if (result.total; as total) {
+    <div class="goals-preview-tiles">
+      <div class="goals-tile"><span>{{ result.state === 'PARTIAL_PROJECTION' ? 'Reparto parcial' : 'Reparto oficial' }}</span><b>{{ amount(total.official, result.unit) }}</b></div>
+      <div class="goals-tile"><span>Reparto de referencia</span><b>{{ amount(total.reference, result.unit) }}</b></div>
+    </div>
+    <p class="ps-nota">{{ date(result.from) }} a {{ date(result.to) }} · Revisión de la meta {{ result.revision }}</p>
+    <div class="rs-tabla-wrap goals-table">
+      <table class="ps-tabla table-cards" aria-label="Distribución de metas por vendedor">
+        <thead><tr><th>Vendedor</th><th>Meta oficial</th><th>Meta de referencia</th><th>Participación</th></tr></thead>
+        <tbody>
+          @for (row of workerRows(); track row.id) {
+            <tr><td class="tc-title">{{ workerName(row.id) }}</td><td data-label="Meta oficial">{{ amount(row.official, result.unit) }}</td>
+              <td data-label="Meta de referencia">{{ amount(row.reference, result.unit) }}</td><td data-label="Participación">{{ share(row.official, total.official) }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <details class="goals-detail">
+      <summary>Distribución por día</summary>
+      <div class="rs-tabla-wrap goals-table"><table class="ps-tabla table-cards"><thead><tr><th>Fecha</th><th>Oficial</th><th>Referencia</th></tr></thead>
+        <tbody>@for (row of dateRows(); track row.date) {
+          <tr><td class="tc-title">{{ date(row.date) }}</td><td data-label="Oficial">{{ amount(row.official, result.unit) }}</td><td data-label="Referencia">{{ amount(row.reference, result.unit) }}</td></tr>
+        }</tbody></table></div>
+    </details>
+    @if (result.uncoveredHours.length) {
+      <details class="goals-detail">
+        <summary>{{ result.uncoveredHours.length }} horas ponderadas sin personal</summary>
+        <p class="ps-nota">El presupuesto se distribuye entre las horas cubiertas.</p>
+        <ul class="goals-gap-list">@for (hour of result.uncoveredHours.slice(0, 12); track $index) { <li>{{ date(hour.date) }} · {{ hour.hour }}</li> }</ul>
+        @if (result.uncoveredHours.length > 12) { <p class="ps-nota">La exportación incluye todas las horas.</p> }
+      </details>
+    }
+  }
+}
+<details class="goals-detail">
+  <summary>Parámetros de reparto</summary>
+  @if (selectedProfile(); as profile) {
+    <div class="goals-profile">
+      <strong>{{ sourceLabel(profile.profile.name) }}</strong><p class="ps-nota">{{ sourceLabel(profile.profile.source) }}</p>
+      <p class="ps-nota">Perfil de consulta. La hora y su peso definen la proporción de ventas esperada; la meta individual es ponderada, no la equivalencia global mes/días.</p>
+      <div class="goals-hours" aria-label="Ponderaciones horarias vigentes">
+        @for (hour of profile.profile.hourlyWeights ?? []; track $index) { <div><time>{{ hourLabel($index) }}</time><strong>{{ parameter(hour) }}</strong></div> }
+      </div>
+      @if (profile.profile.titularShare && profile.profile.supportShare && profile.profile.referenceTitularShare && profile.profile.referenceSupportShare) {
+        <p class="ps-nota">Oficial: {{ share(profile.profile.titularShare!, '1') }} titular / {{ share(profile.profile.supportShare!, '1') }} apoyo. Referencia: {{ share(profile.profile.referenceTitularShare!, '1') }} / {{ share(profile.profile.referenceSupportShare!, '1') }}.</p>
+      }
+      <div class="goals-values">
+        @for (day of days; track day.value) { <span>{{ day.label }} · {{ amount(profile.profile.historicalDailyGallons?.[day.value] ?? null) }}</span> }
+      </div>
+    </div>
+  }
+  <app-distribution-profile-form [current]="selectedProfile() ?? profiles().at(-1) ?? null" (saved)="loadProfiles()" />
+</details>

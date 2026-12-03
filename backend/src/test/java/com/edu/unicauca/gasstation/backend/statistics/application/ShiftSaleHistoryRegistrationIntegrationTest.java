@@ -46,7 +46,7 @@ import static org.mockito.Mockito.*;
 @Testcontainers
 class ShiftSaleHistoryRegistrationIntegrationTest {
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> POSTGRES = new com.edu.unicauca.gasstation.backend.statistics.IsolatedPostgresContainer("postgres:16-alpine");
     private static HikariDataSource datasource;
     private static AnnotationConfigApplicationContext context;
     private static JdbcTemplate jdbc;
@@ -163,15 +163,16 @@ class ShiftSaleHistoryRegistrationIntegrationTest {
     }
 
     @Test
-    void emptyAvailableSalesCreateAConfirmedEmptyDayWithoutAStaffLookup() {
+    void emptyAvailableSalesCreateAConfirmedEmptyDayOnlyWithConfirmedEmptyStaff() {
         when(sales.findVendorClosesByDate(DATE)).thenReturn(List.of());
+        when(staff.getDayStaff(DATE)).thenReturn(day());
 
         var result = service.registerClosedJournal(JOURNAL);
 
         assertThat(result.status()).isEqualTo(PROCESSED);
         assertThat(result.saleCount()).isZero();
         assertThat(history.findByDate(DATE)).isEmpty();
-        verifyNoInteractions(staff);
+        verify(staff).getDayStaff(DATE);
     }
 
     @ParameterizedTest

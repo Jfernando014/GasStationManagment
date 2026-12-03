@@ -75,7 +75,21 @@ class ReportControllerTest {
         mvc = MockMvcBuilders.standaloneSetup(new ReportController(variationService, dominusService,
                         balanceService, variationExporter, dominusExporter, balanceExporter))
                 .setControllerAdvice(new ReportExceptionHandler())
+                .setMessageConverters(new org.springframework.http.converter.ByteArrayHttpMessageConverter(),
+                        new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter(
+                                org.springframework.http.converter.json.Jackson2ObjectMapperBuilder.json()
+                                        .featuresToDisable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).build()))
                 .build();
+    }
+
+    @Test
+    void adminReadsTheSameOperationalBalanceDataUsedByThePresentation() throws Exception {
+        mvc.perform(get(BASE+"balance/data?from="+DATE+"&to="+NEXT_DATE).principal(user("ADMIN")))
+                .andExpect(status().isOk()).andExpect(content().contentTypeCompatibleWith("application/json"))
+                .andExpect(jsonPath("$.from").value(DATE.toString()))
+                .andExpect(jsonPath("$.missingDates").isArray());
+        mvc.perform(get(BASE+"balance/data?from="+DATE+"&to="+NEXT_DATE).principal(user("USER")))
+                .andExpect(status().isForbidden());
     }
 
     @ParameterizedTest(name = "{0}: {2}")

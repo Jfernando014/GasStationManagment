@@ -6,29 +6,30 @@
     <label class="stats-date">Fecha final:
       <input type="date" class="flat-input tnum" name="to" [ngModel]="workspace.to()" (ngModelChange)="workspace.setRange(workspace.from(), $event)" required>
     </label>
+    <label class="stats-date">Medida:<select name="category" class="flat-select" [ngModel]="workspace.category()" (ngModelChange)="workspace.setCategory($event)"><option value="FUEL_AGGREGATE">Combustible (galones)</option><option value="BASKET">Canastilla (COP)</option></select></label>
     <button type="submit" appButton variant="primary" size="sm" [disabled]="!!workspace.rangeError() || workspace.loadingAverages()">{{ workspace.loadingAverages() ? 'CONSULTANDO…' : 'CONSULTAR' }}</button>
   </form>
   @if (workspace.rangeError()) { <p class="stats-error" role="alert">{{ workspace.rangeError() }}</p> }
   <div class="inv-table-wrapper">
     <div class="stats-table-heading"><h2>Desglose Diario de Turnos en el Período</h2>
-      <span class="sales-kpi-badge neutral">{{ rows().length }} observaciones del cliente</span></div>
+      <span class="sales-kpi-badge neutral">{{ rows().length }} · {{ workspace.sourceLabel() }}</span></div>
     <div class="stats-table-scroll" tabindex="0" role="region" aria-label="Desglose diario de observaciones">
       <table class="inv-table table-sticky-first">
-        <thead><tr><th>FECHA</th><th>VENDEDOR</th><th>TURNO</th><th class="right">GALONES</th><th class="right">CANASTILLA</th><th>COMPARATIVA VS PROMEDIO DEL TURNO</th></tr></thead>
+        <thead><tr><th>FECHA</th><th>JORNADA</th><th class="right">GALONES</th><th class="right">CANASTILLA</th><th>COMPARATIVA VS PROMEDIO DEL TURNO</th></tr></thead>
         <tbody>
           @for (row of rows(); track row.date + row.journey) {
-            <tr><td class="tnum">{{ row.date }}</td><td><span title="La observación consolidada no incluye vendedor">—</span></td>
+            <tr><td class="tnum">{{ row.date }}</td>
               <td><span [class]="row.journey === 'DAY' ? 'badge-shift-day-pill' : 'badge-shift-night-pill'">{{ row.journey === 'DAY' ? '☀ Día' : '☾ Noche' }}</span></td>
-              <td class="right tnum">{{ workspace.category() === 'FUEL_AGGREGATE' ? format(row.value) + ' Gal' : '—' }}</td>
-              <td class="right tnum stats-orange">{{ workspace.category() === 'BASKET' ? '$ ' + format(row.value) + ' COP' : '—' }}</td>
+              <td class="right tnum">{{ format(row.fuelGallons ?? (workspace.category() === 'FUEL_AGGREGATE' ? row.value : null)) }}</td>
+              <td class="right tnum stats-orange">{{ format(row.basketCop ?? (workspace.category() === 'BASKET' ? row.value : null)) }}</td>
               <td><span class="sales-kpi-badge" [class.green]="delta(row) !== null && !delta(row)?.startsWith('-')" [class.stats-negative]="delta(row)?.startsWith('-')">
                 {{ delta(row) !== null && !delta(row)?.startsWith('-') ? '+' : '' }}{{ format(delta(row)) }} {{ delta(row) !== null ? workspace.unit() : '' }}
                 @if (percent(row) !== null) { ({{ !percent(row)?.startsWith('-') ? '+' : '' }}{{ format(percent(row)) }}%) }
               </span></td>
             </tr>
           } @empty {
-            <tr><td colspan="6"><app-empty-state [heading]="workspace.loadingAverages() ? 'Consultando promedios' : 'Sin observaciones en el período'"
-              description="Puedes cargar totales por fecha y jornada para analizarlos. No hay ventas históricas por vendedor conectadas.">
+            <tr><td colspan="5"><app-empty-state [heading]="workspace.loadingAverages() ? 'Consultando promedios' : 'Sin observaciones en el período'"
+              [description]="workspace.availabilityMessage()">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v18h18M7 16v-4M12 16V8M17 16v-7" /></svg>
             </app-empty-state></td></tr>
           }
@@ -36,5 +37,19 @@
       </table>
     </div>
   </div>
-  <p class="stats-note">Las observaciones son totales proporcionados por el cliente. No incluyen vendedor ni acreditan turnos efectivamente trabajados.</p>
+  @if (sellers().length) {
+    <div class="inv-table-wrapper">
+      <div class="stats-table-heading"><h2>Cierres confirmados por vendedor</h2></div>
+      <div class="stats-table-scroll">
+        <table class="inv-table table-sticky-first">
+          <thead><tr><th>Fecha</th><th>Vendedor</th><th>Turno</th><th class="right">Galones</th><th class="right">Canastilla (COP)</th></tr></thead>
+          <tbody>@for (row of sellers(); track row.date + row.workerId + row.workedCode) {
+            <tr><td>{{ row.date }}</td><td>{{ row.vendorName ?? row.vendorDocument }}</td><td>{{ row.workedCode }}</td>
+              <td class="right tnum">{{ format(row.fuelGallons) }}</td><td class="right tnum">{{ format(row.basketCop) }}</td></tr>
+          }</tbody>
+        </table>
+      </div>
+    </div>
+  }
+  <p class="stats-note">{{ workspace.sourceLabel() }}. Totales consolidados por fecha operativa y jornada; promedio por jornada registrada. La ausencia de cobertura no se convierte en ventas cero.</p>
 </div>

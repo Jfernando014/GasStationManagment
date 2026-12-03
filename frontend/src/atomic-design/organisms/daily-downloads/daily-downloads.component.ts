@@ -1,4 +1,7 @@
-import { Component, Input, inject, signal } from '@angular/core';
+import { Component, Input, OnChanges, inject, signal } from '@angular/core';
+import { DominusComplementComponent } from './dominus-complement.component';
+import { validDate } from '../../../shared/helpers/sales-statistics.helpers';
+import { isApiError } from '../../../shared/helpers/problem-details.helpers';
 import { Observable, finalize } from 'rxjs';
 import { DailyDownloadService } from '../../../core/services/daily-download.service';
 import {
@@ -27,30 +30,35 @@ interface DownloadMessage {
 @Component({
   selector: 'app-daily-downloads',
   standalone: true,
+  imports: [DominusComplementComponent],
   templateUrl: './daily-downloads.component.html',
   styleUrls: ['./daily-downloads.component.css']
 })
-export class DailyDownloadsComponent {
+export class DailyDownloadsComponent implements OnChanges {
   /** Date of the journal (yyyy-MM-dd). */
   @Input() atrDate = '';
 
   protected readonly atrItems = DAILY_DOWNLOAD_ITEMS;
   protected readonly atrBusyIds = signal<readonly DailyDownloadId[]>([]);
   protected readonly atrMessage = signal<DownloadMessage | null>(null);
+  protected readonly dominusOpen = signal(false);
   private readonly atrService = inject(DailyDownloadService);
+
+  ngOnChanges(): void { this.dominusOpen.set(false); this.atrMessage.set(null); }
 
   protected isBusy(prmId: DailyDownloadId): boolean {
     return this.atrBusyIds().includes(prmId);
   }
 
   protected isDisabled(prmItem: DailyDownloadItem): boolean {
-    return !prmItem.enabled || !this.atrDate || this.isBusy(prmItem.id);
+    return !prmItem.enabled || !validDate(this.atrDate) || this.isBusy(prmItem.id);
   }
 
   protected download(prmItem: DailyDownloadItem): void {
     if (this.isDisabled(prmItem)) {
       return;
     }
+    if (prmItem.id === 'pdf') { this.dominusOpen.update(open => !open); return; }
     const objRequest = this.requestFor(prmItem.id);
     if (!objRequest) {
       return;
@@ -62,7 +70,8 @@ export class DailyDownloadsComponent {
       .subscribe({
         next: (objFile) => this.save(prmItem, objFile),
         error: (objError: unknown) =>
-          this.atrMessage.set({ text: getDownloadErrorMessage(objError), isError: true })
+          this.atrMessage.set({ text: (prmItem.id === 'variacion' || prmItem.id === 'complemento') && isApiError(objError) && objError.status === 404
+            ? 'No hay información suficiente para generar este reporte en la fecha seleccionada.' : getDownloadErrorMessage(objError), isError: true })
       });
   }
 

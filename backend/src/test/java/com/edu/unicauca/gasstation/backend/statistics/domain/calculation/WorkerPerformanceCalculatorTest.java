@@ -50,6 +50,21 @@ class WorkerPerformanceCalculatorTest {
     }
 
     @Test
+    void negativeComponentsInEquivalentCohortLeaveHistoricalPercentageUnavailable() {
+        var ordinary = sale(A, "10", "0");
+        var original = sale(B, "10", "0");
+        var adjustment = new ShiftSaleHistory(original.journal(), original.identity(), B, original.vendorName(),
+                original.workedCode(), original.effectiveRole(),
+                new ShiftSaleAmounts(BigDecimal.ONE.negate(), BigDecimal.TEN, BigDecimal.ZERO,
+                        BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO));
+        var report = calculator.calculate(A, List.of(ordinary, adjustment), date -> false);
+        var cell = report.byWeekday().stream().filter(row -> row.asHolder().shifts() > 0).findFirst().orElseThrow().asHolder();
+        assertThat(cell.shifts()).isEqualTo(1);
+        assertThat(cell.averageGallons()).isEqualByComparingTo("10");
+        assertThat(cell.performancePercent()).isNull();
+    }
+
+    @Test
     void unrelatedStationSalesReturnEmptyReportWithoutConsultingHolidays() {
         AtomicInteger calls = new AtomicInteger();
         Report report = calculator.calculate(

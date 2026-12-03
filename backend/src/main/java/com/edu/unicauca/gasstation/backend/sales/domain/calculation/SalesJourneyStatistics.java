@@ -14,6 +14,7 @@ import java.util.*;
  */
 public final class SalesJourneyStatistics {
     public enum Journey { DAY, NIGHT }
+    public enum DayType { ALL, REGULAR, HOLIDAY }
 
     /** One already consolidated sale amount per calendar date/journey, in the requested category. */
     public record JourneySale(LocalDate date, Journey journey, BigDecimal value) {
@@ -24,9 +25,11 @@ public final class SalesJourneyStatistics {
         }
     }
 
-    public record Scenario(DayOfWeek dayOfWeek, Journey journey) {
+    public record Scenario(DayOfWeek dayOfWeek, Journey journey, DayType dayType) {
+        public Scenario(DayOfWeek dayOfWeek, Journey journey) { this(dayOfWeek, journey, DayType.ALL); }
         public Scenario {
-            Objects.requireNonNull(dayOfWeek, "dayOfWeek");
+            if (dayType == null) dayType = DayType.ALL;
+            if (dayType != DayType.HOLIDAY) Objects.requireNonNull(dayOfWeek, "dayOfWeek");
             Objects.requireNonNull(journey, "journey");
         }
     }
@@ -52,16 +55,26 @@ public final class SalesJourneyStatistics {
 
     public ScenarioComparison compare(LocalDate from, LocalDate to, SalesTargetCategory category,
                                        Scenario first, Scenario second, List<JourneySale> explicitSales) {
+        if (first.dayType() != DayType.ALL || second.dayType() != DayType.ALL)
+            throw new IllegalArgumentException("La comparación por tipo de día requiere la clasificación histórica de festivos.");
+        return compare(from, to, category, first, second, explicitSales, Set.of());
+    }
+
+    public ScenarioComparison compare(LocalDate from, LocalDate to, SalesTargetCategory category,
+                                       Scenario first, Scenario second, List<JourneySale> explicitSales, Set<LocalDate> holidays) {
         Objects.requireNonNull(first, "first");
         Objects.requireNonNull(second, "second");
         var selected = select(from, to, category, explicitSales);
         return new ScenarioComparison(from, to, category, unit(category),
-                scenarioResult(first, selected), scenarioResult(second, selected));
+                scenarioResult(first, selected, holidays), scenarioResult(second, selected, holidays));
     }
 
-    private ScenarioResult scenarioResult(Scenario scenario, List<JourneySale> sales) {
+    private ScenarioResult scenarioResult(Scenario scenario, List<JourneySale> sales, Set<LocalDate> holidays) {
         return new ScenarioResult(scenario, summarize(sales.stream()
-                .filter(s -> s.journey() == scenario.journey() && s.date().getDayOfWeek() == scenario.dayOfWeek())
+                .filter(sale -> sale.journey() == scenario.journey())
+                .filter(sale -> scenario.dayType() == DayType.HOLIDAY ? holidays.contains(sale.date())
+                        : sale.date().getDayOfWeek() == scenario.dayOfWeek()
+                          && (scenario.dayType() == DayType.ALL || !holidays.contains(sale.date())))
                 .toList()));
     }
 

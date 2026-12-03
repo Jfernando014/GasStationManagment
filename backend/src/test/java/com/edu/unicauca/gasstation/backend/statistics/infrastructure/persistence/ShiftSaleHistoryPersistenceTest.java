@@ -47,7 +47,7 @@ import static org.awaitility.Awaitility.await;
 class ShiftSaleHistoryPersistenceTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> POSTGRES = new com.edu.unicauca.gasstation.backend.statistics.IsolatedPostgresContainer("postgres:16-alpine");
     private static final LocalDate DATE = LocalDate.of(2026, 11, 10);
     private static final UUID WORKER_A = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID WORKER_B = UUID.fromString("00000000-0000-0000-0000-00000000000b");

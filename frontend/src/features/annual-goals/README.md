@@ -6,9 +6,8 @@ Cumplimiento/Metas y el acordeón anual cerrado inicialmente. Solo registra comb
 
 ## Contrato verificado
 
-Referencia: `origin/feature/back/sales-targets-statistics` en `b2d9321`,
-`docs/SCRUM-40-implementation.md` y los controladores/DTOs reales consultados mediante
-`git show`. Esa rama no se incorporó al frontend y su API todavía no existe en main.
+Referencia: `docs/SCRUM-40-implementation.md` y los controladores/DTOs productivos de
+Sales. Las APIs de metas y distribución están disponibles en esta rama.
 
 `POST /api/v1/sales/targets`: year, month null, category, value, unit y maximumSale.
 La consulta inicial y posterior al guardado usa `GET /api/v1/sales/targets?year=...`.
@@ -45,17 +44,27 @@ fallida nunca habilita el guardado ni se reemplaza por un resultado vacío exito
 - Año y mes de referencia son seleccionables; la fecha inicial procede del calendario
   local, sin fijar agosto de 2026. El breadcrumb se integra en el encabezado existente.
 
-## Dependencias pendientes
+## Reparto conectado a fuentes productivas
 
-`POST /api/v1/sales/targets/{id}/distribution` requiere una meta **mensual**, un
-profileId conocido, outputScale 0..12 y asignaciones explícitas con date, workerId,
-shiftCode y endDate opcional. GET `/distribution-profiles/{id}` requiere conocer el ID;
-no hay listado/perfil activo ni recuperación automática de las asignaciones. No se
-puede iniciar un cálculo válido a partir de la meta anual únicamente. La tabla conserva
-sus columnas con Sin datos de metas distribuidas. No se crea un perfil desde el Excel.
+La pestaña Metas consulta `GET /api/v1/sales/distribution-profiles`. El usuario selecciona
+un perfil registrado: no existe perfil activo inferido ni porcentajes predeterminados.
+`GET /api/v1/sales/targets/{id}/distribution/scheduled?profileId=...` usa la meta
+**mensual** y las asignaciones reales mediante `ScheduleAssignmentQuery`, sin editar la
+malla. Se conserva el motor racional y reparto de remanentes de SCRUM-40.
 
-Cumplimiento y ganancia esperan APIs de ventas consolidadas, metas individuales e
-incentivos. Los endpoints de estadísticas con observaciones explícitas no son una API
-de recuperación de ventas reales. Los selectores no presentan cifras, barras ni estados
-calculados mientras esas fuentes no estén disponibles. El promedio mensual mostrado
-no se reutiliza como cumplimiento diario o semanal.
+La tabla muestra reparto oficial mensual por trabajador para combustible y canastilla,
+fuente de parámetros y horas sin cobertura. Se identifica como proyección: no registra
+metas individuales ni acredita asistencia. No se divide la meta anual entre meses ni
+el reparto individual entre días. Los errores de lectura, configuración ausente y malla
+incompatible se muestran por separado. Cambiar el período cancela resultados anteriores.
+
+El seed operativo de agosto de 2026 no contiene metas ni perfiles. Además, algunas
+asignaciones de Mónica (APOYO) usan códigos TITULAR: el validador conserva su rechazo.
+La prueba HTTP configura un perfil de la fixture de regresión y metas únicamente en
+PostgreSQL desechable; demuestra el reparto con una malla de prueba válida de otro año,
+sin corregir ni reescribir las asignaciones históricas de agosto.
+
+Cumplimiento, metas individuales e incentivos se mantienen fuera de este incremento.
+Las nuevas consultas históricas de Estadísticas no convierten esta proyección en metas
+individuales aprobadas. El promedio mensual mostrado no se reutiliza como cumplimiento
+diario o semanal.

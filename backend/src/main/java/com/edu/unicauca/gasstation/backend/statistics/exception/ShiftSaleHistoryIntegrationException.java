@@ -21,6 +21,7 @@ public final class ShiftSaleHistoryIntegrationException extends RuntimeException
 
     public enum Code {
         INVALID_SALES_RESPONSE,
+        MISSING_SELLER_CLOSES,
         INVALID_STAFF_RESPONSE,
         STAFF_NOT_CONFIRMED,
         INVALID_VENDOR_IDENTIFIER,

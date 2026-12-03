@@ -14,6 +14,7 @@ export class ShiftAveragesComponent {
   readonly workspace = inject(StatisticsWorkspace);
   readonly format = formatStatistics;
   readonly rows = computed(() => this.workspace.averages() ? [...this.workspace.selected()].sort((a, b) => a.date.localeCompare(b.date) || a.journey.localeCompare(b.journey)) : []);
+  readonly sellers = this.workspace.historicalSellers;
   delta(row: SalesObservation): string | null {
     const average = this.workspace.averages()?.series.find(s => s.journey === row.journey)?.average ?? null;
     return average === null ? null : difference(row.value.replace(',', '.'), average);

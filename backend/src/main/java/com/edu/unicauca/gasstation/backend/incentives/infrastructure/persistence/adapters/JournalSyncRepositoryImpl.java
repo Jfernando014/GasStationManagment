@@ -31,6 +31,12 @@ public class JournalSyncRepositoryImpl implements JournalSyncRepository {
     }
 
     @Override
+    public List<JournalSync> findBetween(LocalDate from,LocalDate to) {
+        return repository.findByJournalDateBetweenOrderByJournalDateAsc(from,to).stream()
+                .map(JournalSyncRepositoryImpl::toDomain).toList();
+    }
+
+    @Override
     public Optional<LocalDate> findLastDate() {
         return repository.findLastJournalDate();
     }

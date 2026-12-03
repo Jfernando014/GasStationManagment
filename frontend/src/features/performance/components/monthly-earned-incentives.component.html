@@ -1,0 +1,23 @@
+@if (!vendorDocument()) {
+  <p class="ps-nota">Selecciona un vendedor con documento registrado para consultar sus incentivos.</p>
+} @else {
+  <form class="performance-actions" (ngSubmit)="load()">
+    <label class="ps-campo">Mes de incentivos
+      <input type="month" class="flat-input" name="incentiveMonth" [(ngModel)]="selectedMonth" (ngModelChange)="invalidate()">
+    </label>
+    <button appButton variant="secondary" size="sm" [disabled]="loading() || !selectedMonth">Consultar</button>
+    <button type="button" appButton variant="secondary" size="sm" (click)="export()" [disabled]="!result() || exporting()">Exportar incentivos (.xlsx)</button>
+  </form>
+}
+@if (loading()) { <p role="status">Consultando incentivos…</p> }
+@if (error()) { <p class="performance-notice" role="alert">{{ error() }}</p> }
+@if (result(); as data) {
+  <div class="goals-preview-tiles">
+    @if (data.daily; as day) {
+      <div class="goals-tile"><span>Jornada · {{ dateLabel(day.date) }}</span><b>{{ amount(day.total) }}</b><small>{{ reason(day.reason) }}</small></div>
+    }
+    <div class="goals-tile"><span>Mes · {{ dateLabel(data.month) }}</span><b>{{ amount(data.monthTotal) }}</b><small>{{ reason(data.reason) }}</small></div>
+    <div class="goals-tile"><span>Acumulado desde {{ dateLabel(data.accumulatedFrom) }}</span><b>{{ amount(data.accumulatedTotal) }}</b><small>{{ reason(data.accumulatedReason) }}</small></div>
+  </div>
+  <app-performance-coverage [days]="coverage(data)" />
+}

@@ -63,7 +63,7 @@
         <form [formGroup]="simulationForm" (ngSubmit)="simulate()" class="stats-simulation-inputs">
           <h3>Ajuste Propuesto de Precios EDS Bellavista:</h3>
           @for (item of fuels; track item.value) {
-            <label class="stats-price-field">{{ item.label }} ($/Gal):<input type="text" inputmode="decimal" class="flat-input tnum" [formControlName]="item.value" [attr.aria-label]="'Precio propuesto de ' + item.label" placeholder="Sin dato"></label>
+            @if (item.value === simulationForm.controls.fuelType.value) { <label class="stats-price-field">{{ item.label }} ($/Gal):<input type="text" inputmode="decimal" class="flat-input tnum" [formControlName]="item.value" [attr.aria-label]="'Precio propuesto de ' + item.label" placeholder="Sin dato"></label> }
           }
           <label class="stats-field">Combustible a simular<select class="flat-select" formControlName="fuelType">
             @for (item of fuels; track item.value) { <option [value]="item.value">{{ item.label }}</option> }
@@ -77,7 +77,7 @@
             <div><dt>Diferencia competitiva vs. promedio:</dt><dd>{{ format(simulation()?.versusAverage?.absoluteCopPerGallon ?? null) }} COP/gal<br><small>{{ format(simulation()?.versusAverage?.percentage ?? null) }}%</small></dd></div>
             <div><dt>Diferencia competitiva vs. mínimo:</dt><dd>{{ format(simulation()?.versusMinimum?.absoluteCopPerGallon ?? null) }} COP/gal</dd></div>
             <div><dt>Margen bruto estimado:</dt><dd>{{ format(simulation()?.estimatedMargin?.grossCopPerGallon ?? null) }} COP/gal<br><small>{{ format(simulation()?.estimatedMargin?.grossMarginPercentage ?? null) }}%</small></dd></div>
-            <div><dt>Ventas Diarias Proyectadas:</dt><dd>—<small>Requiere volumen de ventas</small></dd></div>
+            <div><dt>Ventas diarias proyectadas:</dt><dd>—<small>No hay una fuente de volumen diario proyectado conectada al simulador. Las ventas históricas no se convierten en una proyección.</small></dd></div>
             <div><dt>Posición por precio:</dt><dd>{{ rank() === null ? '—' : '#' + rank() + ' de ' + ((simulation()?.competition?.competitorCount ?? 0) + 1) }}</dd></div>
           </dl>
           <p class="stats-note">El margen se calcula solo con un costo informado y excluye impuestos y gastos. La diferencia competitiva compara precios; no representa rentabilidad ni ventas realizadas.</p>

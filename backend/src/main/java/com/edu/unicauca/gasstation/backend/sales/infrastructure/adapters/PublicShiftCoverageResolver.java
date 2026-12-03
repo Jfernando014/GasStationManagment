@@ -29,18 +29,20 @@ public class PublicShiftCoverageResolver {
             var code = catalog.get(assignment.shiftCode());
             if (code == null) throw new IllegalArgumentException("Unknown or inactive shift code: " + assignment.shiftCode());
             if (code.role() != null && !code.role().id().equals(worker.roleId()))
-                throw new IllegalArgumentException("Shift role does not match worker role");
+                throw new IllegalArgumentException("Shift role does not match worker role: " + assignment.date()
+                        + ", " + worker.fullName() + ", code " + assignment.shiftCode());
             var hours = new TreeSet<Integer>();
             for (var segment : code.segments()) {
                 int start = segment.startHour(), end = segment.endHour();
                 if (start < 0 || start > 23 || end < 0 || end > 24 || start == end)
                     throw new IllegalArgumentException("Invalid public shift segment");
                 // An end of 24 is midnight; a lower end than the start crosses it
-                for (int hour = start; hour != end % 24; hour = (hour + 1) % 24) hours.add(hour);
+                int duration = end > start ? end - start : 24 - start + end;
+                for (int offset = 0; offset < duration; offset++) hours.add((start + offset) % 24);
             }
             // Excel uses the same worksheet date for 00..05 and 18..23 of NOCHE.
             // This is explicitly a workbook-date calculation, not historical night-date attribution.
-            boolean support = code.role() != null && SUPPORT_ROLE.equals(code.role().name());
+            boolean support = assignment.support() || (code.role() != null && SUPPORT_ROLE.equals(code.role().name()));
             result.add(new Coverage(new Assignment(assignment.date(), assignment.workerId(), assignment.shiftCode(),
                     support), hours));
         }

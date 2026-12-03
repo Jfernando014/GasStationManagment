@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { findFirstOpenDateInMonth, loginThroughUi } from './helpers/e2e-session.helper';
+import { randomUUID } from 'node:crypto';
+import { API_BASE_URL, loginThroughUi } from './helpers/e2e-session.helper';
+import { prepareJournalForClosing } from './helpers/journal-closing.fixture';
 
 test.describe('Critical E2E Flow 1: Login and Journal Closing (SR-13)', () => {
   test('authenticates admin, records observation, closes journal, and enforces read-only mode', async ({
@@ -17,7 +19,8 @@ test.describe('Critical E2E Flow 1: Login and Journal Closing (SR-13)', () => {
     const token = await loginThroughUi(page);
 
     // 3. Open a deterministic unclosed operational date on Step 6
-    const closeDate = await findFirstOpenDateInMonth(request, token, '2026-09', 1, 20);
+    const journal = await prepareJournalForClosing(request, token);
+    const closeDate = journal.date;
     await page.goto(`/jornada/cierre?date=${closeDate}`);
 
     await expect(page.getByRole('heading', { name: 'Jornada del día' })).toBeVisible();
@@ -31,7 +34,7 @@ test.describe('Critical E2E Flow 1: Login and Journal Closing (SR-13)', () => {
     if ((await obsToggle.getAttribute('aria-expanded')) !== 'true') {
       await obsToggle.click();
     }
-    const observationText = `Cierre verificado E2E (${closeDate})`;
+    const observationText = `Cierre verificado E2E (${closeDate}) ${randomUUID()}`;
     await page.locator('#jr-obs-textarea').fill(observationText);
     await page.locator('#jr-obs-save-btn').click();
     await expect(page.locator('.jr-obs-feedback')).toBeVisible();
@@ -40,7 +43,14 @@ test.describe('Critical E2E Flow 1: Login and Journal Closing (SR-13)', () => {
     await page.locator('#jr-btn-cerrar-jornada').click();
     const dialog = page.locator('#jr-p6-dialogo');
     await expect(dialog).toBeVisible();
+    const closeResponsePromise = page.waitForResponse(response =>
+      response.url() === `${API_BASE_URL}/api/v1/journals/${journal.id}/close` &&
+      response.request().method() === 'POST'
+    );
     await page.locator('#btn-confirmar-cierre').click();
+    const closeResponse = await closeResponsePromise;
+    expect(closeResponse.status(), await closeResponse.text()).toBe(200);
+    expect(await closeResponse.json()).toMatchObject({ id: journal.id, status: 'CLOSED' });
 
     // 6. Verify read-only state after closing (handles both inline Step 6 banner and /jornada/cerrada redirect)
     await expect(page.locator('.status-closed')).toHaveText('Cerrada');

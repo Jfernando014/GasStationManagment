@@ -99,11 +99,11 @@ describe('JournalService (S3-07)', () => {
         {
           date: '2026-08-01',
           dayOfMonth: 1,
-          source: 'MIGRATED',
-          state: 'MIGRATED',
+          source: 'JOURNAL',
+          state: 'CLOSED',
           journalId: null,
           consecutive: 285,
-          markers: ['DISCREPANCY']
+          markers: ['DISCREPANCY', 'ALERT']
         }
       ]
     };
@@ -111,6 +111,11 @@ describe('JournalService (S3-07)', () => {
     service.getJournalHistory('2026-08').subscribe(res => {
       expect(res.yearMonth).toBe('2026-08');
       expect(res.migratedCount).toBe(25);
+      expect(res.closedSystemCount).toBe(1);
+      expect(res.withMarkersCount).toBe(4);
+      expect(res.days[0].source).toBe('JOURNAL');
+      expect(res.days[0].state).toBe('CLOSED');
+      expect(res.days[0].markers).toEqual(['DISCREPANCY', 'ALERT']);
     });
 
     const req = httpMock.expectOne(r => r.url === 'http://localhost:8080/api/v1/journals/history' && r.params.get('yearMonth') === '2026-08');
@@ -136,11 +141,35 @@ describe('JournalService (S3-07)', () => {
     service.getJournalHistoryDayDetail('2026-08-01').subscribe(res => {
       expect(res.date).toBe('2026-08-01');
       expect(res.source).toBe('MIGRATED');
+      expect(res.state).toBe('MIGRATED');
+      expect(res.credibancoSummary).toBeNull();
+      expect(res.cashBalanceSummary).toBeNull();
     });
 
     const req = httpMock.expectOne('http://localhost:8080/api/v1/journals/history/2026-08-01');
     expect(req.request.method).toBe('GET');
     req.flush(mockDetail);
+  });
+
+  it('reads the public historical amounts, electronic, inventory and cash fields without replacing missing data by zero', () => {
+    service.getJournalHistoryDayDetail('2026-08-10').subscribe(detail => {
+      expect(detail.vendorSales).toEqual([{ vendorName: 'Real seller', shift: 'DIA', gallons: 12.345,
+        basketsAmount: 25, totalSalesAmount: 100, discrepancyAmount: -2 }]);
+      expect(detail.credibancoSummary).toEqual({ mastercardAmount: 10, visaAmount: 20, qrAmount: 5, totalEdsAmount: 30 });
+      expect(detail.fuelVariations).toEqual([{ fuelName: 'MOTOR', soldGallons: 12.345, theoreticalGallons: 100,
+        physicalGallons: 99, variationGallons: -1 }]);
+      expect(detail.cashBalanceSummary).toEqual({ sheetNumber: null, previousCashAmount: 1000,
+        accumulatedSavingsAmount: 250, dominusBalanceAmount: 1250 });
+    });
+    httpMock.expectOne('http://localhost:8080/api/v1/journals/history/2026-08-10').flush({
+      date: '2026-08-10', source: 'JOURNAL', state: 'CLOSED', journalId: 10, consecutive: 298,
+      closedAt: '2026-08-10T20:00:00', markers: ['DISCREPANCY'],
+      vendorSales: [{ vendorName: 'Real seller', shift: 'DIA', gallons: 12.345,
+        basketsAmount: 25, totalSalesAmount: 100, discrepancyAmount: -2 }],
+      credibancoSummary: { mastercardAmount: 10, visaAmount: 20, qrAmount: 5, totalEdsAmount: 30 },
+      fuelVariations: [{ fuelName: 'MOTOR', soldGallons: 12.345, theoreticalGallons: 100, physicalGallons: 99, variationGallons: -1 }],
+      cashBalanceSummary: { sheetNumber: null, previousCashAmount: 1000, accumulatedSavingsAmount: 250, dominusBalanceAmount: 1250 }
+    } satisfies JournalHistoryDayDetailResponse);
   });
 
   it('should resolve landing step to personal when a journal has no completed or remembered steps', () => {

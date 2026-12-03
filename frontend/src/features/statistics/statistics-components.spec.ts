@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { of, Subject, throwError } from 'rxjs';
@@ -17,11 +18,13 @@ import { CompetitionStatisticsComponent } from './components/competition-statist
 import { BasketStatisticsComponent } from './components/basket-statistics.component';
 import { ObservationsEditorComponent } from './components/observations-editor.component';
 import { StatisticsBalanceComponent } from './components/statistics-balance.component';
+import { StatisticsChartComponent } from './components/statistics-chart.component';
+import { StatisticsPageComponent } from './pages/statistics-page.component';
 
 function mocks() {
   return {
-    sales: { basket: vi.fn().mockImplementation((from: string, to: string) => of({ ...basketFixture(), from, to })), averages: vi.fn().mockReturnValue(of(averagesFixture())), compare: vi.fn().mockReturnValue(of(averagesFixture())) },
-    competition: { list: vi.fn().mockReturnValue(of([{ id: '1', name: 'Estación de prueba', brand: 'Terpel', location: 'Ubicación de prueba', active: true }])), compare: vi.fn().mockReturnValue(of(comparisonFixture())), register: vi.fn(), observe: vi.fn(), simulate: vi.fn() },
+    sales: { trends: vi.fn().mockImplementation((from: string, to: string) => of({ ...basketFixture('NO_DATA').charts, from, to })), balance: vi.fn().mockImplementation((from: string, to: string) => of({ from, to, days: [], missingDates: [from], dateCoverageComplete: false, totalGallons: '0', totalBasket: '0' })), historical: vi.fn().mockReturnValue(of({ availability: 'UNAVAILABLE', reason: 'NO_CONFIRMED_HISTORY', coverage: [], observations: [], analysis: null })), basket: vi.fn().mockImplementation((from: string, to: string) => of({ ...basketFixture(), from, to })), averages: vi.fn().mockReturnValue(of(averagesFixture())), compare: vi.fn().mockReturnValue(of(averagesFixture())) },
+    competition: { charts: vi.fn().mockImplementation((from: string, to: string) => of({from,to,availability:'NO_DATA',source:'RECORDED_PRICE_OBSERVATIONS',series:[]})), list: vi.fn().mockReturnValue(of([{ id: '1', name: 'Estación de prueba', brand: 'Terpel', location: 'Ubicación de prueba', active: true }])), compare: vi.fn().mockReturnValue(of(comparisonFixture())), register: vi.fn(), observe: vi.fn(), simulate: vi.fn() },
     workers: { list: vi.fn().mockReturnValue(of([])) }
   };
 }
@@ -31,6 +34,29 @@ function providers(mock: ReturnType<typeof mocks>) {
 }
 
 describe('SCRUM-84 navigation and dialogs', () => {
+  it('translates chart enumerations and renders distinct colors and a numeric vertical scale', () => {
+    const fixture = TestBed.createComponent(StatisticsChartComponent);
+    fixture.componentRef.setInput('series', [
+      { label: 'DAY', color: '#0284C7', points: [{ label: 'MONDAY', value: '100' }] },
+      { label: 'NIGHT', color: '#0284C7', points: [{ label: 'MONDAY', value: '50' }] }
+    ]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toMatch(/MONDAY|DAY|NIGHT/);
+    expect(new Set(fixture.componentInstance.displayedSeries().map(row => row.color)).size).toBe(2);
+    expect(fixture.componentInstance.ticks().map(tick => Number(tick.value))).toEqual([0, 25, 50, 75, 100]);
+    expect(fixture.nativeElement.textContent).toContain('Gal');
+  });
+  it('plots percentage differences on both sides of zero', () => {
+    const fixture = TestBed.createComponent(StatisticsChartComponent);
+    fixture.componentRef.setInput('series', [{ label: 'Variación', color: '#333', points: [
+      { label: 'A', value: '-10' }, { label: 'B', value: '20' }
+    ] }]);
+    fixture.detectChanges();
+    const chart = fixture.componentInstance;
+    expect(chart.y('-10')).toBeGreaterThan(chart.y('0'));
+    expect(chart.y('20')).toBeLessThan(chart.y('0'));
+    expect(chart.barHeight('-10')).toBeGreaterThan(0);
+  });
   it('reuses the protected layout and the single existing sidebar entry, with four tabs in one page', async () => {
     const mock = mocks();
     TestBed.configureTestingModule({ providers: [provideRouter(routes), ...providers(mock), { provide: AuthService, useValue: { hasToken: () => true, logout: vi.fn() } }] });
@@ -42,6 +68,12 @@ describe('SCRUM-84 navigation and dialogs', () => {
     expect(root.querySelector('.trail-active')?.textContent).toContain('Resultados / Estadísticas');
     const tabs = root.querySelectorAll<HTMLButtonElement>('[role=tab]'); expect(tabs).toHaveLength(4);
     tabs[2].click(); harness.detectChanges(); expect(root.querySelector('#statistics-panel-canastas')?.hasAttribute('hidden')).toBe(false);
+    const workspace = harness.fixture.debugElement.query(By.directive(StatisticsPageComponent)).injector.get(StatisticsWorkspace);
+    workspace.totalBasket.set('811100');
+    workspace.basket.set({ ...basketFixture('AVAILABLE'), summary: { ...basketFixture('AVAILABLE').summary!, amount: '3050800' } });
+    harness.detectChanges();
+    expect(root.querySelector('.jr-indicador:last-child b')?.textContent).toContain('3.050.800');
+    expect(root.querySelector('.jr-indicador:last-child b')?.textContent).not.toContain('811.100');
     expect(root.querySelector('#statistics-panel-promedios')?.hasAttribute('hidden')).toBe(true);
     [...root.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.trim() === 'Ver gráficas')!.click(); harness.detectChanges(); await harness.fixture.whenStable();
     expect(root.querySelector('dialog')).not.toBeNull(); expect(root.querySelector('dialog')?.textContent).toContain('Volver al reporte');
@@ -54,7 +86,7 @@ describe('SCRUM-84 navigation and dialogs', () => {
   it('shows one connection error per active tab and keeps the basket retry action', async () => {
     const mock = mocks(), message = 'No se pudo conectar con el servidor';
     const offline = () => throwError(() => new ApiError(0, { detail: message }));
-    mock.sales.averages.mockImplementation(offline); mock.sales.basket.mockImplementation(offline);
+    mock.sales.averages.mockImplementation(offline); mock.sales.historical.mockImplementation(offline); mock.sales.basket.mockImplementation(offline);
     mock.competition.compare.mockImplementation(offline);
     TestBed.configureTestingModule({ providers: [provideRouter(routes), ...providers(mock), { provide: AuthService, useValue: { hasToken: () => true, logout: vi.fn() } }] });
     const harness = await RouterTestingHarness.create('/resultados/estadisticas'); await harness.fixture.whenStable(); harness.detectChanges();
@@ -74,6 +106,21 @@ describe('SCRUM-84 navigation and dialogs', () => {
 });
 
 describe('SCRUM-84 workspace and explicit editor', () => {
+  it('cancels delayed server trends on period changes and clears series belonging to the old query', () => {
+    const mock = mocks(), delayed = new Subject<ReturnType<typeof basketFixture>['charts']>(); mock.sales.trends.mockReturnValueOnce(delayed);
+    TestBed.configureTestingModule({ providers: [StatisticsWorkspace, ...providers(mock)] });
+    const workspace = TestBed.inject(StatisticsWorkspace); workspace.setRange('2026-08-01', '2026-08-28'); workspace.consult();
+    expect(workspace.loadingTrends()).toBe(true); workspace.setRange('2026-07-01', '2026-07-31'); delayed.next(basketFixture('AVAILABLE').charts);
+    expect(workspace.trends()).toBeNull(); expect(workspace.loadingTrends()).toBe(false);
+  });
+  it('uses confirmed history by default, exposes incomplete coverage and can return from explicit observations', () => {
+    const mock = mocks(); TestBed.configureTestingModule({ providers: [StatisticsWorkspace, ...providers(mock)] });
+    const workspace = TestBed.inject(StatisticsWorkspace); workspace.setRange('2026-08-01', '2026-08-31'); workspace.consult();
+    expect(mock.sales.historical).toHaveBeenCalled(); expect(mock.sales.averages).not.toHaveBeenCalled(); expect(workspace.averages()).toBeNull();
+    expect(workspace.availabilityMessage()).toContain('No existe historial');
+    workspace.replaceObservations('FUEL_AGGREGATE', observationRequest.observations); workspace.consult(); expect(mock.sales.averages).toHaveBeenCalled();
+    workspace.useHistorical(); expect(workspace.source()).toBe('historical'); expect(workspace.selected()).toEqual([]);
+  });
   it('filters observations by inclusive dates and cancels stale results when the range changes', () => {
     const mock = mocks(), response = new Subject<ReturnType<typeof averagesFixture>>(); mock.sales.averages.mockReturnValue(response);
     TestBed.configureTestingModule({ providers: [StatisticsWorkspace, ...providers(mock)] });
@@ -84,7 +131,7 @@ describe('SCRUM-84 workspace and explicit editor', () => {
   });
   it('keeps averages when scenario selectors change and exposes authorization failures', () => {
     const mock = mocks(); TestBed.configureTestingModule({ providers: [StatisticsWorkspace, ...providers(mock)] });
-    const workspace = TestBed.inject(StatisticsWorkspace); workspace.setRange(observationRequest.from, observationRequest.to); workspace.consult();
+    const workspace = TestBed.inject(StatisticsWorkspace); workspace.replaceObservations('FUEL_AGGREGATE', observationRequest.observations); workspace.setRange(observationRequest.from, observationRequest.to); workspace.consult();
     workspace.invalidateComparison(); expect(workspace.averages()).not.toBeNull();
     mock.sales.compare.mockReturnValue(throwError(() => new ApiError(403, { detail: 'Denied' })));
     workspace.compare({ dayOfWeek: 'MONDAY', journey: 'DAY' }, { dayOfWeek: 'MONDAY', journey: 'NIGHT' }); expect(workspace.error()).toContain('administrador');
@@ -132,6 +179,38 @@ describe('SCRUM-84 competition forms and filters', () => {
 });
 
 describe('SCRUM-84 basket availability', () => {
+  it('shows recorded product lines and does not expose provisional documents as registered identities', () => {
+    const mock = mocks();
+    const data = basketFixture('AVAILABLE');
+    data.products = [{ productId: '1', category: 'LUBRICANTE', recordedNames: ['Producto de prueba'], amount: '100.5', quantity: '2', saleLines: 2 }];
+    data.confirmedAmounts = { availability: 'AVAILABLE', amount: '100.5', coverage: [], series: [], sellers: [{ workerId: data.groups[0].workerId,
+      workerName: 'Vendedor de prueba', document: 'SIN-ASIGNAR-1', amount: '100.5', recordedShifts: 1, averagePerRecordedShift: '100.5', participationPercent: '100' }] };
+    mock.sales.basket.mockReturnValue(of(data));
+    TestBed.configureTestingModule({ imports: [BasketStatisticsComponent], providers: [StatisticsWorkspace, ...providers(mock)] });
+    const fixture = TestBed.createComponent(BasketStatisticsComponent); fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Producto de prueba');
+    expect(fixture.nativeElement.textContent).toContain('Lubricante');
+    expect(fixture.nativeElement.textContent).toContain('Documento no registrado');
+    expect(fixture.nativeElement.textContent).not.toContain('SIN-ASIGNAR');
+    expect(data.confirmedAmounts.sellers[0].document).toBe('SIN-ASIGNAR-1');
+  });
+  it('distinguishes an absent close count from a confirmed count of zero', () => {
+    const mock = mocks();
+    const noData = basketFixture('UNAVAILABLE');
+    const confirmedAmounts = { availability: 'UNAVAILABLE', sellerAvailability: 'UNAVAILABLE', amount: null,
+      coverage: [], sellers: [], series: [] };
+    mock.sales.basket.mockReturnValueOnce(of({ ...noData, confirmedAmounts }));
+    mock.sales.basket.mockReturnValueOnce(of({ ...noData, confirmedAmounts: { ...confirmedAmounts,
+      availability: 'AVAILABLE', sellerAvailability: 'NO_DATA', amount: '0' } }));
+    TestBed.configureTestingModule({ imports: [BasketStatisticsComponent], providers: [StatisticsWorkspace, ...providers(mock)] });
+    const fixture = TestBed.createComponent(BasketStatisticsComponent);
+    fixture.detectChanges();
+    const basket = fixture.componentInstance;
+    expect(basket.recordedShifts()).toBeNull();
+    basket.consult();
+    expect(basket.recordedShifts()).toBe(0);
+    expect(basket.total()).toBe('0');
+  });
   it.each(['AVAILABLE', 'NO_DATA', 'UNAVAILABLE'] as const)('renders %s without inventing attendance or seller data', status => {
     const mock = mocks(); mock.sales.basket.mockReturnValue(of(basketFixture(status)));
     TestBed.configureTestingModule({ imports: [BasketStatisticsComponent], providers: [StatisticsWorkspace, ...providers(mock)] });
@@ -139,11 +218,21 @@ describe('SCRUM-84 basket availability', () => {
     expect(fixture.componentInstance.status()).toBe(status);
     expect(fixture.nativeElement.querySelectorAll('.stats-seller').length).toBe(status === 'AVAILABLE' ? 1 : 0);
     expect(fixture.nativeElement.textContent).not.toContain('0 Turnos');
-    if (status === 'AVAILABLE') { expect(fixture.nativeElement.querySelector('app-avatar')).not.toBeNull(); expect(fixture.nativeElement.textContent).toContain('Documento no disponible'); }
+    if (status === 'AVAILABLE') { expect(fixture.nativeElement.querySelector('app-avatar')).not.toBeNull(); expect(fixture.nativeElement.textContent).toContain('Documento no registrado'); }
   });
 });
 
 describe('SCRUM-84 monthly balance', () => {
+  it('keeps the requested partial period even without fuel observations', () => {
+    const mock = mocks();
+    TestBed.configureTestingModule({ imports: [StatisticsBalanceComponent], providers: [StatisticsWorkspace, ...providers(mock)] });
+    const workspace = TestBed.inject(StatisticsWorkspace);
+    workspace.setRange('2026-08-10', '2026-08-20');
+    const fixture = TestBed.createComponent(StatisticsBalanceComponent);
+    fixture.componentInstance.month.set('2026-08'); fixture.detectChanges();
+    expect(fixture.componentInstance.dates()).toEqual({ from: '2026-08-10', to: '2026-08-20' });
+    expect(mock.sales.basket).toHaveBeenCalledWith('2026-08-10', '2026-08-20');
+  });
   it('discovers real data for the selected month and cancels responses from a previous period', () => {
     const mock = mocks();
     TestBed.configureTestingModule({ imports: [StatisticsBalanceComponent], providers: [StatisticsWorkspace, ...providers(mock)] });

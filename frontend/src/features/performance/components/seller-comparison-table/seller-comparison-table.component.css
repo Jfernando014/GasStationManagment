@@ -148,6 +148,7 @@ h2 { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 15px; font-weight:
 }
 
 @media (max-width: 640px) {
+  .name { white-space: normal; overflow-wrap: anywhere; }
   .dcols { display: none; }
   .line { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; padding: 8px 0; }
   .line .lname { grid-column: 1; grid-row: 1; }

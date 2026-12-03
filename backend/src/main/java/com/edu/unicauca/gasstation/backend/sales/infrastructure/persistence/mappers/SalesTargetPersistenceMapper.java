@@ -24,6 +24,6 @@ public class SalesTargetPersistenceMapper {
         SalesTargetIdentity identity = new SalesTargetIdentity(
                 new SalesTargetPeriod(entity.getTargetYear(), month), entity.getCategory());
         return new StoredSalesTarget(entity.getId(),
-                new SalesTarget(identity, entity.getTargetValue(), entity.getUnit(), entity.getMaximumSale()), entity.getCreatedAt());
+                new SalesTarget(identity, entity.getTargetValue(), entity.getUnit(), entity.getMaximumSale()), entity.getCreatedAt(), entity.getRevision());
     }
 }
