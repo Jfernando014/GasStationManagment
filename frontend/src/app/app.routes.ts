@@ -200,6 +200,11 @@ export const routes: Routes = [
         loadComponent: () => import('../features/configuration/pages/backup-page/backup-page.component').then(m => m.BackupPageComponent)
       },
       {
+        path: 'configuracion/migracion-historica',
+        loadComponent: () => import('../features/configuration/pages/historical-migration-page/historical-migration-page.component')
+          .then(m => m.HistoricalMigrationPageComponent)
+      },
+      {
         path: 'gastos',
         loadComponent: () => import('../features/expenses/pages/administrative-expenses-page/administrative-expenses-page.component')
           .then(m => m.AdministrativeExpensesPageComponent)

@@ -16,7 +16,7 @@ class ProfileMigrationTest {
         var flyway = Flyway.configure().dataSource(jdbc.getDataSource()).locations("classpath:db/migration").load();
         flyway.migrate();
         flyway.validate();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("52");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("53");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM sales_distribution_profiles", Integer.class)).isZero();
     }
 

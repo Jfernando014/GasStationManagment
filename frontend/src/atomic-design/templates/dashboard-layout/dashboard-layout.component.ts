@@ -54,7 +54,8 @@ const TRAILS: [path: string, section: string, page: string][] = [
   ['/configuracion/productos', 'Configuración', 'Productos'],
   ['/configuracion/precios-combustible', 'Configuración', 'Precios de combustible'],
   ['/configuracion/parametros', 'Configuración', 'Parámetros'],
-  ['/configuracion/backup', 'Configuración', 'Respaldos']
+  ['/configuracion/backup', 'Configuración', 'Respaldos'],
+  ['/configuracion/migracion-historica', 'Configuración', 'Migración histórica']
 ];
 
 /** Una dirección que no está en la lista es la del panel principal. */

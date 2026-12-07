@@ -18,10 +18,10 @@ class Sr17MigrationCompatibilityTest {
         if (target != null) config.target(target);
         return config.load();
     }
-    @Test void freshInstallationMigratesThrough52AndDoesNotSeedBudgetsOrApprovals() throws Exception {
+    @Test void freshInstallationMigratesThrough53AndDoesNotSeedBudgetsOrApprovals() throws Exception {
         var migration = flyway("sr17_fresh", null); int pending = migration.info().pending().length;
         assertThat(migration.migrate().migrationsExecuted).isEqualTo(pending);
-        assertThat(migration.info().current().getVersion().getVersion()).isEqualTo("52");
+        assertThat(migration.info().current().getVersion().getVersion()).isEqualTo("53");
         migration.validate(); assertThat(migration.migrate().migrationsExecuted).isZero();
         try (var db = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()); var sql = db.createStatement()) {
             for (String table : new String[]{"statistics_individual_target", "statistics_shift_multiplier", "statistics_shift_classification", "sales_target_revision", "sales_monthly_fuel_target"}) {
@@ -29,7 +29,7 @@ class Sr17MigrationCompatibilityTest {
             }
         }
     }
-    @Test void upgradesMain48Through52PreservingHistoricalSnapshotsAndChecksums() throws Exception {
+    @Test void upgradesMain48Through53PreservingHistoricalSnapshotsAndChecksums() throws Exception {
         var baseline = flyway("sr17_upgrade", "48"); baseline.migrate();
         var checksums = new LinkedHashMap<String, Integer>();
         Arrays.stream(baseline.info().applied()).filter(row -> row.getVersion() != null).forEach(row -> checksums.put(row.getVersion().getVersion(), row.getChecksum()));
@@ -42,7 +42,7 @@ class Sr17MigrationCompatibilityTest {
             try (var row = sql.executeQuery("SELECT product_id,sku,total_amount FROM vendor_close_products")) { row.next(); assertThat(row.getObject(1)).isNull(); assertThat(row.getString(2)).isEqualTo("OLD-SKU"); assertThat(row.getBigDecimal(3)).isEqualByComparingTo("50"); }
             assertThat(flyway("sr17_upgrade", "50").migrate().migrationsExecuted).isEqualTo(1);
             sql.execute("INSERT INTO statistics_individual_target(worker_id,date_from,date_to,measure,unit,amount,source,created_by) VALUES('10000000-0000-0000-0000-000000000001','2026-08-01','2026-08-31','FUEL_GALLONS','GALLONS',12.123456789012,'TEST approved before V51','test')");
-            var upgrade = flyway("sr17_upgrade", null); assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(2); upgrade.validate();
+            var upgrade = flyway("sr17_upgrade", null); assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(3); upgrade.validate();
             Arrays.stream(upgrade.info().applied()).filter(row -> row.getVersion() != null && checksums.containsKey(row.getVersion().getVersion())).forEach(row -> assertThat(row.getChecksum()).isEqualTo(checksums.get(row.getVersion().getVersion())));
             try (var row = sql.executeQuery("SELECT revision,target_value FROM sales_targets")) { row.next(); assertThat(row.getLong(1)).isZero(); assertThat(row.getBigDecimal(2)).isEqualByComparingTo("100.123456789012"); }
             try (var row = sql.executeQuery("SELECT amount,worked_code FROM statistics_individual_target")) { row.next(); assertThat(row.getBigDecimal(1)).isEqualByComparingTo("12.123456789012"); assertThat(row.getString(2)).isNull(); }

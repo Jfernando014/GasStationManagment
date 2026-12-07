@@ -102,7 +102,20 @@ No forma parte del runtime. Se ejecuta solo para regenerar el SQL a partir de lo
 
 ---
 
-## 9. Criterio de aceptación
+## 9. Migración histórica por pantalla (HE-04)
+
+- La ruta `Configuración › Migración histórica` permite cargar un CSV/XLSX consolidado sin SQL manual.
+- La migración versionada `V53__create_historical_migration_audit.sql` agrega únicamente las tablas de auditoría
+  `historical_migration_batch` y `historical_migration_error`; no altera tablas operativas.
+- La importación valida todo el archivo antes de escribir. Un lote inválido se rechaza completo (`422`) y no
+  deja filas operativas.
+- Todas las escrituras usan `ON CONFLICT DO NOTHING`. Una fila existente se informa como omitida y nunca se
+  actualiza ni se borra. El seed de agosto sigue siendo inmutable.
+- El detalle funcional, la plantilla y las reglas están en `docs/historical-migration.md`.
+
+---
+
+## 10. Criterio de aceptación
 
 - `mvn test` verde en un entorno con Docker.
 - El seed se aplica sobre una base vacía y sobre una base que ya lo contiene.

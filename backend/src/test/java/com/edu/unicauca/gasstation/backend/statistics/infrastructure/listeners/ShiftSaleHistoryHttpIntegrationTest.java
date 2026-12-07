@@ -244,7 +244,7 @@ class ShiftSaleHistoryHttpIntegrationTest {
 
     private void assertAugustReporting() throws Exception {
         assertThat(jdbc.queryForObject("SHOW server_version_num", Integer.class)).isBetween(160000, 169999);
-        assertThat(jdbc.queryForObject("SELECT max(version::int) FROM flyway_schema_history", Integer.class)).isEqualTo(52);
+        assertThat(jdbc.queryForObject("SELECT max(version::int) FROM flyway_schema_history", Integer.class)).isEqualTo(53);
         var subtotal = jdbc.queryForObject("SELECT sum(basket_dominus_amount_cop) FROM statistics_shift_sale", BigDecimal.class);
         assertThat(subtotal).isEqualByComparingTo("7180900");
         var basket = request("GET", "/api/v1/sales/statistics/basket?from=2026-08-01&to=2026-08-28", null, 200);
