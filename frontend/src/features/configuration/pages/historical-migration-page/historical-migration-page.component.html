@@ -1,0 +1,188 @@
+<div class="migration-page">
+  <header class="migration-header">
+    <div>
+      <h1>Migración histórica</h1>
+      <p>Importa el consolidado de ventas de la operación anterior para conservar el historial de la estación.</p>
+    </div>
+  </header>
+
+  <div class="migration-grid">
+    <section class="migration-card" aria-labelledby="migration-template-title">
+      <div class="migration-card-head">
+        <span class="migration-icon migration-icon--template" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 3v12" />
+            <path d="m7 10 5 5 5-5" />
+            <path d="M5 21h14" />
+          </svg>
+        </span>
+        <div>
+          <h2 id="migration-template-title">Descargar plantilla</h2>
+          <p>Obtén el archivo Excel con las 21 columnas de origen, instrucciones y dos filas de ejemplo.</p>
+        </div>
+      </div>
+
+      <div class="migration-note">
+          Diligencia la hoja <strong>Datos</strong> y sube el archivo como <strong>.xlsx</strong>; también se acepta <strong>.csv</strong>.
+      </div>
+
+      <button appButton variant="secondary" size="sm" [block]="true" class="migration-action" type="button"
+        [disabled]="templateLoading()" (click)="downloadTemplate()">
+        @if (templateLoading()) {
+          <span class="migration-spinner" aria-hidden="true"></span>
+          Generando plantilla...
+        } @else {
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path d="M12 3v12" />
+            <path d="m7 10 5 5 5-5" />
+            <path d="M5 21h14" />
+          </svg>
+          Descargar plantilla Excel
+        }
+      </button>
+
+      @if (templateError()) {
+        <p class="migration-message migration-message--error" role="alert">{{ templateError() }}</p>
+      }
+    </section>
+
+    <section class="migration-card" aria-labelledby="migration-upload-title">
+      <div class="migration-card-head">
+        <span class="migration-icon migration-icon--upload" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 21V9" />
+            <path d="m7 14 5-5 5 5" />
+            <path d="M5 3h14" />
+          </svg>
+        </span>
+        <div>
+          <h2 id="migration-upload-title">Subir consolidado histórico</h2>
+          <p>Se valida todo el archivo antes de guardar. Si una fila falla, no se importa ninguna.</p>
+        </div>
+      </div>
+
+      <div class="migration-warning" role="note">
+        Las jornadas ya registradas no se modifican: se informan como omitidas.
+      </div>
+
+      <div class="migration-file">
+        <label for="migration-file-input">Archivo histórico (.csv o .xlsx)</label>
+        <input #migrationInput id="migration-file-input" class="jr-sr" type="file" accept=".csv,.xlsx"
+          [disabled]="importing()" (change)="onFileSelected($event)">
+        <button appButton type="button" variant="secondary" size="sm" [block]="true" [disabled]="importing()"
+          (click)="migrationInput.click()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path d="M12 16V4" />
+            <path d="m7 9 5-5 5 5" />
+            <path d="M5 21h14" />
+          </svg>
+          Seleccionar archivo
+        </button>
+      </div>
+
+      @if (selectedFile(); as file) {
+        <div class="migration-file-info">
+          <span>{{ file.name }}</span>
+          <button class="migration-clear" type="button" [disabled]="importing()"
+            (click)="clearFile(migrationInput)">Quitar</button>
+        </div>
+      }
+
+      <button appButton variant="primary" size="sm" [block]="true" class="migration-action" type="button"
+        [disabled]="!isReady()" (click)="importFile()">
+        @if (importing()) {
+          <span class="migration-spinner" aria-hidden="true"></span>
+          Importando...
+        } @else {
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path d="M12 21V9" />
+            <path d="m7 14 5-5 5 5" />
+            <path d="M5 3h14" />
+          </svg>
+          Importar archivo
+        }
+      </button>
+
+      @if (importing()) {
+        <div class="migration-progress" role="progressbar" [attr.aria-valuenow]="uploadProgress()" aria-valuemin="0" aria-valuemax="100">
+          <div class="migration-progress-bar" [style.width.%]="uploadProgress()"></div>
+        </div>
+        <p class="migration-progress-text">
+          @if (uploadProgress() < 100) {
+            Subiendo archivo: {{ uploadProgress() }}%
+          } @else {
+            Validando el archivo. No cierres esta ventana.
+          }
+        </p>
+      }
+
+      @if (importError()) {
+        <p class="migration-message migration-message--error" role="alert">{{ importError() }}</p>
+      }
+    </section>
+  </div>
+
+  @if (report(); as data) {
+    <section class="migration-card migration-report" aria-labelledby="migration-report-title">
+      <div class="migration-card-head migration-card-head--table">
+        <div>
+          <h2 id="migration-report-title">Resultado de la importación</h2>
+          <p>{{ statusLabel() }}</p>
+        </div>
+        <span class="migration-status"
+          [class.migration-status--ok]="data.status === 'IMPORTED'"
+          [class.migration-status--rejected]="data.status === 'REJECTED'">
+          {{ data.status === 'IMPORTED' ? 'Importado' : 'Rechazado' }}
+        </span>
+      </div>
+
+      <div class="migration-counters">
+        <div class="migration-counter">
+          <span class="migration-counter-value">{{ data.totalRows }}</span>
+          <span class="migration-counter-label">Filas leídas</span>
+        </div>
+        <div class="migration-counter">
+          <span class="migration-counter-value">{{ data.importedRows }}</span>
+          <span class="migration-counter-label">Importadas</span>
+        </div>
+        <div class="migration-counter">
+          <span class="migration-counter-value">{{ data.skippedRows }}</span>
+          <span class="migration-counter-label">Omitidas</span>
+        </div>
+        <div class="migration-counter">
+          <span class="migration-counter-value">{{ data.rejectedRows }}</span>
+          <span class="migration-counter-label">Rechazadas</span>
+        </div>
+      </div>
+
+      @if (data.status === 'IMPORTED' && data.skippedRows > 0) {
+        <p class="migration-message migration-message--note" role="status">
+          {{ data.skippedRows }} fila(s) ya existían y no se modificaron.
+        </p>
+      }
+
+      @if (errorSummary().length > 0) {
+        <div class="migration-table-scroll">
+          <table class="migration-table">
+            <thead>
+              <tr>
+                <th scope="col">Línea</th>
+                <th scope="col">Campo</th>
+                <th scope="col">Detalle</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (error of errorSummary(); track $index) {
+                <tr>
+                  <td data-label="Línea">{{ error.lineNumber }}</td>
+                  <td data-label="Campo">{{ error.field }}</td>
+                  <td data-label="Detalle">{{ error.message }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+</div>

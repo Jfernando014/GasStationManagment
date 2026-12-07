@@ -1,0 +1,335 @@
+.migration-page {
+  width: 100%;
+  max-width: 1192px;
+  margin: 0 auto;
+  min-width: 0;
+  padding: 22px 32px 40px;
+  color: var(--text-body);
+}
+
+.migration-header {
+  margin-bottom: 16px;
+}
+
+.migration-header h1 {
+  margin: 0;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  color: var(--text-heading);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.migration-header p {
+  margin: 3px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.migration-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 16px;
+}
+
+.migration-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-main);
+  border-radius: var(--radius-md);
+  padding: 18px;
+}
+
+.migration-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.migration-card-head > div {
+  min-width: 0;
+}
+
+.migration-card-head h2 {
+  color: var(--text-heading);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.migration-card-head p {
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+  margin-top: 3px;
+}
+
+.migration-card-head--table {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.migration-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+}
+
+.migration-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.migration-icon--template {
+  color: #0077b6;
+  background: rgba(0, 119, 182, .1);
+}
+
+.migration-icon--upload {
+  color: #0f7b46;
+  background: rgba(15, 123, 70, .1);
+}
+
+.migration-note,
+.migration-warning {
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.migration-note {
+  color: var(--text-muted);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-main);
+}
+
+.migration-warning {
+  color: #8a5a00;
+  background: rgba(230, 160, 0, .08);
+  border: 1px solid rgba(230, 160, 0, .25);
+}
+
+.migration-file {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.migration-file-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: -6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.migration-clear {
+  border: 0;
+  background: transparent;
+  color: var(--semantic-red-strong);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.migration-clear:disabled {
+  cursor: not-allowed;
+  opacity: .6;
+}
+
+.migration-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+}
+
+.migration-action:disabled {
+  cursor: not-allowed;
+  opacity: .6;
+}
+
+.migration-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: migration-spin .7s linear infinite;
+}
+
+@keyframes migration-spin {
+  to { transform: rotate(360deg); }
+}
+
+.migration-progress {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-main);
+}
+
+.migration-progress-bar {
+  height: 100%;
+  background: var(--brand-primary);
+  transition: width .2s ease;
+}
+
+.migration-progress-text,
+.migration-message {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.migration-progress-text {
+  color: var(--text-muted);
+}
+
+.migration-message--error {
+  color: var(--semantic-red-strong);
+  font-weight: 600;
+}
+
+.migration-message--note {
+  color: #8a5a00;
+  font-weight: 600;
+}
+
+.migration-report {
+  margin-top: 16px;
+}
+
+.migration-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .03em;
+}
+
+.migration-status--ok {
+  color: #0f7b46;
+  background: rgba(15, 123, 70, .1);
+}
+
+.migration-status--rejected {
+  color: var(--semantic-red-strong);
+  background: rgba(193, 18, 31, .09);
+}
+
+.migration-counters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+.migration-counter {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-main);
+}
+
+.migration-counter-value {
+  color: var(--text-heading);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.migration-counter-label {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .03em;
+}
+
+.migration-table-scroll {
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--border-main);
+  border-radius: var(--radius-md);
+}
+
+.migration-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.migration-table th,
+.migration-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-main);
+  text-align: left;
+  vertical-align: top;
+}
+
+.migration-table th {
+  color: var(--text-muted);
+  background: var(--surface-subtle);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .03em;
+}
+
+.migration-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.migration-table td:first-child {
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .migration-page { padding: 18px 16px 32px; }
+}
+
+@media (max-width: 640px) {
+  .migration-page { padding: 12px 4px 28px; }
+  .migration-grid { grid-template-columns: 1fr; }
+  .migration-card { padding: 16px; }
+  .migration-action { min-height: 44px; }
+  .migration-card-head--table { align-items: stretch; flex-direction: column; }
+  .migration-table-scroll { border: 0; overflow: visible; }
+  .migration-table,
+  .migration-table tbody,
+  .migration-table tr,
+  .migration-table td { display: block; }
+  .migration-table thead { display: none; }
+  .migration-table tr { padding: 8px 0; border-bottom: 1px solid var(--border-main); }
+  .migration-table td { border: 0; padding: 4px 0; }
+  .migration-table td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--text-muted);
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+}

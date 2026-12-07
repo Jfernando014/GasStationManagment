@@ -26,9 +26,9 @@ function toApiError(error: HttpErrorResponse): ApiError {
   }
   const body = parseProblemBody(error.error);
   if (isProblemDetails(body)) {
-    return new ApiError(error.status, body);
+    return new ApiError(error.status, body, body);
   }
-  return new ApiError(error.status, { detail: DEFAULT_ERROR_MESSAGE });
+  return new ApiError(error.status, { detail: DEFAULT_ERROR_MESSAGE }, body);
 }
 
 /** Decimal-safe clients request text responses, including JSON Problem Details on errors. */
